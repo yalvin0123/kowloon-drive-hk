@@ -64,8 +64,8 @@ export interface RoadDef {
   kind: RoadKind;
   /** Statutory Hong Kong Transport Department speed limit in km/h (50, 70, or 80) */
   speedLimit: SpeedLimitKmh;
-  /** Dedicated red-surfaced left-hand Bus Lane (巴士線) */
-  hasBusLane?: boolean;
+  /** Raised concrete central median border & Hong Kong greenery planter between opposing directions */
+  hasMedian?: boolean;
   /** HK curb stopping restriction: 24-hour double yellow, restricted-hour single yellow, or expressway none */
   curbRestriction?: CurbRestriction;
   /** Hong Kong Strategic Route shield number (Route 1, 3, 5, 7, 8) */

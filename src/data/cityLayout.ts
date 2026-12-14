@@ -8,6 +8,7 @@ import {
   KOWLOON_LANDMARKS,
   KOWLOON_ROUNDABOUTS,
   ll,
+  obbClearanceFromRoads,
   PARK_ZONES,
   pointInLand,
   REAL_INTERSECTIONS,
@@ -198,7 +199,7 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
 
-    // Check center + 4 footprint corners are on land, outside parks/landmarks, and clear of roads
+    // Check center + 4 footprint corners are on land and outside parks/no-build zones
     const checks: [number, number][] = [
       [0, 0],
       [-hw, -hd],
@@ -213,8 +214,12 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
       const wz = z - lx * sin + lz * cos;
       if (!pointInLand(wx, wz)) return false;
       if (isPointInNoBuild(wx, wz)) return false;
-      if (clearanceFromRoads(wx, wz) < minRoadClear) return false;
     }
+
+    // Mathematically exact 2D OBB-vs-road-segment clearance against ALL ground roads, roundabouts, and elevated flyovers
+    const roadClear = obbClearanceFromRoads(x, z, w, d, yaw, true);
+    if (roadClear.minClear < minRoadClear) return false;
+    if (roadClear.minElevatedClear < 5.2) return false;
 
     if (nearLandmark(x, z, Math.max(hw, hd) * 0.65)) return false;
 
@@ -313,14 +318,14 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
     }
   }
 
-  // Pass 3: Street Trees, Streetlamps & Hong Kong Silver-Grey Sidewalk Metal Guardrails
+  // Pass 3: Street Trees, Streetlamps & Continuous Hong Kong Silver-Grey Sidewalk Metal Guardrails
   const trees: TreePlacement[] = [];
   const lamps: LampPlacement[] = [];
   const guardrails: GuardrailPlacement[] = [];
   const treeStep = isSoftwareGPU ? 52 : 30;
   const lampMajorStep = isSoftwareGPU ? 60 : 40;
   const lampMinorStep = isSoftwareGPU ? 82 : 56;
-  const guardrailStep = isSoftwareGPU ? 22 : 12;
+  const guardrailStep = isSoftwareGPU ? 10.5 : 8.1;
 
   const belishaPts = KOWLOON_BELISHA_CROSSINGS.map((b) => ll(b.lat, b.lon));
   function nearBelisha(x: number, z: number, pad = 11): boolean {
@@ -328,6 +333,14 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
       const dx = x - belishaPts[i][0];
       const dz = z - belishaPts[i][1];
       if (dx * dx + dz * dz < pad * pad) return true;
+    }
+    return false;
+  }
+
+  function nearRoundabout(x: number, z: number, pad = 12): boolean {
+    for (let i = 0; i < KOWLOON_ROUNDABOUTS.length; i++) {
+      const rb = KOWLOON_ROUNDABOUTS[i];
+      if (Math.hypot(x - rb.x, z - rb.z) < rb.radius + rb.width * 0.5 + pad) return true;
     }
     return false;
   }
@@ -359,6 +372,7 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
             if (!pointInLand(tx, tz)) continue;
             if (clearanceFromRoads(tx, tz) < 1.9) continue;
             if (nearIntersection(tx, tz, 11)) continue;
+            if (nearRoundabout(tx, tz, 12)) continue;
             if (nearLandmark(tx, tz, 4)) continue;
             trees.push({
               x: tx,
@@ -369,15 +383,33 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
           }
         }
 
-        // Authentic Hong Kong silver-grey metal pedestrian guardrails along sidewalks
-        for (let s = 16; s < len - 16; s += guardrailStep) {
+        // Authentic continuous Hong Kong silver-grey metal pedestrian guardrails along sidewalks
+        const panelHalf = 3.85;
+        for (let s = 14; s < len - 14; s += guardrailStep) {
           for (const side of [-1, 1]) {
-            const gx = ax + ux * s + rx * side * (hw + 0.55);
-            const gz = az + uz * s + rz * side * (hw + 0.55);
+            const gx = ax + ux * s + rx * side * (hw + 0.58);
+            const gz = az + uz * s + rz * side * (hw + 0.58);
+            const gx0 = gx - ux * panelHalf;
+            const gz0 = gz - uz * panelHalf;
+            const gx1 = gx + ux * panelHalf;
+            const gz1 = gz + uz * panelHalf;
             if (!pointInLand(gx, gz)) continue;
-            if (clearanceFromRoads(gx, gz) < 0.35) continue;
-            if (nearIntersection(gx, gz, 10.5)) continue;
-            if (nearBelisha(gx, gz, 12)) continue;
+            if (
+              clearanceFromRoads(gx, gz) < 0.35 ||
+              clearanceFromRoads(gx0, gz0) < 0.35 ||
+              clearanceFromRoads(gx1, gz1) < 0.35
+            ) {
+              continue;
+            }
+            if (
+              nearIntersection(gx, gz, 11.5) ||
+              nearIntersection(gx0, gz0, 9.5) ||
+              nearIntersection(gx1, gz1, 9.5)
+            ) {
+              continue;
+            }
+            if (nearRoundabout(gx, gz, 11)) continue;
+            if (nearBelisha(gx, gz, 13)) continue;
             guardrails.push({ x: gx, z: gz, yaw: segYaw });
           }
         }

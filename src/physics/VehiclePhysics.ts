@@ -343,11 +343,12 @@ export function stepVehiclePhysics(
 
   if (surf.onFlyover && surf.flyoverSeg) {
     const seg = surf.flyoverSeg;
+    const rxSeg = -seg.uz;
+    const rzSeg = seg.ux;
     const maxLat = seg.hw - 1.15;
+    const minMedLat = 1.32; // Central concrete New Jersey divider (half-width 0.38m + car half-width 0.94m)
     if (Math.abs(surf.lateralSigned) > maxLat) {
       const sign = Math.sign(surf.lateralSigned);
-      const rxSeg = -seg.uz;
-      const rzSeg = seg.ux;
       state.x = surf.projX + rxSeg * sign * maxLat;
       state.z = surf.projZ + rzSeg * sign * maxLat;
       // Reflect outward velocity smoothly off concrete flyover parapet
@@ -359,6 +360,18 @@ export function stepVehiclePhysics(
       state.vx *= 0.94;
       state.vz *= 0.94;
       state.yawRate *= 0.72;
+    } else if (Math.abs(surf.lateralSigned) < minMedLat && state.y > 2.6) {
+      const sign = surf.lateralSigned >= 0 ? 1 : -1;
+      state.x = surf.projX + rxSeg * sign * minMedLat;
+      state.z = surf.projZ + rzSeg * sign * minMedLat;
+      const vn = state.vx * (rxSeg * sign) + state.vz * (rzSeg * sign);
+      if (vn < 0) {
+        state.vx -= 1.2 * vn * (rxSeg * sign);
+        state.vz -= 1.2 * vn * (rzSeg * sign);
+      }
+      state.vx *= 0.95;
+      state.vz *= 0.95;
+      state.yawRate *= 0.76;
     }
   }
 

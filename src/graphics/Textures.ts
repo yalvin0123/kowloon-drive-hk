@@ -1079,111 +1079,126 @@ export function createLicensePlateTexture(text: string, isRear: boolean): THREE.
 }
 
 /**
- * Dedicated Hong Kong Red-Surfaced Bus Lane (巴士線) Major Urban Avenue PBR texture set:
- * - Leftmost lane on each carriageway side is red-surfaced with solid white divider + "BUS LANE / 巴士線"
- * - Double white solid center no-overtaking lines
- * - Broken white lane dividers & double yellow 24-hour no-stopping curb lines
+ * Lush subtropical Hong Kong highway central median greenery texture (dense tropical green hedge
+ * shrubs accented with warm red-orange Ixora / Bougainvillea blossoms, matching HK highways).
  */
-export function createBusLaneAsphaltTextures(): PBRTextureSet {
+export function createMedianHedgeTexture(): THREE.CanvasTexture {
   const S = 512;
   const [c, ctx] = makeCanvas(S, S);
-  const [hc, hctx] = makeCanvas(S, S);
-  const [rc, rctx] = makeCanvas(S, S);
-
-  ctx.fillStyle = '#292d34';
+  ctx.fillStyle = '#1f461d';
   ctx.fillRect(0, 0, S, S);
-  hctx.fillStyle = '#808080';
-  hctx.fillRect(0, 0, S, S);
-  rctx.fillStyle = '#8a8a8a';
-  rctx.fillRect(0, 0, S, S);
 
-  // Red-tinted anti-skid Hong Kong Bus Lane surfacing on both LHT kerbside lanes
-  ctx.fillStyle = '#6a2626';
-  ctx.fillRect(28, 0, 108, S);
-  ctx.fillRect(S - 136, 0, 108, S);
-
-  let seed = 2049;
+  let seed = 7331;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 14000; i++) {
+
+  // Deep shadow leaf clusters
+  const darkGreens = ['#173616', '#1c4119', '#214c1e', '#265821'];
+  for (let i = 0; i < 650; i++) {
     const x = rnd() * S;
     const y = rnd() * S;
-    const inBus = (x >= 28 && x <= 136) || (x >= S - 136 && x <= S - 28);
-    const v = 28 + Math.floor(rnd() * 34);
-    ctx.fillStyle = inBus
-      ? `rgb(${84 + Math.floor(rnd() * 36)},${30 + Math.floor(rnd() * 18)},${30 + Math.floor(rnd() * 18)})`
-      : `rgb(${v},${v + 2},${v + 5})`;
-    ctx.fillRect(x, y, 1.5, 1.5);
-    const hv = 96 + Math.floor(rnd() * 64);
+    const r = 8 + rnd() * 14;
+    ctx.fillStyle = darkGreens[Math.floor(rnd() * darkGreens.length)];
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 1.15, r * 0.72, rnd() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Sunlit Hong Kong tropical roadside foliage blades (banyan / ficus / duranta hedge)
+  const midGreens = ['#2f6827', '#3a7a2e', '#468a34', '#559c3c', '#69ad44', '#2e6325'];
+  for (let i = 0; i < 1200; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const lw = 5 + rnd() * 7;
+    const lh = 10 + rnd() * 12;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rnd() * Math.PI * 2);
+    ctx.fillStyle = midGreens[Math.floor(rnd() * midGreens.length)];
+    ctx.beginPath();
+    ctx.moveTo(0, -lh * 0.5);
+    ctx.quadraticCurveTo(lw * 0.9, 0, 0, lh * 0.5);
+    ctx.quadraticCurveTo(-lw * 0.9, 0, 0, -lh * 0.5);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Subtle scattered Hong Kong highway planter tropical red/coral-orange blossom tufts (Ixora / Bougainvillea)
+  const blossoms = ['#d94126', '#ea5828', '#c82b2b', '#f07132', '#df3b44'];
+  for (let i = 0; i < 72; i++) {
+    const bx = rnd() * S;
+    const by = rnd() * S;
+    const col = blossoms[Math.floor(rnd() * blossoms.length)];
+    for (let p = 0; p < 5; p++) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(bx + (rnd() - 0.5) * 14, by + (rnd() - 0.5) * 14, 2.2 + rnd() * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  return configureTexture(new THREE.CanvasTexture(c), 2, 1, true, 8);
+}
+
+/**
+ * Weathered Hong Kong precast concrete central median curb & New Jersey barrier PBR texture set.
+ */
+export function createMedianConcreteTextures(): PBRTextureSet {
+  const S = 256;
+  const [c, ctx] = makeCanvas(S, S);
+  const [hc, hctx] = makeCanvas(S, S);
+
+  // Warm HK weathered highway concrete
+  const grad = ctx.createLinearGradient(0, 0, 0, S);
+  grad.addColorStop(0, '#c8c5bc');
+  grad.addColorStop(0.55, '#b6b3aa');
+  grad.addColorStop(1, '#8c8a83'); // Road-level spray weathering along base
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+  hctx.fillStyle = '#888888';
+  hctx.fillRect(0, 0, S, S);
+
+  let seed = 4919;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4500; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const v = 138 + Math.floor(rnd() * 58);
+    ctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.35)`;
+    ctx.fillRect(x, y, 2, 2);
+    const hv = 104 + Math.floor(rnd() * 54);
     hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
-    hctx.fillRect(x, y, 1.5, 1.5);
+    hctx.fillRect(x, y, 2, 2);
   }
 
-  // Polished tire tracks in center lanes
-  for (const lx of [S * 0.36, S * 0.64]) {
-    const gA = ctx.createLinearGradient(lx - 26, 0, lx + 26, 0);
-    gA.addColorStop(0, 'rgba(14,16,20,0)');
-    gA.addColorStop(0.5, 'rgba(14,16,20,0.28)');
-    gA.addColorStop(1, 'rgba(14,16,20,0)');
-    ctx.fillStyle = gA;
-    ctx.fillRect(lx - 26, 0, 52, S);
-
-    const gR = rctx.createLinearGradient(lx - 26, 0, lx + 26, 0);
-    gR.addColorStop(0, 'rgba(72,72,72,0)');
-    gR.addColorStop(0.5, 'rgba(72,72,72,0.65)');
-    gR.addColorStop(1, 'rgba(72,72,72,0)');
-    rctx.fillStyle = gR;
-    rctx.fillRect(lx - 26, 0, 52, S);
+  // Vertical precast concrete expansion joints every 64px
+  ctx.strokeStyle = 'rgba(54, 56, 60, 0.55)';
+  ctx.lineWidth = 3;
+  hctx.strokeStyle = '#383838';
+  hctx.lineWidth = 4;
+  for (let x = 64; x < S; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, S);
+    ctx.stroke();
+    hctx.beginPath();
+    hctx.moveTo(x, 0);
+    hctx.lineTo(x, S);
+    hctx.stroke();
   }
 
-  // Double yellow 24-hour no-stopping curb lines
-  ctx.fillStyle = '#eab920';
-  ctx.fillRect(10, 0, 6, S);
-  ctx.fillRect(20, 0, 6, S);
-  ctx.fillRect(S - 26, 0, 6, S);
-  ctx.fillRect(S - 16, 0, 6, S);
-
-  // Solid white bus-lane boundary line (strict HK bus lane marking)
-  ctx.fillStyle = '#f0f3f7';
-  ctx.fillRect(136, 0, 6, S);
-  ctx.fillRect(S - 142, 0, 6, S);
-
-  // Double white solid center no-overtaking lines
-  ctx.fillStyle = '#f2f5f9';
-  ctx.fillRect(S * 0.5 - 6, 0, 4, S);
-  ctx.fillRect(S * 0.5 + 2, 0, 4, S);
-
-  // Broken white lane dividers for inner traffic lanes
-  ctx.fillStyle = '#e2e6ed';
-  for (let y = 18; y < S; y += 92) {
-    ctx.fillRect(S * 0.385 - 2, y, 5, 48);
-    ctx.fillRect(S * 0.615 - 3, y, 5, 48);
-  }
-
-  // Crisp bilingual "BUS LANE / 巴士線" thermoplastic tarmac markings
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 26px "PingFang HK", "Noto Sans TC", sans-serif';
-  ctx.fillText('巴士線', 82, 148);
-  ctx.font = '900 18px "Inter", sans-serif';
-  ctx.fillText('BUS LANE', 82, 186);
-
-  ctx.save();
-  ctx.translate(S - 82, 340);
-  ctx.rotate(Math.PI);
-  ctx.font = '900 26px "PingFang HK", "Noto Sans TC", sans-serif';
-  ctx.fillText('巴士線', 0, -18);
-  ctx.font = '900 18px "Inter", sans-serif';
-  ctx.fillText('BUS LANE', 0, 20);
-  ctx.restore();
+  // Subtle yellow-white highway curb reflector stripe along upper chamfer
+  ctx.fillStyle = 'rgba(232, 234, 238, 0.45)';
+  ctx.fillRect(0, 6, S, 8);
 
   return {
-    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 16),
-    normalMap: heightCanvasToNormalTexture(hc, 2.0, 1, 1),
-    roughnessMap: configureTexture(new THREE.CanvasTexture(rc), 1, 1, false, 12),
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 8),
+    normalMap: heightCanvasToNormalTexture(hc, 1.5, 1, 1),
   };
 }
 

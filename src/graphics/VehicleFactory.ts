@@ -1311,15 +1311,15 @@ export function spawnAITraffic(
 
     // Strictly Hong Kong Left-Hand Traffic (LHT):
     // - On roundabouts: circulate clockwise in outer/inner lanes
-    // - On Bus Lane avenues: KMB buses stick strictly to kerbside left bus lane
+    // - On dual carriageways with central concrete/greenery medians: stay strictly clear of ±0.85m median!
     if (road.isRoundabout) {
       agent.lane = (seed % 2 === 0 ? -1 : 1) * road.width * 0.22;
-    } else if (agent.type === 'bus' && road.hasBusLane) {
-      agent.lane = road.width * 0.36;
     } else if (agent.type === 'bus') {
       agent.lane = road.width * 0.31;
+    } else if (road.hasMedian || road.elevated) {
+      agent.lane = Math.max(3.1, road.width * (seed % 3 === 0 ? 0.21 : 0.32));
     } else {
-      agent.lane = road.width * (seed % 3 === 0 ? 0.16 : 0.29);
+      agent.lane = road.width * (seed % 3 === 0 ? 0.18 : 0.29);
     }
 
     agent.maxSpeed = cruiseSpeedForRoad(agent.type, road.speedLimit, seed);
@@ -1450,12 +1450,12 @@ function respawnAgentNearPlayer(a: AICarAgent, playerX: number, playerZ: number)
 
   if (road.isRoundabout) {
     a.lane = (seed % 2 === 0 ? -1 : 1) * road.width * 0.22;
-  } else if (a.type === 'bus' && road.hasBusLane) {
-    a.lane = road.width * 0.36;
   } else if (a.type === 'bus') {
     a.lane = road.width * 0.31;
+  } else if (road.hasMedian || road.elevated) {
+    a.lane = Math.max(3.1, road.width * (seed % 3 === 0 ? 0.21 : 0.32));
   } else {
-    a.lane = road.width * (seed % 3 === 0 ? 0.16 : 0.29);
+    a.lane = road.width * (seed % 3 === 0 ? 0.18 : 0.29);
   }
 
   const effectiveKmh = a.type === 'bus' ? Math.min(road.speedLimit, 70) : road.speedLimit;
