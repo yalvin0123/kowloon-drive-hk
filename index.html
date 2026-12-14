@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kowloon Drive HK — Three.js + TypeScript Simulator (GT-R R35 &amp; BMW X3)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d5c38'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-weight='900' font-size='16'%3EHK%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="High-fidelity TypeScript + Three.js PBR driving simulator across Kowloon, Hong Kong (TST, West Kowloon, Jordan, Mong Kok, Sham Shui Po, Mei Foo) with physical sky IBL, 4x MSAA UnrealBloom, live mirrors, GT-R R35, BMW X3, and GLB CAD importer." />
+</head>
+<body>
+  <div id="app"></div>
+  <div class="vignette"></div>
+  <div id="cameraFlash"></div>
+  <div id="toastBanner"></div>
+  <div id="dropOverlay">Drop a .GLB / .GLTF 3D Car Model (GT-R R35 / BMW X3) to Drive in Kowloon</div>
+  <input id="glbFileInput" type="file" accept=".glb,.gltf" style="display:none" />
+
+  <!-- Full-Screen Apple Maps Dark-Mode Hong Kong Kowloon Map Overlay (Key N or Map button) -->
+  <div id="fullMapOverlay">
+    <div class="fullmap-card">
+      <div class="fullmap-header">
+        <div>
+          <span class="fullmap-title">Hong Kong · Kowloon Peninsula Map (5.7 km × 5.8 km)</span>
+          <span class="fullmap-sub">Click anywhere on the map to drive there · Press N or Esc to close</span>
+        </div>
+        <button class="seg-btn active" id="btnCloseFullMap">Close (N)</button>
+      </div>
+      <div class="fullmap-canvas-wrap">
+        <canvas id="fullMapCanvas" width="1100" height="820"></canvas>
+      </div>
+      <div class="fullmap-legend">
+        <span><i style="background:#e63946"></i> Tsuen Wan Line</span>
+        <span><i style="background:#22c55e"></i> Kwun Tong Line</span>
+        <span><i style="background:#d97706"></i> Tuen Ma Line</span>
+        <span><i style="background:#38bdf8"></i> East Rail Line</span>
+        <span><i style="background:#f59e0b"></i> Tung Chung Line</span>
+        <span><i style="background:#155346"></i> Parks</span>
+        <span><i style="background:#3b3760"></i> Buildings</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <div class="hud-top">
+    <div class="glass-panel street-card">
+      <div class="street-top">
+        <span class="hk-sign-badge" id="streetNameBadge">彌敦道 Nathan Rd</span>
+        <span class="district-tag" id="districtTag">TST · 尖沙咀</span>
+      </div>
+      <div class="signal-row">
+        <div class="signal-indicator">
+          <span class="signal-lamp">
+            <span class="lamp-dot" id="hudLampR"></span>
+            <span class="lamp-dot" id="hudLampA"></span>
+            <span class="lamp-dot" id="hudLampG"></span>
+          </span>
+          <span id="signalText">Signal Ahead</span>
+        </div>
+        <span id="violationCounter" style="color:rgba(235,240,248,0.74);font-variant-numeric:tabular-nums;">HK$0</span>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="glass-panel seg-group" role="group" aria-label="Vehicle">
+        <button class="seg-btn active" id="btnGTR">GT-R R35</button>
+        <button class="seg-btn" id="btnX3">BMW X3</button>
+        <button class="seg-btn" id="btnLoadGLB" title="Import any real high-poly .glb 3D car model">Load .GLB</button>
+        <button class="seg-btn" id="btnFlipGLB" style="display:none" title="Flip imported GLB 180°">Flip 180°</button>
+        <div class="divider"></div>
+        <span class="paint-dot active" id="paint0"></span>
+        <span class="paint-dot" id="paint1"></span>
+        <span class="paint-dot" id="paint2"></span>
+      </div>
+
+      <div class="glass-panel seg-group" role="group" aria-label="Camera">
+        <button class="seg-btn active" id="btnCamOut">Outside</button>
+        <button class="seg-btn" id="btnCamIn">Interior (RHD)</button>
+      </div>
+
+      <div class="glass-panel seg-group" role="group" aria-label="Lighting">
+        <button class="seg-btn active" id="btnLightDay">Daylight</button>
+        <button class="seg-btn" id="btnLightSunset">Sunset</button>
+        <button class="seg-btn" id="btnLightNight">Neon Night</button>
+      </div>
+
+      <div class="glass-panel seg-group" role="group" aria-label="Kowloon District">
+        <button class="seg-btn active" id="btnSpotNathan">Nathan Rd</button>
+        <button class="seg-btn" id="btnSpotHarbour">Harbour</button>
+        <button class="seg-btn" id="btnSpotCanton">Canton Rd</button>
+        <button class="seg-btn" id="btnSpotMongKok">Mong Kok</button>
+        <button class="seg-btn" id="btnSpotSSP">Sham Shui Po</button>
+        <button class="seg-btn" id="btnSpotWestKowloon">West Kowloon</button>
+      </div>
+
+      <div class="glass-panel seg-group">
+        <button class="seg-btn" id="btnFullMap" title="Open Full Hong Kong Map (Key N)">Map (N)</button>
+        <button class="seg-btn" id="btnAudio">Sound: Off</button>
+        <button class="seg-btn" id="btnHelp">Keys</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom HUD: Apple Maps Dark-Mode Hong Kong Kowloon Minimap + Analog Tachometer Dial -->
+  <div class="hud-bottom">
+    <div class="bottom-left">
+      <div class="osm-map-wrap" id="minimapWrap" title="Click to open Full Hong Kong Map (N)">
+        <canvas id="minimapCanvas" width="270" height="236"></canvas>
+        <div class="osm-badge">HK Kowloon · LHT</div>
+      </div>
+      <div class="glass-panel controls-hint" id="controlsHint">
+        <div><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> / Arrows Drive &nbsp;·&nbsp; <span class="kbd">Space</span> Handbrake</div>
+        <div><span class="kbd">C</span> Outside / Interior (Live Mirrors) &nbsp;·&nbsp; <span class="kbd">1</span>/<span class="kbd">2</span> GT-R / X3</div>
+        <div><span class="kbd">N</span> Full HK Map &nbsp;·&nbsp; <span class="kbd">T</span> Day/Sunset/Night &nbsp;·&nbsp; <span class="kbd">L</span> Lights &nbsp;·&nbsp; <span class="kbd">H</span> Horn</div>
+        <div><span class="kbd">M</span> Auto/Man (<span class="kbd">Q</span>/<span class="kbd">E</span>) &nbsp;·&nbsp; <span class="kbd">R</span> Reset &nbsp;·&nbsp; <span class="kbd">Z</span>/<span class="kbd">X</span> Signals</div>
+      </div>
+    </div>
+
+    <div class="tach-wrap" id="tachWrap">
+      <canvas id="tachCanvas" width="240" height="240"></canvas>
+    </div>
+  </div>
+
+  <!-- Mobile Touch Controls -->
+  <div class="touch-controls">
+    <div class="touch-pad">
+      <button class="t-btn" id="touchLeft">◀</button>
+      <button class="t-btn" id="touchRight">▶</button>
+    </div>
+    <div class="touch-pad">
+      <button class="t-btn brake" id="touchBrake">BRK</button>
+      <button class="t-btn gas" id="touchGas">GAS</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
