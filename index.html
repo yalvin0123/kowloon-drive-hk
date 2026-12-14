@@ -44,8 +44,9 @@
   <div class="hud-top">
     <div class="glass-panel street-card">
       <div class="street-top">
-        <span class="hk-sign-badge" id="streetNameBadge">彌敦道 Nathan Rd</span>
-        <span class="district-tag" id="districtTag">TST · 尖沙咀</span>
+        <span class="hk-speed-badge" id="speedLimitBadge" title="Hong Kong Statutory Speed Limit">50</span>
+        <span class="hk-sign-badge urban" id="streetNameBadge">荔枝角道 Lai Chi Kok Rd</span>
+        <span class="district-tag" id="districtTag">Mei Foo · 美孚</span>
       </div>
       <div class="signal-row">
         <div class="signal-indicator">
@@ -53,6 +54,7 @@
             <span class="lamp-dot" id="hudLampR"></span>
             <span class="lamp-dot" id="hudLampA"></span>
             <span class="lamp-dot" id="hudLampG"></span>
+            <span class="lamp-arrow" id="hudLampFilter" title="Green Filter Arrow">◀</span>
           </span>
           <span id="signalText">Signal Ahead</span>
         </div>
@@ -84,11 +86,14 @@
       </div>
 
       <div class="glass-panel seg-group" role="group" aria-label="Kowloon District">
-        <button class="seg-btn active" id="btnSpotNathan">Nathan Rd</button>
+        <button class="seg-btn active" id="btnSpotMeiFoo">Mei Foo</button>
+        <button class="seg-btn" id="btnSpotLCK">Lai Chi Kok</button>
+        <button class="seg-btn" id="btnSpotCSW">Cheung Sha Wan</button>
+        <button class="seg-btn" id="btnSpotSSP">Sham Shui Po</button>
+        <button class="seg-btn" id="btnSpotMongKok">Mong Kok</button>
+        <button class="seg-btn" id="btnSpotNathan">Nathan Rd</button>
         <button class="seg-btn" id="btnSpotHarbour">Harbour</button>
         <button class="seg-btn" id="btnSpotCanton">Canton Rd</button>
-        <button class="seg-btn" id="btnSpotMongKok">Mong Kok</button>
-        <button class="seg-btn" id="btnSpotSSP">Sham Shui Po</button>
         <button class="seg-btn" id="btnSpotWestKowloon">West Kowloon</button>
       </div>
 

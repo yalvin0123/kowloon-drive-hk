@@ -1017,6 +1017,7 @@ export function createPlayerVehicleRig(
  * Builds realistic Hong Kong AI Traffic vehicles:
  * - Iconic HK Red Urban Taxis (crimson clearcoat + silver metallic roof)
  * - Iconic KMB Double-Decker Buses (champagne gold/red livery + glossy panoramic glass)
+ * - Authentic Hong Kong 19-seat Green & Red Minibuses (專線小巴 / 紅色小巴)
  * - Sleek Urban Clearcoat Sedans
  */
 export function spawnAITraffic(
@@ -1038,7 +1039,6 @@ export function spawnAITraffic(
   });
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.85 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d7e0, metalness: 0.92, roughness: 0.16, envMapIntensity: 2.1 });
-  // Glossy unlit headlight reflector lens in daylight (no unrequested emitters)
   const headMat = new THREE.MeshPhysicalMaterial({
     color: 0xe6eef8,
     metalness: 0.75,
@@ -1049,7 +1049,10 @@ export function spawnAITraffic(
 
   const sedanColors = [0x1c2838, 0xdce2ea, 0x3b424c, 0x123a63, 0x6b2025];
 
-  function createAIMesh(type: 'taxi' | 'bus' | 'sedan', idx: number): { mesh: THREE.Group; brakeMat: THREE.MeshStandardMaterial } {
+  function createAIMesh(
+    type: AICarAgent['type'],
+    idx: number,
+  ): { mesh: THREE.Group; brakeMat: THREE.MeshStandardMaterial } {
     const g = new THREE.Group();
     const brakeMat = new THREE.MeshStandardMaterial({
       color: 0x680a0a,
@@ -1062,7 +1065,7 @@ export function spawnAITraffic(
     if (type === 'bus') {
       // Iconic KMB Hong Kong Double-Decker Bus (11.4m long, 4.1m tall)
       const kmbBody = new THREE.MeshPhysicalMaterial({
-        color: idx % 2 === 0 ? 0xd0a860 : 0xc82428, // Classic KMB Gold or Red "Heartbeat of the City" livery
+        color: idx % 2 === 0 ? 0xd0a860 : 0xc82428,
         metalness: 0.48,
         roughness: 0.20,
         clearcoat: 0.92,
@@ -1079,7 +1082,6 @@ export function spawnAITraffic(
       upper.castShadow = true;
       g.add(upper);
 
-      // Panoramic lower & upper deck glossy windows
       const winL = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.85, 9.6), glassMat);
       winL.position.y = 1.56;
       g.add(winL);
@@ -1087,7 +1089,6 @@ export function spawnAITraffic(
       winU.position.y = 3.22;
       g.add(winU);
 
-      // Route Display Panel (non-emitting physical panel in daylight)
       const led = new THREE.Mesh(
         new THREE.PlaneGeometry(1.7, 0.34),
         new THREE.MeshStandardMaterial({ color: 0xd49622, roughness: 0.25, metalness: 0.15 }),
@@ -1096,7 +1097,6 @@ export function spawnAITraffic(
       led.rotation.y = Math.PI;
       g.add(led);
 
-      // Headlights & Taillights
       for (const sx of [-0.95, 0.95]) {
         const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), headMat);
         hl.position.set(sx, 0.85, -5.31);
@@ -1106,7 +1106,6 @@ export function spawnAITraffic(
         g.add(tl);
       }
 
-      // 6 bus wheels
       const wGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 14);
       wGeo.rotateZ(Math.PI / 2);
       for (const wz of [-3.3, 1.8, 3.2]) {
@@ -1118,6 +1117,65 @@ export function spawnAITraffic(
       }
 
       const ao = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 11.4), aoMat);
+      ao.rotation.x = -Math.PI / 2;
+      ao.position.y = 0.04;
+      g.add(ao);
+    } else if (type === 'minibus_green' || type === 'minibus_red') {
+      // Authentic Hong Kong 19-seat Public Light Bus (Cream body + Emerald Green or Crimson Red roof)
+      const isGreen = type === 'minibus_green';
+      const creamMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf4ecd0,
+        metalness: 0.25,
+        roughness: 0.22,
+        clearcoat: 0.85,
+        envMapIntensity: 1.75,
+      });
+      const capMat = new THREE.MeshPhysicalMaterial({
+        color: isGreen ? 0x0e6b3d : 0xc81e28,
+        metalness: 0.35,
+        roughness: 0.22,
+        clearcoat: 0.85,
+      });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.08, 1.48, 6.4), creamMat);
+      body.position.y = 1.12;
+      body.castShadow = true;
+      g.add(body);
+
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.56, 6.1), capMat);
+      roofCap.position.y = 2.12;
+      roofCap.castShadow = true;
+      g.add(roofCap);
+
+      // Side & front panoramic windows
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.11, 0.72, 5.7), glassMat);
+      win.position.y = 1.54;
+      g.add(win);
+
+      // Authentic green/red destination stripe along waist
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.14, 6.42), capMat);
+      stripe.position.y = 0.96;
+      g.add(stripe);
+
+      for (const sx of [-0.74, 0.74]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.08), headMat);
+        hl.position.set(sx, 0.74, -3.21);
+        g.add(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.08), brakeMat);
+        tl.position.set(sx, 0.82, 3.21);
+        g.add(tl);
+      }
+
+      const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12);
+      wGeo.rotateZ(Math.PI / 2);
+      for (const wz of [-2.0, 1.9]) {
+        for (const sx of [-0.94, 0.94]) {
+          const w = new THREE.Mesh(wGeo, wheelMat);
+          w.position.set(sx, 0.36, wz);
+          g.add(w);
+        }
+      }
+
+      const ao = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 7.0), aoMat);
       ao.rotation.x = -Math.PI / 2;
       ao.position.y = 0.04;
       g.add(ao);
@@ -1156,7 +1214,6 @@ export function spawnAITraffic(
       g.add(roof);
 
       if (isTaxi) {
-        // Glossy white physical HK TAXI roof sign (non-emitting in daylight)
         const dome = new THREE.Mesh(
           new THREE.BoxGeometry(0.46, 0.16, 0.20),
           new THREE.MeshPhysicalMaterial({ color: 0xf4f6f8, roughness: 0.18, clearcoat: 0.9, envMapIntensity: 1.8 }),
@@ -1198,18 +1255,85 @@ export function spawnAITraffic(
     return { mesh: g, brakeMat };
   }
 
-  // Helper to assign an AI car onto a major Kowloon road near (refX, refZ) in authentic LHT
+  function cruiseSpeedForRoad(type: AICarAgent['type'], speedLimitKmh: number, seed: number): number {
+    // Statutory Hong Kong speed limits converted to m/s (buses capped at 70 km/h per HK regulations)
+    const effectiveKmh = type === 'bus' ? Math.min(speedLimitKmh, 70) : speedLimitKmh;
+    const baseMs = effectiveKmh / 3.6;
+    const factor =
+      type === 'bus'
+        ? 0.78 + (seed % 3) * 0.04
+        : type === 'minibus_red' || type === 'minibus_green'
+          ? 0.88 + (seed % 3) * 0.03
+          : 0.84 + (seed % 4) * 0.035;
+    return baseMs * factor;
+  }
+
   const majorRoads = MAJOR_ROADS.filter((r) => r.pts.length >= 2);
+
+  function assignAgentToRoad(
+    agent: AICarAgent,
+    roadIdx: number,
+    segIdx: number,
+    tFrac: number,
+    seed: number,
+  ): void {
+    const road = majorRoads[roadIdx];
+    // Never reverse one-way roads or clockwise Hong Kong roundabouts!
+    const reverseDir = road.oneWay || road.isRoundabout ? false : (seed & 1) === 1;
+    const pts = reverseDir ? [...road.pts].reverse() : [...road.pts];
+    const elevations = road.elevations
+      ? reverseDir
+        ? [...road.elevations].reverse()
+        : [...road.elevations]
+      : undefined;
+
+    const cum: number[] = [0];
+    let totalLen = 0;
+    for (let k = 0; k < pts.length - 1; k++) {
+      totalLen += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+      cum.push(totalLen);
+    }
+
+    const mappedSeg = reverseDir ? Math.max(0, pts.length - 2 - segIdx) : segIdx;
+    const segStart = cum[mappedSeg] ?? 0;
+    const segEnd = cum[mappedSeg + 1] ?? totalLen;
+    const s = segStart + (segEnd - segStart) * tFrac;
+
+    agent.roadId = road.id;
+    agent.pts = pts;
+    agent.elevations = elevations;
+    agent.cum = cum;
+    agent.totalLen = Math.max(10, totalLen);
+    agent.s = Math.max(2, Math.min(agent.totalLen - 2, s));
+    agent.speedLimit = road.speedLimit;
+    agent.isOneWay = Boolean(road.oneWay);
+    agent.isRoundabout = Boolean(road.isRoundabout);
+
+    // Strictly Hong Kong Left-Hand Traffic (LHT):
+    // - On roundabouts: circulate clockwise in outer/inner lanes
+    // - On Bus Lane avenues: KMB buses stick strictly to kerbside left bus lane
+    if (road.isRoundabout) {
+      agent.lane = (seed % 2 === 0 ? -1 : 1) * road.width * 0.22;
+    } else if (agent.type === 'bus' && road.hasBusLane) {
+      agent.lane = road.width * 0.36;
+    } else if (agent.type === 'bus') {
+      agent.lane = road.width * 0.31;
+    } else {
+      agent.lane = road.width * (seed % 3 === 0 ? 0.16 : 0.29);
+    }
+
+    agent.maxSpeed = cruiseSpeedForRoad(agent.type, road.speedLimit, seed);
+    agent.speed = agent.maxSpeed * 0.78;
+  }
 
   function assignAgentNear(
     agent: AICarAgent,
     refX: number,
     refZ: number,
     seed: number,
-    minDist = 90,
+    minDist = 80,
     maxDist = 360,
   ): void {
-    // Pick candidate road segments within [minDist, maxDist] of (refX, refZ)
     const cands: { roadIdx: number; segIdx: number; t: number }[] = [];
     for (let ri = 0; ri < majorRoads.length; ri++) {
       const road = majorRoads[ri];
@@ -1227,38 +1351,20 @@ export function spawnAITraffic(
       cands.length > 0
         ? cands[Math.abs(seed) % cands.length]
         : { roadIdx: Math.abs(seed) % majorRoads.length, segIdx: 0, t: 0.35 };
-
-    const road = majorRoads[pick.roadIdx];
-    const reverseDir = (seed & 1) === 1;
-    const pts = reverseDir ? [...road.pts].reverse() : [...road.pts];
-
-    const cum: number[] = [0];
-    let totalLen = 0;
-    for (let k = 0; k < pts.length - 1; k++) {
-      totalLen += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
-      cum.push(totalLen);
-    }
-
-    const mappedSeg = reverseDir ? Math.max(0, pts.length - 2 - pick.segIdx) : pick.segIdx;
-    const segStart = cum[mappedSeg] ?? 0;
-    const segEnd = cum[mappedSeg + 1] ?? totalLen;
-    const s = segStart + (segEnd - segStart) * pick.t;
-
-    agent.roadId = road.id;
-    agent.pts = pts;
-    agent.cum = cum;
-    agent.totalLen = Math.max(10, totalLen);
-    agent.s = Math.max(2, Math.min(agent.totalLen - 2, s));
-    agent.lane =
-      agent.type === 'bus'
-        ? road.width * 0.31
-        : road.width * (seed % 3 === 0 ? 0.15 : 0.29);
-    agent.speed = agent.maxSpeed * 0.75;
+    assignAgentToRoad(agent, pick.roadIdx, pick.segIdx, pick.t, seed);
   }
 
   for (let i = 0; i < count; i++) {
-    const type: 'taxi' | 'bus' | 'sedan' =
-      i % 5 === 0 ? 'bus' : i % 2 === 0 ? 'taxi' : 'sedan';
+    const type: AICarAgent['type'] =
+      i % 6 === 0
+        ? 'bus'
+        : i % 6 === 1
+          ? 'minibus_green'
+          : i % 6 === 4
+            ? 'minibus_red'
+            : i % 2 === 0
+              ? 'taxi'
+              : 'sedan';
     const { mesh, brakeMat } = createAIMesh(type, i);
     scene.add(mesh);
 
@@ -1273,10 +1379,14 @@ export function spawnAITraffic(
       s: 0,
       lane: 4,
       x: startX,
+      y: 0.055,
       z: startZ,
       yaw: 0,
-      speed: type === 'bus' ? 8.0 : 11.5,
-      maxSpeed: type === 'bus' ? 9.5 : 13.5 + (i % 4) * 1.1,
+      speed: 10.0,
+      maxSpeed: 12.5,
+      speedLimit: 50,
+      isOneWay: false,
+      isRoundabout: false,
       braking: false,
     };
     assignAgentNear(agent, startX, startZ, i * 17 + 3, 55, 420);
@@ -1297,7 +1407,7 @@ function respawnAgentNearPlayer(a: AICarAgent, playerX: number, playerZ: number)
       const mx = (road.pts[si][0] + road.pts[si + 1][0]) * 0.5;
       const mz = (road.pts[si][1] + road.pts[si + 1][1]) * 0.5;
       const d = Math.hypot(mx - playerX, mz - playerZ);
-      if (d >= 150 && d <= 360) {
+      if (d >= 120 && d <= 360) {
         cands.push({ roadIdx: ri, segIdx: si });
       }
     }
@@ -1309,8 +1419,13 @@ function respawnAgentNearPlayer(a: AICarAgent, playerX: number, playerZ: number)
   const seed = respawnCounter++;
   const pick = cands[seed % cands.length];
   const road = majorRoads[pick.roadIdx];
-  const reverseDir = (seed & 1) === 1;
+  const reverseDir = road.oneWay || road.isRoundabout ? false : (seed & 1) === 1;
   const pts = reverseDir ? [...road.pts].reverse() : [...road.pts];
+  const elevations = road.elevations
+    ? reverseDir
+      ? [...road.elevations].reverse()
+      : [...road.elevations]
+    : undefined;
 
   const cum: number[] = [0];
   let totalLen = 0;
@@ -1325,17 +1440,33 @@ function respawnAgentNearPlayer(a: AICarAgent, playerX: number, playerZ: number)
 
   a.roadId = road.id;
   a.pts = pts;
+  a.elevations = elevations;
   a.cum = cum;
   a.totalLen = Math.max(10, totalLen);
   a.s = segStart + (segEnd - segStart) * (0.2 + ((seed * 29) % 60) / 100);
-  a.lane = a.type === 'bus' ? road.width * 0.31 : road.width * (seed % 3 === 0 ? 0.15 : 0.29);
-  a.speed = a.maxSpeed * 0.7;
+  a.speedLimit = road.speedLimit;
+  a.isOneWay = Boolean(road.oneWay);
+  a.isRoundabout = Boolean(road.isRoundabout);
+
+  if (road.isRoundabout) {
+    a.lane = (seed % 2 === 0 ? -1 : 1) * road.width * 0.22;
+  } else if (a.type === 'bus' && road.hasBusLane) {
+    a.lane = road.width * 0.36;
+  } else if (a.type === 'bus') {
+    a.lane = road.width * 0.31;
+  } else {
+    a.lane = road.width * (seed % 3 === 0 ? 0.16 : 0.29);
+  }
+
+  const effectiveKmh = a.type === 'bus' ? Math.min(road.speedLimit, 70) : road.speedLimit;
+  a.maxSpeed = (effectiveKmh / 3.6) * (a.type === 'bus' ? 0.82 : 0.88 + (seed % 3) * 0.03);
+  a.speed = a.maxSpeed * 0.72;
 }
 
 /**
- * Updates AI Hong Kong taxis, KMB double-decker buses, and sedans along real Kowloon polylines
- * in Left-Hand Traffic (LHT), obeying angled traffic lights, braking behind cars/player,
- * and seamlessly recycling around the player across the 5.7 km city.
+ * Updates AI Hong Kong taxis, KMB double-decker buses, green/red minibuses, and sedans along real
+ * Kowloon polylines, clockwise roundabouts, and grade-separated flyovers in strict Left-Hand Traffic (LHT),
+ * honoring statutory 50 / 70 / 80 km/h speed limit zones and angled HK traffic signals.
  */
 export function updateAITraffic(
   agents: AICarAgent[],
@@ -1344,17 +1475,20 @@ export function updateAITraffic(
   playerX: number,
   playerZ: number,
   isDaylight = true,
+  playerY = 0.055,
 ): void {
   for (let i = 0; i < agents.length; i++) {
     const a = agents[i];
 
-    // Recycle distant AI vehicles or ones reaching road end cleanly out of sight (150-360m away)
+    // Loop clockwise roundabouts continuously; recycle distant/finished vehicles cleanly around player
     const distToPlayer = Math.hypot(a.x - playerX, a.z - playerZ);
-    if (distToPlayer > 460 || a.s >= a.totalLen - 3) {
+    if (a.isRoundabout && a.s >= a.totalLen - 1.5 && distToPlayer <= 420) {
+      a.s = (a.s % a.totalLen) + 0.5;
+    } else if (distToPlayer > 460 || a.s >= a.totalLen - 3) {
       respawnAgentNearPlayer(a, playerX, playerZ);
     }
 
-    // Sample current polyline point & unit forward vector
+    // Sample current polyline point, elevation & unit forward vector
     let segIdx = 0;
     for (let k = 0; k < a.cum.length - 1; k++) {
       if (a.s >= a.cum[k] && a.s <= a.cum[k + 1]) {
@@ -1366,6 +1500,10 @@ export function updateAITraffic(
     const [bx, bz] = a.pts[segIdx + 1];
     const segLen = Math.max(0.01, a.cum[segIdx + 1] - a.cum[segIdx]);
     const t = Math.max(0, Math.min(1, (a.s - a.cum[segIdx]) / segLen));
+
+    const ay = a.elevations ? (a.elevations[segIdx] ?? 0.055) : 0.055;
+    const by = a.elevations ? (a.elevations[segIdx + 1] ?? 0.055) : 0.055;
+    const cy = ay + (by - ay) * t;
 
     const fx = (bx - ax) / segLen;
     const fz = (bz - az) / segLen;
@@ -1380,25 +1518,27 @@ export function updateAITraffic(
 
     let mustStop = false;
 
-    // Check upcoming red/amber traffic lights along true road heading
-    for (let j = 0; j < trafficLights.length; j++) {
-      const tl = trafficLights[j];
-      const dx = tl.x - cx;
-      const dz = tl.z - cz;
-      if (Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
-      const forwardDist = dx * fx + dz * fz;
-      const lateralDist = Math.abs(dx * lx + dz * lz);
-      if (forwardDist > 12 && forwardDist < 28 && lateralDist < Math.max(tl.hw, tl.hd) + 2) {
-        const phase = phaseForHeading(tl, fx, fz);
-        if (phase === 'red' || phase === 'amber') {
-          mustStop = true;
-          break;
+    // Ground-level AI vehicles obey angled HK traffic signals (grade-separated flyover traffic skips ground signals)
+    if (cy < 2.2 && !a.isRoundabout) {
+      for (let j = 0; j < trafficLights.length; j++) {
+        const tl = trafficLights[j];
+        const dx = tl.x - cx;
+        const dz = tl.z - cz;
+        if (Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
+        const forwardDist = dx * fx + dz * fz;
+        const lateralDist = Math.abs(dx * lx + dz * lz);
+        if (forwardDist > 12 && forwardDist < 28 && lateralDist < Math.max(tl.hw, tl.hd) + 2) {
+          const phase = phaseForHeading(tl, fx, fz);
+          if (phase === 'red' || phase === 'amber' || phase === 'red_amber') {
+            mustStop = true;
+            break;
+          }
         }
       }
     }
 
-    // Check player car directly ahead
-    if (!mustStop) {
+    // Check player car directly ahead on same elevation layer
+    if (!mustStop && Math.abs(playerY - cy) < 2.5) {
       const pdx = playerX - cx;
       const pdz = playerZ - cz;
       const pFwd = pdx * fx + pdz * fz;
@@ -1408,11 +1548,12 @@ export function updateAITraffic(
       }
     }
 
-    // Check other AI cars ahead in same lane
+    // Check other AI cars ahead in same lane & elevation layer
     if (!mustStop) {
       for (let j = 0; j < agents.length; j++) {
         if (i === j) continue;
         const o = agents[j];
+        if (Math.abs(o.y - cy) > 2.5) continue;
         const odx = o.x - cx;
         const odz = o.z - cz;
         const oFwd = odx * fx + odz * fz;
@@ -1432,10 +1573,11 @@ export function updateAITraffic(
 
     a.s += a.speed * dt;
     a.x = cx;
+    a.y = cy;
     a.z = cz;
     a.yaw = targetYaw;
 
-    a.mesh.position.set(cx, 0.055, cz);
+    a.mesh.position.set(cx, cy, cz);
     a.mesh.rotation.y = targetYaw;
     for (const bm of a.brakeLights) {
       bm.emissiveIntensity = a.braking ? (isDaylight ? 0.9 : 3.2) : isDaylight ? 0.0 : 0.65;

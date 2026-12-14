@@ -9,9 +9,16 @@ export type DistrictSpot =
   | 'canton'
   | 'mongkok'
   | 'ssp'
+  | 'csw'
+  | 'lck'
+  | 'meifoo'
   | 'westkowloon';
 export type SignalPhase = 'green' | 'amber' | 'red' | 'red_amber';
-export type RoadKind = 'highway' | 'major' | 'minor';
+export type PedestrianSignalState = 'red_stand' | 'green_walk' | 'green_flash';
+export type FilterArrowState = 'off' | 'left' | 'right';
+export type SpeedLimitKmh = 50 | 70 | 80;
+export type CurbRestriction = 'double_yellow' | 'single_yellow' | 'none';
+export type RoadKind = 'highway' | 'major' | 'minor' | 'flyover' | 'roundabout';
 export type FacadeStyleName =
   | 'glass'
   | 'goldglass'
@@ -55,7 +62,121 @@ export interface RoadDef {
   width: number;
   major: boolean;
   kind: RoadKind;
+  /** Statutory Hong Kong Transport Department speed limit in km/h (50, 70, or 80) */
+  speedLimit: SpeedLimitKmh;
+  /** Dedicated red-surfaced left-hand Bus Lane (巴士線) */
+  hasBusLane?: boolean;
+  /** HK curb stopping restriction: 24-hour double yellow, restricted-hour single yellow, or expressway none */
+  curbRestriction?: CurbRestriction;
+  /** Hong Kong Strategic Route shield number (Route 1, 3, 5, 7, 8) */
+  routeNumber?: '1' | '3' | '5' | '7' | '8';
+  /** True for grade-separated flyovers / elevated viaducts supported on concrete pillars */
+  elevated?: boolean;
+  /** Optional per-point deck elevation in meters (matches pts length) for flyover ramps & viaducts */
+  elevations?: number[];
+  /** True for strictly one-way roads (e.g. clockwise roundabouts and slip ramps) */
+  oneWay?: boolean;
+  /** True for circular clockwise Hong Kong roundabouts */
+  isRoundabout?: boolean;
   pts: [number, number][];
+}
+
+export interface RoundaboutDef {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  district: string;
+  x: number;
+  z: number;
+  /** Centerline radius of circulating carriageway */
+  radius: number;
+  /** Total circulating roadway width */
+  width: number;
+  /** Radius of central planted island */
+  islandRadius: number;
+  speedLimit: SpeedLimitKmh;
+  /** Always true in Hong Kong LHT */
+  clockwise: true;
+}
+
+export interface GantrySignDef {
+  lat: number;
+  lon: number;
+  yaw: number;
+  spanW: number;
+  /** Elevation of road deck below the gantry (0 for ground, >0 for elevated flyovers) */
+  baseY?: number;
+  line1Zh: string;
+  line1En: string;
+  line2Zh: string;
+  line2En: string;
+  /** HK TD regulation: 'blue' = Kowloon urban district routes; 'green' = strategic expressways */
+  signType: 'blue' | 'green';
+  routeNumber?: '1' | '3' | '5' | '7' | '8';
+  speedLimit: SpeedLimitKmh;
+  prohibition?: 'no_right' | 'no_left' | 'no_uturn';
+}
+
+export interface RoadsideSignDef {
+  lat: number;
+  lon: number;
+  yaw: number;
+  baseY?: number;
+  kind: 'speed_50' | 'speed_70' | 'speed_80' | 'no_right' | 'no_left' | 'no_uturn';
+}
+
+export interface ChevronSplitterDef {
+  lat: number;
+  lon: number;
+  yaw: number;
+  baseY?: number;
+  /** 'yellow_black' for curved flyover splitters or 'red_white' for high-speed gore points */
+  style: 'yellow_black' | 'red_white';
+}
+
+export interface SlowMarkingDef {
+  lat: number;
+  lon: number;
+  yaw: number;
+  baseY?: number;
+  color: 'white' | 'yellow';
+}
+
+export interface BelishaCrossingDef {
+  lat: number;
+  lon: number;
+  yaw: number;
+  roadWidth: number;
+}
+
+export interface TransitPropDef {
+  kind: 'kmb_stop' | 'minibus_green' | 'minibus_red' | 'taxi_stand' | 'mtr_exit';
+  lat: number;
+  lon: number;
+  yaw: number;
+  labelZh: string;
+  labelEn: string;
+  exitCode?: string;
+}
+
+export interface FootbridgeDef {
+  lat: number;
+  lon: number;
+  yaw: number;
+  span: number;
+  width: number;
+  label: string;
+}
+
+export interface SpeedCameraDef {
+  id: string;
+  lat: number;
+  lon: number;
+  yaw: number;
+  baseY: number;
+  speedLimit: SpeedLimitKmh;
+  roadName: string;
+  lastTriggeredAt: number;
 }
 
 export interface IntersectionRoadRef {
@@ -64,6 +185,7 @@ export interface IntersectionRoadRef {
   dz: number;
   width: number;
   major: boolean;
+  speedLimit: SpeedLimitKmh;
 }
 
 export interface IntersectionDef {
@@ -82,6 +204,8 @@ export interface IntersectionDef {
   wA: number;
   wB: number;
   signalized: boolean;
+  /** Multi-lane Kowloon junctions include protected left/right green filter arrows */
+  hasFilterArrow: boolean;
   roads: IntersectionRoadRef[];
 }
 
@@ -99,12 +223,16 @@ export interface OBBCollider {
   hd: number;
   cos: number;
   sin: number;
+  /** Optional height ceiling so ground-level obstacles do not collide with elevated flyover cars */
+  maxY?: number;
 }
 
 export interface CircleCollider {
   x: number;
   z: number;
   r: number;
+  /** Optional height ceiling so ground pillars/poles do not collide with elevated flyover cars */
+  maxY?: number;
 }
 
 export interface BuildingFootprint {
@@ -126,6 +254,9 @@ export interface TrafficSignalLensSlot {
   amberIdx: number;
   greenIdx: number;
   haloIdx: number;
+  filterIdx: number; // -1 if no filter arrow on this approach
+  pedRedIdx: number;
+  pedGreenIdx: number;
 }
 
 export interface TrafficLightController {
@@ -142,27 +273,39 @@ export interface TrafficLightController {
   bx: number;
   bz: number;
   phaseOffset: number;
+  hasFilterArrow: boolean;
   aState: SignalPhase;
   bState: SignalPhase;
+  aFilter: FilterArrowState;
+  bFilter: FilterArrowState;
+  aPed: PedestrianSignalState;
+  bPed: PedestrianSignalState;
   lensSlots: TrafficSignalLensSlot[];
   lastViolatedAt: number;
 }
 
+export type AIVehicleType = 'taxi' | 'bus' | 'sedan' | 'minibus_green' | 'minibus_red';
+
 export interface AICarAgent {
-  type: 'taxi' | 'bus' | 'sedan';
+  type: AIVehicleType;
   mesh: THREE.Group;
   brakeLights: THREE.MeshStandardMaterial[];
   roadId: string;
   pts: [number, number][];
+  elevations?: number[];
   cum: number[];
   totalLen: number;
   s: number;
   lane: number;
   x: number;
+  y: number;
   z: number;
   yaw: number;
   speed: number;
   maxSpeed: number;
+  speedLimit: SpeedLimitKmh;
+  isOneWay: boolean;
+  isRoundabout: boolean;
   braking: boolean;
 }
 
@@ -198,6 +341,9 @@ export interface SimState {
   headlights: boolean;
   signalLeft: boolean;
   signalRight: boolean;
+  speedLimit: SpeedLimitKmh;
+  overspeeding: boolean;
+  onFlyover: boolean;
   finesHKD: number;
   violationCount: number;
   orbitYaw: number;

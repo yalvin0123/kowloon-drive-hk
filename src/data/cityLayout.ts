@@ -4,7 +4,10 @@ import {
   BUILDING_HEIGHT_ZONES,
   clearanceFromRoads,
   isPointInNoBuild,
+  KOWLOON_BELISHA_CROSSINGS,
   KOWLOON_LANDMARKS,
+  KOWLOON_ROUNDABOUTS,
+  ll,
   PARK_ZONES,
   pointInLand,
   REAL_INTERSECTIONS,
@@ -30,10 +33,17 @@ export interface LampPlacement {
   headZ: number;
 }
 
+export interface GuardrailPlacement {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
 export interface CityLayout {
   buildings: BuildingFootprint[];
   trees: TreePlacement[];
   lamps: LampPlacement[];
+  guardrails: GuardrailPlacement[];
 }
 
 interface PlacedOBB {
@@ -255,13 +265,15 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
     return true;
   }
 
-  // Pass 1: Continuous streetwall frontage along all major & minor roads
+  // Pass 1: Continuous streetwall frontage along all ground major & minor roads
   const majorStep = isSoftwareGPU ? 38 : 30;
   const minorStep = isSoftwareGPU ? 48 : 36;
 
   for (let si = 0; si < ROAD_SEGMENTS.length; si++) {
     const seg = ROAD_SEGMENTS[si];
-    if (seg.road.kind === 'highway') continue;
+    if (seg.road.kind === 'highway' || seg.road.kind === 'flyover' || seg.road.kind === 'roundabout' || seg.road.elevated) {
+      continue;
+    }
     const isMajor = seg.road.major;
     const step = isMajor ? majorStep : minorStep;
     const setback = isMajor ? 6.5 : 5.0;
@@ -295,20 +307,34 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
       if (clearanceFromRoads(jx, jz) < 16) continue;
       const w = 24 + rnd() * 20;
       const d = 20 + rnd() * 18;
-      // Slight Kowloon grid alignment (Nathan north-northwest or SSP slant)
+      // Slight Kowloon grid alignment (Nathan north-northwest or SSP/CSW slant)
       const yaw = jz < -3000 ? 0.58 : 0.12;
       tryPlaceBuilding(jx, jz, w, d, yaw, 5.0);
     }
   }
 
-  // Pass 3: Street Trees (major roads + park groves) & Streetlamps
+  // Pass 3: Street Trees, Streetlamps & Hong Kong Silver-Grey Sidewalk Metal Guardrails
   const trees: TreePlacement[] = [];
   const lamps: LampPlacement[] = [];
+  const guardrails: GuardrailPlacement[] = [];
   const treeStep = isSoftwareGPU ? 52 : 30;
   const lampMajorStep = isSoftwareGPU ? 60 : 40;
   const lampMinorStep = isSoftwareGPU ? 82 : 56;
+  const guardrailStep = isSoftwareGPU ? 22 : 12;
+
+  const belishaPts = KOWLOON_BELISHA_CROSSINGS.map((b) => ll(b.lat, b.lon));
+  function nearBelisha(x: number, z: number, pad = 11): boolean {
+    for (let i = 0; i < belishaPts.length; i++) {
+      const dx = x - belishaPts[i][0];
+      const dz = z - belishaPts[i][1];
+      if (dx * dx + dz * dz < pad * pad) return true;
+    }
+    return false;
+  }
 
   for (const road of REAL_ROADS) {
+    if (road.elevated || road.kind === 'flyover' || road.kind === 'roundabout') continue;
+
     for (let i = 0; i < road.pts.length - 1; i++) {
       const [ax, az] = road.pts[i];
       const [bx, bz] = road.pts[i + 1];
@@ -322,13 +348,14 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
       const rx = -uz;
       const rz = ux;
       const hw = road.width * 0.5;
+      const segYaw = Math.atan2(-uz, ux);
 
-      // Trees along major avenues (skip express highways)
+      // Trees along major urban avenues (skip express highways)
       if (road.major && road.kind !== 'highway') {
         for (let s = 18; s < len - 18; s += treeStep) {
           for (const side of [-1, 1]) {
-            const tx = ax + ux * s + rx * side * (hw + 2.6);
-            const tz = az + uz * s + rz * side * (hw + 2.6);
+            const tx = ax + ux * s + rx * side * (hw + 2.7);
+            const tz = az + uz * s + rz * side * (hw + 2.7);
             if (!pointInLand(tx, tz)) continue;
             if (clearanceFromRoads(tx, tz) < 1.9) continue;
             if (nearIntersection(tx, tz, 11)) continue;
@@ -339,6 +366,19 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
               scale: 0.88 + rnd() * 0.34,
               yaw: rnd() * Math.PI * 2,
             });
+          }
+        }
+
+        // Authentic Hong Kong silver-grey metal pedestrian guardrails along sidewalks
+        for (let s = 16; s < len - 16; s += guardrailStep) {
+          for (const side of [-1, 1]) {
+            const gx = ax + ux * s + rx * side * (hw + 0.55);
+            const gz = az + uz * s + rz * side * (hw + 0.55);
+            if (!pointInLand(gx, gz)) continue;
+            if (clearanceFromRoads(gx, gz) < 0.35) continue;
+            if (nearIntersection(gx, gz, 10.5)) continue;
+            if (nearBelisha(gx, gz, 12)) continue;
+            guardrails.push({ x: gx, z: gz, yaw: segYaw });
           }
         }
       }
@@ -372,6 +412,21 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
     }
   }
 
+  // Lush central island trees inside Mei Foo Roundabout (underneath Kwai Chung Rd Flyover!)
+  for (const rb of KOWLOON_ROUNDABOUTS) {
+    const ringCount = isSoftwareGPU ? 6 : 10;
+    for (let k = 0; k < ringCount; k++) {
+      const a = (k / ringCount) * Math.PI * 2;
+      const rad = rb.islandRadius * (0.45 + (k % 2) * 0.25);
+      trees.push({
+        x: rb.x + Math.cos(a) * rad,
+        z: rb.z + Math.sin(a) * rad,
+        scale: 0.78 + rnd() * 0.22,
+        yaw: rnd() * Math.PI * 2,
+      });
+    }
+  }
+
   // Park tree groves across all Kowloon parks & hills
   const parkDensity = isSoftwareGPU ? 28 : 19;
   for (const zone of PARK_ZONES) {
@@ -401,5 +456,5 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
     }
   }
 
-  return { buildings, trees, lamps };
+  return { buildings, trees, lamps, guardrails };
 }

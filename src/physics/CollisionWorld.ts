@@ -30,11 +30,11 @@ export class CollisionWorld {
     this.landMargin = seawallMargin;
   }
 
-  public addBox(x: number, z: number, hw: number, hd: number, yaw = 0): void {
+  public addBox(x: number, z: number, hw: number, hd: number, yaw = 0, maxY = Infinity): void {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const idx = this.boxes.length;
-    this.boxes.push({ x, z, hw, hd, cos, sin });
+    this.boxes.push({ x, z, hw, hd, cos, sin, maxY });
 
     // World AABB of the rotated box for spatial hash insertion
     const ex = Math.abs(cos) * hw + Math.abs(sin) * hd;
@@ -57,9 +57,9 @@ export class CollisionWorld {
     }
   }
 
-  public addCircle(x: number, z: number, r: number): void {
+  public addCircle(x: number, z: number, r: number, maxY = Infinity): void {
     const idx = this.circles.length;
-    this.circles.push({ x, z, r });
+    this.circles.push({ x, z, r, maxY });
 
     const minCx = Math.floor((x - r) / CELL_SIZE);
     const maxCx = Math.floor((x + r) / CELL_SIZE);
@@ -91,15 +91,16 @@ export class CollisionWorld {
   /**
    * Resolves a vehicle body (approximated as a 3-circle capsule along its forward axis)
    * against all nearby OBBs, circles, and the optional coastline seawall polygon.
-   * Returns true if any collision occurred.
+   * Respects grade separation (maxY) for elevated flyovers.
    */
   public resolveVehicle(
-    state: { x: number; z: number; vx: number; vz: number; yaw: number; yawRate: number },
+    state: { x: number; y?: number; z: number; vx: number; vz: number; yaw: number; yawRate: number },
     halfLength = 1.25,
     bodyRadius = 1.04,
   ): boolean {
     this.ensureStamps();
     let hitAny = false;
+    const carY = state.y ?? 0;
 
     const fx = -Math.sin(state.yaw);
     const fz = -Math.cos(state.yaw);
@@ -125,6 +126,7 @@ export class CollisionWorld {
             if (this.seenBoxStamp[bi] === boxStamp) continue;
             this.seenBoxStamp[bi] = boxStamp;
             const b = this.boxes[bi];
+            if (b.maxY !== undefined && carY > b.maxY) continue;
 
             for (let oi = 0; oi < offsets.length; oi++) {
               const off = offsets[oi];
@@ -190,7 +192,7 @@ export class CollisionWorld {
         }
       }
 
-      // 2. Circular obstacles (Trees, Streetlamps, Signal Poles)
+      // 2. Circular obstacles (Trees, Streetlamps, Signal Poles, Flyover Piers)
       const circStamp = ++this.queryStamp;
       for (let cx = minCx; cx <= maxCx; cx++) {
         for (let cz = minCz; cz <= maxCz; cz++) {
@@ -201,6 +203,7 @@ export class CollisionWorld {
             if (this.seenCircleStamp[ci] === circStamp) continue;
             this.seenCircleStamp[ci] = circStamp;
             const c = this.circles[ci];
+            if (c.maxY !== undefined && carY > c.maxY) continue;
             const minDist = bodyRadius + c.r;
             const minDist2 = minDist * minDist;
 

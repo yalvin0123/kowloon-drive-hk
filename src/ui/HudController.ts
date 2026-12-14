@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   CAR_SPECS,
   DISTRICT_LABELS,
+  filterArrowForHeading,
   getNearestRoad,
   KOWLOON_LAND_POLY,
   KOWLOON_LANDMARKS,
@@ -68,11 +69,13 @@ export class HudController {
   private tachCanvas: HTMLCanvasElement;
   private tachCtx: CanvasRenderingContext2D;
 
+  private speedLimitBadge = document.getElementById('speedLimitBadge')!;
   private streetBadge = document.getElementById('streetNameBadge')!;
   private districtTag = document.getElementById('districtTag')!;
   private hudLampR = document.getElementById('hudLampR')!;
   private hudLampA = document.getElementById('hudLampA')!;
   private hudLampG = document.getElementById('hudLampG')!;
+  private hudLampFilter = document.getElementById('hudLampFilter')!;
   private signalText = document.getElementById('signalText')!;
   private violationCounter = document.getElementById('violationCounter')!;
   private cameraFlash = document.getElementById('cameraFlash')!;
@@ -211,11 +214,14 @@ export class HudController {
     });
 
     const spots: [string, DistrictSpot][] = [
+      ['btnSpotMeiFoo', 'meifoo'],
+      ['btnSpotLCK', 'lck'],
+      ['btnSpotCSW', 'csw'],
+      ['btnSpotSSP', 'ssp'],
+      ['btnSpotMongKok', 'mongkok'],
       ['btnSpotNathan', 'nathan'],
       ['btnSpotHarbour', 'harbour'],
       ['btnSpotCanton', 'canton'],
-      ['btnSpotMongKok', 'mongkok'],
-      ['btnSpotSSP', 'ssp'],
       ['btnSpotWestKowloon', 'westkowloon'],
     ];
     for (const [id, spot] of spots) {
@@ -457,40 +463,63 @@ export class HudController {
       this.cameraFlash.style.opacity = String(this.state.flashAlpha * 0.85);
     }
 
-    // Nearest Road & Traffic Signal Status HUD
-    const road = getNearestRoad(this.state.x, this.state.z);
-    this.streetBadge.textContent = `${road.nameZh} ${road.nameEn}`;
+    // Nearest Road (elevation-aware), HK Speed Limit Zone & Traffic Signal Status HUD
+    const road = getNearestRoad(this.state.x, this.state.z, this.state.y);
+    const isExpressway = road.kind === 'highway' || road.kind === 'flyover' || Boolean(road.routeNumber);
+    this.streetBadge.textContent = road.routeNumber
+      ? `[${road.routeNumber}] ${road.nameZh} ${road.nameEn}`
+      : `${road.nameZh} ${road.nameEn}`;
+    this.streetBadge.className = `hk-sign-badge${isExpressway ? ' expressway' : ''}`;
     this.districtTag.textContent = road.district;
+
+    this.speedLimitBadge.textContent = String(road.speedLimit);
+    this.speedLimitBadge.className = `hk-speed-badge${this.state.overspeeding ? ' overspeed' : ''}`;
     this.violationCounter.textContent = `HK$${this.state.finesHKD}`;
 
-    // Find closest signal ahead along vehicle heading
+    // Find closest ground signal ahead along vehicle heading (skipped when cruising elevated flyovers)
     const fx = -Math.sin(this.state.yaw);
     const fz = -Math.cos(this.state.yaw);
     let bestTL: TrafficLightController | null = null;
     let bestDist = 140;
 
-    for (let i = 0; i < trafficLights.length; i++) {
-      const tl = trafficLights[i];
-      const dx = tl.x - this.state.x;
-      const dz = tl.z - this.state.z;
-      const fwd = dx * fx + dz * fz;
-      const dist = Math.hypot(dx, dz);
-      if (fwd > -6 && dist < bestDist) {
-        bestDist = dist;
-        bestTL = tl;
+    if (!this.state.onFlyover) {
+      for (let i = 0; i < trafficLights.length; i++) {
+        const tl = trafficLights[i];
+        const dx = tl.x - this.state.x;
+        const dz = tl.z - this.state.z;
+        const fwd = dx * fx + dz * fz;
+        const dist = Math.hypot(dx, dz);
+        if (fwd > -6 && dist < bestDist) {
+          bestDist = dist;
+          bestTL = tl;
+        }
       }
     }
 
     const phase = bestTL ? phaseForHeading(bestTL, fx, fz) : 'green';
+    const filter = bestTL ? filterArrowForHeading(bestTL, fx, fz) : 'off';
     const rOn = phase === 'red' || phase === 'red_amber';
     const aOn = phase === 'amber' || phase === 'red_amber';
     const gOn = phase === 'green';
     this.hudLampR.className = `lamp-dot${rOn ? ' red' : ''}`;
     this.hudLampA.className = `lamp-dot${aOn ? ' amber' : ''}`;
     this.hudLampG.className = `lamp-dot${gOn ? ' green' : ''}`;
-    this.signalText.textContent = bestTL
-      ? `${Math.round(bestDist)}m · ${phase === 'red' ? 'STOP' : phase === 'red_amber' ? 'READY' : phase === 'amber' ? 'CAUTION' : 'CLEAR'}`
-      : 'Cruising Kowloon';
+    this.hudLampFilter.className = `lamp-arrow${filter !== 'off' ? ' on-filter' : ''}`;
+    this.signalText.textContent = this.state.onFlyover
+      ? `Flyover · ${road.speedLimit} km/h`
+      : bestTL
+        ? `${Math.round(bestDist)}m · ${
+            phase === 'red'
+              ? 'STOP'
+              : phase === 'red_amber'
+                ? 'RED+AMBER'
+                : phase === 'amber'
+                  ? 'CAUTION'
+                  : filter !== 'off'
+                    ? 'GREEN + FILTER'
+                    : 'CLEAR'
+          }`
+        : `${road.speedLimit} km/h · Kowloon LHT`;
 
     this.drawAppleDarkMinimap(trafficLights, aiAgents);
     if (this.fullMapOpen) {
@@ -498,13 +527,13 @@ export class HudController {
     }
     this.drawAnalogTachometer();
     if (this.state.camMode === 'interior') {
-      this.drawCockpitDisplay(road.nameZh, road.nameEn, phase);
+      this.drawCockpitDisplay(road.nameZh, road.nameEn, phase, road.speedLimit);
     }
   }
 
   /**
    * Draws an authentic Apple Maps Dark-Mode heading-up Hong Kong Kowloon minimap
-   * (deep navy harbour, slate land, emerald parks, purple building footprints, MTR lines & compass).
+   * (deep navy harbour, slate land, emerald parks, purple building footprints, flyovers, MTR lines & compass).
    */
   private drawAppleDarkMinimap(
     trafficLights: TrafficLightController[],
@@ -583,26 +612,31 @@ export class HudController {
       }
     }
 
-    // 5. Real Hong Kong Roads (minor slate -> major dark blue-grey -> highway highlight)
+    // 5. Real Hong Kong Roads (ground minor/major/roundabout first, then elevated flyovers on top!)
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (let i = 0; i < REAL_ROADS.length; i++) {
-      const r = REAL_ROADS[i];
-      // Fast bbox cull
+    const drawMiniRoad = (r: (typeof REAL_ROADS)[number]) => {
       const p0 = r.pts[0];
       const pLast = r.pts[r.pts.length - 1];
-      const minX = Math.min(p0[0], pLast[0]) - 600;
-      const maxX = Math.max(p0[0], pLast[0]) + 600;
-      const minZ = Math.min(p0[1], pLast[1]) - 600;
-      const maxZ = Math.max(p0[1], pLast[1]) + 600;
-      if (px < minX || px > maxX || pz < minZ || pz > maxZ) continue;
+      const minX = Math.min(p0[0], pLast[0]) - 650;
+      const maxX = Math.max(p0[0], pLast[0]) + 650;
+      const minZ = Math.min(p0[1], pLast[1]) - 650;
+      const maxZ = Math.max(p0[1], pLast[1]) + 650;
+      if (px < minX || px > maxX || pz < minZ || pz > maxZ) return;
 
       ctx.beginPath();
       for (let k = 0; k < r.pts.length; k++) {
         if (k === 0) ctx.moveTo(r.pts[k][0], r.pts[k][1]);
         else ctx.lineTo(r.pts[k][0], r.pts[k][1]);
       }
-      if (r.kind === 'highway') {
+      if (r.kind === 'flyover') {
+        ctx.strokeStyle = '#182233';
+        ctx.lineWidth = r.width + 6;
+        ctx.stroke();
+        ctx.strokeStyle = '#6c84a8';
+        ctx.lineWidth = r.width;
+        ctx.stroke();
+      } else if (r.kind === 'highway') {
         ctx.strokeStyle = '#253347';
         ctx.lineWidth = r.width + 4;
         ctx.stroke();
@@ -621,6 +655,12 @@ export class HudController {
         ctx.lineWidth = r.width;
         ctx.stroke();
       }
+    };
+    for (let i = 0; i < REAL_ROADS.length; i++) {
+      if (!REAL_ROADS[i].elevated) drawMiniRoad(REAL_ROADS[i]);
+    }
+    for (let i = 0; i < REAL_ROADS.length; i++) {
+      if (REAL_ROADS[i].elevated) drawMiniRoad(REAL_ROADS[i]);
     }
 
     // 6. Authentic MTR Transit Lines
@@ -649,11 +689,20 @@ export class HudController {
       ctx.fill();
     }
 
-    // 8. AI Taxis & KMB Buses
+    // 8. AI Taxis, KMB Buses & Green/Red Minibuses
     for (let i = 0; i < aiAgents.length; i++) {
       const a = aiAgents[i];
       if (Math.abs(a.x - px) > 460 || Math.abs(a.z - pz) > 460) continue;
-      ctx.fillStyle = a.type === 'bus' ? '#f59e0b' : a.type === 'taxi' ? '#f43f5e' : '#94a3b8';
+      ctx.fillStyle =
+        a.type === 'bus'
+          ? '#f59e0b'
+          : a.type === 'minibus_green'
+            ? '#22c55e'
+            : a.type === 'minibus_red'
+              ? '#fb7185'
+              : a.type === 'taxi'
+                ? '#f43f5e'
+                : '#94a3b8';
       ctx.beginPath();
       ctx.arc(a.x, a.z, a.type === 'bus' ? 6.8 : 4.8, 0, Math.PI * 2);
       ctx.fill();
@@ -1052,7 +1101,7 @@ export class HudController {
    * - Left Half: Center 3D Perspective GPS Screen
    * - Right Half: RHD Driver Twin Backlit Analog Dials + Digital Gear & Boost
    */
-  private drawCockpitDisplay(roadZh: string, roadEn: string, signalPhase: string): void {
+  private drawCockpitDisplay(roadZh: string, roadEn: string, signalPhase: string, speedLimit: number): void {
     const ctx = this.cockpitCtx;
     const W = 1024;
     const H = 256;
@@ -1090,6 +1139,22 @@ export class HudController {
     ctx.moveTo(235, 232);
     ctx.lineTo(235, 92);
     ctx.stroke();
+
+    // Live HK Circular Speed Limit Sign on Cockpit GPS
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(64, 128, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d91f26';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = '#111318';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 22px "Inter", sans-serif';
+    ctx.fillText(String(speedLimit), 64, 130);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
 
     ctx.fillStyle = signalPhase === 'red' ? '#ef4444' : signalPhase === 'green' ? '#22c55e' : '#f59e0b';
     ctx.beginPath();

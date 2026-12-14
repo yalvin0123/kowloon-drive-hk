@@ -812,7 +812,9 @@ export function createGlowHaloTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Authentic Hong Kong Transport Department Bilingual Overhead Road Sign (Green / Blue).
+ * Authentic Hong Kong Transport Department Bilingual Overhead Road Sign:
+ * - Blue (#0e4a8c): Kowloon urban district routes (旺角, 尖沙咀, 觀塘, 紅磡, 西九龍, 長沙灣, 美孚)
+ * - Green (#0b5e36): Strategic expressway routes with yellow HK Route Number shield (Route 1, 3, 5, 7, 8)
  */
 export function createHKSignboardTexture(
   line1Zh: string,
@@ -820,44 +822,70 @@ export function createHKSignboardTexture(
   line2Zh: string,
   line2En: string,
   blue = false,
+  routeNumber?: '1' | '3' | '5' | '7' | '8',
 ): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(640, 224);
-  ctx.fillStyle = blue ? '#0e4a8c' : '#0b5e36';
-  ctx.fillRect(0, 0, 640, 224);
+  const [c, ctx] = makeCanvas(768, 256);
+  ctx.fillStyle = blue ? '#0c4c91' : '#0a6139';
+  ctx.fillRect(0, 0, 768, 256);
 
-  // Crisp reflective white border
+  // Crisp reflective white Transport Department border with rounded corners
   ctx.strokeStyle = '#f5f7fa';
   ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, 620, 204);
+  ctx.strokeRect(10, 10, 748, 236);
 
   // Vertical divider
   ctx.fillStyle = '#f5f7fa';
-  ctx.fillRect(320, 20, 5, 184);
+  ctx.fillRect(384, 22, 5, 212);
 
-  // Left Destination
+  // Optional authentic HK Yellow Route Number Shield on Green Expressway signs
+  if (!blue && routeNumber) {
+    const sx = 54;
+    const sy = 56;
+    ctx.fillStyle = '#f6c81d';
+    ctx.strokeStyle = '#111318';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(sx - 26, sy - 24);
+    ctx.lineTo(sx + 26, sy - 24);
+    ctx.lineTo(sx + 26, sy + 6);
+    ctx.quadraticCurveTo(sx + 24, sy + 24, sx, sy + 32);
+    ctx.quadraticCurveTo(sx - 24, sy + 24, sx - 26, sy + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#111318';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 32px "Inter", "Helvetica Neue", sans-serif';
+    ctx.fillText(routeNumber, sx, sy + 2);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  // Left Destination (Transport-style bold sans + Traditional Chinese)
+  const leftCx = !blue && routeNumber ? 222 : 196;
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
-  ctx.font = '800 42px "PingFang HK", "Noto Sans TC", sans-serif';
-  ctx.fillText(line1Zh, 165, 86);
-  ctx.font = '700 28px "Inter", sans-serif';
-  ctx.fillText(line1En, 165, 128);
-  // Down-lane arrow
-  ctx.font = '900 44px sans-serif';
-  ctx.fillText('↓', 165, 186);
+  ctx.font = '800 38px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText(line1Zh, leftCx, 90);
+  ctx.font = '700 24px "Inter", "Helvetica Neue", sans-serif';
+  ctx.fillText(line1En, leftCx, 134);
+  ctx.font = '900 48px sans-serif';
+  ctx.fillText('↓', leftCx, 206);
 
   // Right Destination
-  ctx.font = '800 42px "PingFang HK", "Noto Sans TC", sans-serif';
-  ctx.fillText(line2Zh, 480, 86);
-  ctx.font = '700 28px "Inter", sans-serif';
-  ctx.fillText(line2En, 480, 128);
-  ctx.font = '900 44px sans-serif';
-  ctx.fillText('↘', 480, 186);
+  ctx.font = '800 38px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText(line2Zh, 576, 90);
+  ctx.font = '700 24px "Inter", "Helvetica Neue", sans-serif';
+  ctx.fillText(line2En, 576, 134);
+  ctx.font = '900 48px sans-serif';
+  ctx.fillText('↘', 576, 206);
 
   return configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 12);
 }
 
 /**
- * Hong Kong 50 km/h circular speed limit sign.
+ * Hong Kong circular red-bordered speed limit sign (50 / 70 / 80 km/h).
  */
 export function createSpeedLimitTexture(limit = '50'): THREE.CanvasTexture {
   const S = 256;
@@ -885,7 +913,116 @@ export function createSpeedLimitTexture(limit = '50'): THREE.CanvasTexture {
 }
 
 /**
- * Iconic Kowloon overhanging Neon Sign texture (glows via emissiveMap + UnrealBloomPass).
+ * Hong Kong circular red-bordered turn prohibition sign (No Right Turn / No Left Turn / No U-Turn).
+ */
+export function createTurnProhibitionTexture(
+  kind: 'no_right' | 'no_left' | 'no_uturn',
+): THREE.CanvasTexture {
+  const S = 256;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.clearRect(0, 0, S, S);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(128, 128, 120, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Black directional arrow glyph
+  ctx.strokeStyle = '#111318';
+  ctx.fillStyle = '#111318';
+  ctx.lineWidth = 20;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (kind === 'no_right' || kind === 'no_left') {
+    const dir = kind === 'no_right' ? 1 : -1;
+    ctx.beginPath();
+    ctx.moveTo(128 - dir * 24, 196);
+    ctx.lineTo(128 - dir * 24, 106);
+    ctx.quadraticCurveTo(128 - dir * 24, 82, 128, 82);
+    ctx.lineTo(128 + dir * 42, 82);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(128 + dir * 68, 82);
+    ctx.lineTo(128 + dir * 28, 52);
+    ctx.lineTo(128 + dir * 28, 112);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // No U-Turn
+    ctx.beginPath();
+    ctx.moveTo(164, 192);
+    ctx.lineTo(164, 104);
+    ctx.arc(128, 104, 36, 0, Math.PI, true);
+    ctx.lineTo(92, 152);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(92, 182);
+    ctx.lineTo(64, 140);
+    ctx.lineTo(120, 140);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Red circular border + diagonal prohibition slash
+  ctx.strokeStyle = '#d91f26';
+  ctx.lineWidth = 24;
+  ctx.beginPath();
+  ctx.arc(128, 128, 106, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 20;
+  ctx.beginPath();
+  ctx.moveTo(52, 52);
+  ctx.lineTo(204, 204);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Red/white or yellow/black chevron diversion board for HK flyover splitters & sharp bends.
+ */
+export function createChevronBoardTexture(style: 'yellow_black' | 'red_white'): THREE.CanvasTexture {
+  const W = 512;
+  const H = 160;
+  const [c, ctx] = makeCanvas(W, H);
+  const bg = style === 'yellow_black' ? '#f5c518' : '#f4f6f8';
+  const fg = style === 'yellow_black' ? '#14161b' : '#d91f26';
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = fg;
+  const count = 4;
+  const step = W / count;
+  for (let i = 0; i < count; i++) {
+    const x0 = i * step + 14;
+    ctx.beginPath();
+    ctx.moveTo(x0, 12);
+    ctx.lineTo(x0 + 48, 12);
+    ctx.lineTo(x0 + 96, H * 0.5);
+    ctx.lineTo(x0 + 48, H - 12);
+    ctx.lineTo(x0, H - 12);
+    ctx.lineTo(x0 + 48, H * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+
+  return configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 8);
+}
+
+/**
+ * Iconic Kowloon overhanging Neon / Tong Lau Sign texture (glows via emissiveMap + UnrealBloomPass).
  */
 export function createNeonSignTexture(
   titleZh: string,
@@ -941,11 +1078,249 @@ export function createLicensePlateTexture(text: string, isRear: boolean): THREE.
   return tex;
 }
 
+/**
+ * Dedicated Hong Kong Red-Surfaced Bus Lane (巴士線) Major Urban Avenue PBR texture set:
+ * - Leftmost lane on each carriageway side is red-surfaced with solid white divider + "BUS LANE / 巴士線"
+ * - Double white solid center no-overtaking lines
+ * - Broken white lane dividers & double yellow 24-hour no-stopping curb lines
+ */
+export function createBusLaneAsphaltTextures(): PBRTextureSet {
+  const S = 512;
+  const [c, ctx] = makeCanvas(S, S);
+  const [hc, hctx] = makeCanvas(S, S);
+  const [rc, rctx] = makeCanvas(S, S);
+
+  ctx.fillStyle = '#292d34';
+  ctx.fillRect(0, 0, S, S);
+  hctx.fillStyle = '#808080';
+  hctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = '#8a8a8a';
+  rctx.fillRect(0, 0, S, S);
+
+  // Red-tinted anti-skid Hong Kong Bus Lane surfacing on both LHT kerbside lanes
+  ctx.fillStyle = '#6a2626';
+  ctx.fillRect(28, 0, 108, S);
+  ctx.fillRect(S - 136, 0, 108, S);
+
+  let seed = 2049;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 14000; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const inBus = (x >= 28 && x <= 136) || (x >= S - 136 && x <= S - 28);
+    const v = 28 + Math.floor(rnd() * 34);
+    ctx.fillStyle = inBus
+      ? `rgb(${84 + Math.floor(rnd() * 36)},${30 + Math.floor(rnd() * 18)},${30 + Math.floor(rnd() * 18)})`
+      : `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(x, y, 1.5, 1.5);
+    const hv = 96 + Math.floor(rnd() * 64);
+    hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
+    hctx.fillRect(x, y, 1.5, 1.5);
+  }
+
+  // Polished tire tracks in center lanes
+  for (const lx of [S * 0.36, S * 0.64]) {
+    const gA = ctx.createLinearGradient(lx - 26, 0, lx + 26, 0);
+    gA.addColorStop(0, 'rgba(14,16,20,0)');
+    gA.addColorStop(0.5, 'rgba(14,16,20,0.28)');
+    gA.addColorStop(1, 'rgba(14,16,20,0)');
+    ctx.fillStyle = gA;
+    ctx.fillRect(lx - 26, 0, 52, S);
+
+    const gR = rctx.createLinearGradient(lx - 26, 0, lx + 26, 0);
+    gR.addColorStop(0, 'rgba(72,72,72,0)');
+    gR.addColorStop(0.5, 'rgba(72,72,72,0.65)');
+    gR.addColorStop(1, 'rgba(72,72,72,0)');
+    rctx.fillStyle = gR;
+    rctx.fillRect(lx - 26, 0, 52, S);
+  }
+
+  // Double yellow 24-hour no-stopping curb lines
+  ctx.fillStyle = '#eab920';
+  ctx.fillRect(10, 0, 6, S);
+  ctx.fillRect(20, 0, 6, S);
+  ctx.fillRect(S - 26, 0, 6, S);
+  ctx.fillRect(S - 16, 0, 6, S);
+
+  // Solid white bus-lane boundary line (strict HK bus lane marking)
+  ctx.fillStyle = '#f0f3f7';
+  ctx.fillRect(136, 0, 6, S);
+  ctx.fillRect(S - 142, 0, 6, S);
+
+  // Double white solid center no-overtaking lines
+  ctx.fillStyle = '#f2f5f9';
+  ctx.fillRect(S * 0.5 - 6, 0, 4, S);
+  ctx.fillRect(S * 0.5 + 2, 0, 4, S);
+
+  // Broken white lane dividers for inner traffic lanes
+  ctx.fillStyle = '#e2e6ed';
+  for (let y = 18; y < S; y += 92) {
+    ctx.fillRect(S * 0.385 - 2, y, 5, 48);
+    ctx.fillRect(S * 0.615 - 3, y, 5, 48);
+  }
+
+  // Crisp bilingual "BUS LANE / 巴士線" thermoplastic tarmac markings
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 26px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText('巴士線', 82, 148);
+  ctx.font = '900 18px "Inter", sans-serif';
+  ctx.fillText('BUS LANE', 82, 186);
+
+  ctx.save();
+  ctx.translate(S - 82, 340);
+  ctx.rotate(Math.PI);
+  ctx.font = '900 26px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText('巴士線', 0, -18);
+  ctx.font = '900 18px "Inter", sans-serif';
+  ctx.fillText('BUS LANE', 0, 20);
+  ctx.restore();
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 16),
+    normalMap: heightCanvasToNormalTexture(hc, 2.0, 1, 1),
+    roughnessMap: configureTexture(new THREE.CanvasTexture(rc), 1, 1, false, 12),
+  };
+}
 
 /**
- * Two-lane Hong Kong minor urban street asphalt (single dashed center line + double yellow edge lines + glossy tire tracks).
+ * Hong Kong 70/80 km/h Expressway & Elevated Flyover Asphalt PBR texture set:
+ * - Solid white shoulder edge lines (no urban yellow curbs)
+ * - Double white solid center barrier stripes & crisp multi-lane broken white dividers
  */
-export function createMinorRoadTextures(): PBRTextureSet {
+export function createExpresswayAsphaltTextures(): PBRTextureSet {
+  const S = 512;
+  const [c, ctx] = makeCanvas(S, S);
+  const [hc, hctx] = makeCanvas(S, S);
+  const [rc, rctx] = makeCanvas(S, S);
+
+  ctx.fillStyle = '#2c3139';
+  ctx.fillRect(0, 0, S, S);
+  hctx.fillStyle = '#808080';
+  hctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = '#828282';
+  rctx.fillRect(0, 0, S, S);
+
+  let seed = 6151;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 14000; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const v = 34 + Math.floor(rnd() * 30);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(x, y, 1.5, 1.5);
+    const hv = 98 + Math.floor(rnd() * 62);
+    hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
+    hctx.fillRect(x, y, 1.5, 1.5);
+  }
+
+  // Subtle high-speed rubber wear tracks
+  for (const lx of [S * 0.19, S * 0.36, S * 0.64, S * 0.81]) {
+    const g = ctx.createLinearGradient(lx - 24, 0, lx + 24, 0);
+    g.addColorStop(0, 'rgba(12,14,18,0)');
+    g.addColorStop(0.5, 'rgba(12,14,18,0.26)');
+    g.addColorStop(1, 'rgba(12,14,18,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(lx - 24, 0, 48, S);
+  }
+
+  // Solid white expressway shoulder lines
+  ctx.fillStyle = '#f2f5f9';
+  ctx.fillRect(14, 0, 7, S);
+  ctx.fillRect(S - 21, 0, 7, S);
+
+  // Double white median + central concrete barrier shadow strip
+  ctx.fillStyle = '#5a6069';
+  ctx.fillRect(S * 0.5 - 12, 0, 24, S);
+  ctx.fillStyle = '#f5f8fc';
+  ctx.fillRect(S * 0.5 - 18, 0, 5, S);
+  ctx.fillRect(S * 0.5 + 13, 0, 5, S);
+
+  // Broken white expressway lane dividers
+  ctx.fillStyle = '#eef2f6';
+  for (let y = 16; y < S; y += 112) {
+    ctx.fillRect(S * 0.27 - 3, y, 6, 56);
+    ctx.fillRect(S * 0.73 - 3, y, 6, 56);
+  }
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 16),
+    normalMap: heightCanvasToNormalTexture(hc, 1.8, 1, 1),
+    roughnessMap: configureTexture(new THREE.CanvasTexture(rc), 1, 1, false, 12),
+  };
+}
+
+/**
+ * Clockwise Hong Kong Roundabout circulating lane asphalt (2 concentric dashed lanes + outer double yellow).
+ */
+export function createRoundaboutAsphaltTextures(): PBRTextureSet {
+  const S = 512;
+  const [c, ctx] = makeCanvas(S, S);
+  const [hc, hctx] = makeCanvas(S, S);
+
+  ctx.fillStyle = '#2a2e36';
+  ctx.fillRect(0, 0, S, S);
+  hctx.fillStyle = '#808080';
+  hctx.fillRect(0, 0, S, S);
+
+  let seed = 9187;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 9000; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const v = 32 + Math.floor(rnd() * 30);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(x, y, 1.5, 1.5);
+  }
+
+  // Outer (left) double yellow curb line; inner (right, next to central island) white edge line
+  ctx.fillStyle = '#eab920';
+  ctx.fillRect(10, 0, 6, S);
+  ctx.fillRect(20, 0, 6, S);
+  ctx.fillStyle = '#edf1f7';
+  ctx.fillRect(S - 18, 0, 6, S);
+
+  // Dashed circulating lane divider
+  ctx.fillStyle = '#eef2f6';
+  for (let y = 20; y < S; y += 96) {
+    ctx.fillRect(S * 0.5 - 4, y, 8, 52);
+  }
+
+  // Clockwise directional arrows painted on both circulating lanes
+  ctx.fillStyle = 'rgba(242, 245, 250, 0.88)';
+  for (const ax of [S * 0.28, S * 0.72]) {
+    ctx.beginPath();
+    ctx.moveTo(ax, 190);
+    ctx.lineTo(ax - 22, 245);
+    ctx.lineTo(ax - 8, 245);
+    ctx.lineTo(ax - 8, 325);
+    ctx.lineTo(ax + 8, 325);
+    ctx.lineTo(ax + 8, 245);
+    ctx.lineTo(ax + 22, 245);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 12),
+    normalMap: heightCanvasToNormalTexture(hc, 1.5, 1, 1),
+  };
+}
+
+/**
+ * Two-lane Hong Kong minor urban street asphalt (single dashed center line + single or double yellow edge lines).
+ */
+export function createMinorRoadTextures(singleYellow = false): PBRTextureSet {
   const S = 512;
   const [c, ctx] = makeCanvas(S, S);
   const [hc, hctx] = makeCanvas(S, S);
@@ -958,7 +1333,7 @@ export function createMinorRoadTextures(): PBRTextureSet {
   rctx.fillStyle = '#929292';
   rctx.fillRect(0, 0, S, S);
 
-  let seed = 4099;
+  let seed = singleYellow ? 5113 : 4099;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
@@ -991,10 +1366,11 @@ export function createMinorRoadTextures(): PBRTextureSet {
     rctx.fillRect(lx - 34, 0, 68, S);
   }
 
-  // HK double yellow no-stopping curb lines
+  // HK single yellow (restricted hours) or double yellow (24-hour no stopping) curb lines
   ctx.fillStyle = '#e5b828';
-  for (const ex of [12, 22, S - 26, S - 16]) {
-    ctx.fillRect(ex, 0, 5, S);
+  const edgeCols = singleYellow ? [16, S - 22] : [12, 22, S - 26, S - 16];
+  for (const ex of edgeCols) {
+    ctx.fillRect(ex, 0, 6, S);
   }
 
   // Dashed white center divider
@@ -1068,7 +1444,7 @@ export function createZebraCrossingTexture(): THREE.CanvasTexture {
   const H = 128;
   const [c, ctx] = makeCanvas(W, H);
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(242, 245, 248, 0.92)';
+  ctx.fillStyle = 'rgba(242, 245, 248, 0.94)';
   const stripes = 11;
   const step = W / stripes;
   for (let i = 0; i < stripes; i++) {
@@ -1079,6 +1455,310 @@ export function createZebraCrossingTexture(): THREE.CanvasTexture {
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Authentic Hong Kong White Zig-Zag Approach Lines before pedestrian zebra crossings
+ * (strict no-overtaking & no-parking control zone per HK Transport Dept regulations).
+ */
+export function createZigZagLinesTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 256;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(244, 247, 250, 0.92)';
+  ctx.lineWidth = 10;
+  ctx.lineJoin = 'miter';
+
+  const drawZigZag = (baseX: number, amp: number) => {
+    ctx.beginPath();
+    const zigs = 6;
+    const stepY = H / zigs;
+    for (let i = 0; i <= zigs; i++) {
+      const y = i * stepY;
+      const x = baseX + (i % 2 === 0 ? -amp : amp);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  };
+
+  drawZigZag(24, 12);
+  drawZigZag(W * 0.5, 11);
+  drawZigZag(W - 24, 12);
+
+  // Give-way dotted line across crossing entry
+  ctx.fillStyle = 'rgba(244, 247, 250, 0.92)';
+  for (let x = 36; x < W - 36; x += 36) {
+    ctx.fillRect(x, 6, 20, 10);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Authentic Hong Kong "SLOW / 慢駛" road surface thermoplastic stencil marking (white or yellow).
+ */
+export function createSlowMarkingTexture(color: 'white' | 'yellow' = 'white'): THREE.CanvasTexture {
+  const W = 256;
+  const H = 384;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.fillStyle = color === 'yellow' ? 'rgba(245, 204, 34, 0.94)' : 'rgba(244, 247, 250, 0.94)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Elongated HK tarmac lettering
+  ctx.save();
+  ctx.translate(W * 0.5, 118);
+  ctx.scale(0.85, 1.55);
+  ctx.font = '900 84px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText('慢駛', 0, 0);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(W * 0.5, 282);
+  ctx.scale(0.82, 1.55);
+  ctx.font = '900 72px "Inter", sans-serif';
+  ctx.fillText('SLOW', 0, 0);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Authentic Hong Kong Yellow Tactile Paving (黃色觸覺引路帶) for sidewalk curb ramps.
+ */
+export function createTactilePavingTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.fillStyle = '#eab714';
+  ctx.fillRect(0, 0, S, S);
+
+  // Raised blister dome grid
+  for (let y = 12; y < S; y += 24) {
+    for (let x = 12; x < S; x += 24) {
+      ctx.fillStyle = '#c29208';
+      ctx.beginPath();
+      ctx.arc(x + 1.5, y + 1.5, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffe052';
+      ctx.beginPath();
+      ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return configureTexture(new THREE.CanvasTexture(c), 4, 1, true, 8);
+}
+
+/**
+ * Green Filter Arrow traffic signal lens texture (left or right arrow on black mask).
+ */
+export function createFilterArrowTexture(dir: 'left' | 'right' = 'left'): THREE.CanvasTexture {
+  const S = 128;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.fillStyle = '#06080b';
+  ctx.fillRect(0, 0, S, S);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.save();
+  ctx.translate(S * 0.5, S * 0.5);
+  if (dir === 'right') ctx.scale(-1, 1);
+  // Crisp left arrow
+  ctx.beginPath();
+  ctx.moveTo(-44, 0);
+  ctx.lineTo(-4, -36);
+  ctx.lineTo(-4, -14);
+  ctx.lineTo(42, -14);
+  ctx.lineTo(42, 14);
+  ctx.lineTo(-4, 14);
+  ctx.lineTo(-4, 36);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Synchronized Hong Kong Pedestrian Signal Lens Texture (Standing Red Man / Walking Green Man).
+ */
+export function createPedestrianFigureTexture(walking: boolean): THREE.CanvasTexture {
+  const S = 128;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.fillStyle = '#05070a';
+  ctx.fillRect(0, 0, S, S);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 10;
+
+  // Head
+  ctx.beginPath();
+  ctx.arc(64, 28, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (!walking) {
+    // Standing Red Man figure
+    ctx.fillRect(54, 42, 20, 34);
+    ctx.beginPath();
+    ctx.moveTo(48, 48);
+    ctx.lineTo(46, 76);
+    ctx.moveTo(80, 48);
+    ctx.lineTo(82, 76);
+    ctx.moveTo(58, 76);
+    ctx.lineTo(56, 108);
+    ctx.moveTo(70, 76);
+    ctx.lineTo(72, 108);
+    ctx.stroke();
+  } else {
+    // Walking Green Man figure
+    ctx.beginPath();
+    ctx.moveTo(64, 42);
+    ctx.lineTo(60, 72);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(62, 48);
+    ctx.lineTo(42, 64);
+    ctx.moveTo(62, 48);
+    ctx.lineTo(84, 62);
+    ctx.moveTo(60, 72);
+    ctx.lineTo(42, 106);
+    ctx.moveTo(60, 72);
+    ctx.lineTo(82, 106);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Authentic Hong Kong Kowloon Transit Street Furniture Signboards:
+ * - KMB Bus Stop, Green/Red Minibus Stand, Urban Taxi Stand, MTR Station Exit A/B/C Canopy
+ */
+export function createTransitSignTexture(
+  kind: 'kmb_stop' | 'minibus_green' | 'minibus_red' | 'taxi_stand' | 'mtr_exit',
+  labelZh: string,
+  labelEn: string,
+  exitCode = 'A',
+): THREE.CanvasTexture {
+  const W = 512;
+  const H = 192;
+  const [c, ctx] = makeCanvas(W, H);
+
+  if (kind === 'mtr_exit') {
+    // Iconic HK MTR Station Exit Canopy Fascia (Deep navy/charcoal + Crimson MTR emblem + Yellow Exit badge)
+    ctx.fillStyle = '#182436';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#b91c2c';
+    ctx.fillRect(0, 0, W, 22);
+
+    // Stylized MTR emblem on left
+    ctx.fillStyle = '#b91c2c';
+    ctx.fillRect(24, 46, 92, 92);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(70, 72, 18, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(70, 112, 18, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(70, 58);
+    ctx.lineTo(70, 126);
+    ctx.stroke();
+
+    // Station bilingual name
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.font = '800 44px "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.fillText(labelZh, 134, 96);
+    ctx.font = '700 28px "Inter", sans-serif';
+    ctx.fillStyle = '#dbeafe';
+    ctx.fillText(labelEn, 134, 140);
+
+    // Yellow MTR Exit A/B/C Badge on right
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(W - 114, 44, 88, 102);
+    ctx.fillStyle = '#111827';
+    ctx.textAlign = 'center';
+    ctx.font = '800 20px "Inter", sans-serif';
+    ctx.fillText('EXIT', W - 70, 74);
+    ctx.font = '900 58px "Inter", sans-serif';
+    ctx.fillText(exitCode, W - 70, 132);
+  } else if (kind === 'kmb_stop') {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#c81d25';
+    ctx.fillRect(0, 0, W, 72);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.font = '900 38px "PingFang HK", sans-serif';
+    ctx.fillText('KMB 九巴巴士站', 26, 50);
+    ctx.fillStyle = '#111827';
+    ctx.font = '800 34px "PingFang HK", sans-serif';
+    ctx.fillText(labelZh, 26, 122);
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = '800 28px "Inter", sans-serif';
+    ctx.fillText(labelEn, 26, 164);
+  } else if (kind === 'minibus_green' || kind === 'minibus_red') {
+    const isGreen = kind === 'minibus_green';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = isGreen ? '#0c6b3b' : '#b91c2c';
+    ctx.fillRect(0, 0, W, 72);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(0, 72, W, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.font = '900 36px "PingFang HK", sans-serif';
+    ctx.fillText(isGreen ? '專線小巴站 GREEN MINIBUS' : '公共小巴站 RED MINIBUS', 22, 48);
+    ctx.fillStyle = '#111827';
+    ctx.font = '800 32px "PingFang HK", sans-serif';
+    ctx.fillText(labelZh, 24, 132);
+    ctx.font = '700 24px "Inter", sans-serif';
+    ctx.fillText(labelEn, 24, 168);
+  } else {
+    // HK Blue & White Urban Taxi Stand
+    ctx.fillStyle = '#0e4d92';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(22, 26, 124, 140);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = '900 42px "PingFang HK", sans-serif';
+    ctx.fillText('的士', 84, 88);
+    ctx.font = '900 32px "Inter", sans-serif';
+    ctx.fillText('TAXI', 84, 138);
+    ctx.textAlign = 'left';
+    ctx.font = '800 36px "PingFang HK", sans-serif';
+    ctx.fillText(labelZh, 166, 94);
+    ctx.font = '700 26px "Inter", sans-serif';
+    ctx.fillText(labelEn, 166, 140);
+  }
+
+  return configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 8);
 }
 
 /**
@@ -1134,7 +1814,6 @@ export function createWaterNormalTexture(): THREE.CanvasTexture {
     const v = y / S;
     for (let x = 0; x < S; x++) {
       const u = x / S;
-      // Periodic trigonometric wave superposition (perfectly tileable across 0..1!)
       const h =
         Math.sin(TAU * (u * 2 + v * 1)) * 0.28 +
         Math.sin(TAU * (u * 3 - v * 2) + 1.1) * 0.22 +
@@ -1153,3 +1832,4 @@ export function createWaterNormalTexture(): THREE.CanvasTexture {
   hctx.putImageData(img, 0, 0);
   return heightCanvasToNormalTexture(hc, 2.6, 48, 48);
 }
+

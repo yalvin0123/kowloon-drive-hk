@@ -1,4 +1,11 @@
-import { CAR_SPECS, phaseForHeading } from '../data/kowloonMap';
+import {
+  CAR_SPECS,
+  getNearestRoad,
+  KOWLOON_SPEED_CAMERAS,
+  ll,
+  phaseForHeading,
+  sampleRoadSurface,
+} from '../data/kowloonMap';
 import { CollisionWorld } from './CollisionWorld';
 import type {
   AICarAgent,
@@ -11,6 +18,7 @@ export { CollisionWorld };
 
 export interface PhysicsCallbacks {
   onViolation: (fineHKD: number, intersectionName: string) => void;
+  onSpeedCamera?: (fineHKD: number, speedKmh: number, limitKmh: number, roadName: string) => void;
   onShift?: (gear: number) => void;
 }
 
@@ -328,15 +336,42 @@ export function stepVehiclePhysics(
   state.pitch += (targetPitch - state.pitch) * Math.min(1, dt * 9);
   state.roll += (targetRoll - state.roll) * Math.min(1, dt * 9);
 
-  // Spatial OBB (buildings/landmarks) + Circle (trees/poles) + Kowloon coastline seawall collision resolution
+  // Grade-Separated Flyover Surface Elevation & Concrete Parapet Guardrail Constraints
+  const surf = sampleRoadSurface(state.x, state.z, state.y);
+  state.y += (surf.y - state.y) * Math.min(1, dt * 18);
+  state.onFlyover = surf.onFlyover;
+
+  if (surf.onFlyover && surf.flyoverSeg) {
+    const seg = surf.flyoverSeg;
+    const maxLat = seg.hw - 1.15;
+    if (Math.abs(surf.lateralSigned) > maxLat) {
+      const sign = Math.sign(surf.lateralSigned);
+      const rxSeg = -seg.uz;
+      const rzSeg = seg.ux;
+      state.x = surf.projX + rxSeg * sign * maxLat;
+      state.z = surf.projZ + rzSeg * sign * maxLat;
+      // Reflect outward velocity smoothly off concrete flyover parapet
+      const vn = state.vx * (rxSeg * sign) + state.vz * (rzSeg * sign);
+      if (vn > 0) {
+        state.vx -= 1.2 * vn * (rxSeg * sign);
+        state.vz -= 1.2 * vn * (rzSeg * sign);
+      }
+      state.vx *= 0.94;
+      state.vz *= 0.94;
+      state.yawRate *= 0.72;
+    }
+  }
+
+  // Spatial OBB (buildings/landmarks) + Circle (trees/poles/flyover piers) + Kowloon seawall collision
   collisionWorld.resolveVehicle(state);
 
-  // Soft AI vehicle collision avoidance / bump
+  // Soft AI vehicle collision avoidance / bump (grade-separated by elevation!)
   for (let i = 0; i < aiAgents.length; i++) {
     const a = aiAgents[i];
+    if (Math.abs(state.y - a.y) > 2.5) continue;
     const dx = state.x - a.x;
     const dz = state.z - a.z;
-    const minDist = a.type === 'bus' ? 3.5 : 2.6;
+    const minDist = a.type === 'bus' ? 3.5 : a.type === 'minibus_green' || a.type === 'minibus_red' ? 2.9 : 2.6;
     const d2 = dx * dx + dz * dz;
     if (d2 < minDist * minDist && d2 > 1e-5) {
       const d = Math.sqrt(d2);
@@ -354,8 +389,34 @@ export function stepVehiclePhysics(
     }
   }
 
-  // Hong Kong Red-Light Camera Enforcement (aligned to each angled intersection's true axes)
-  if (speed > 2.2) {
+  // Statutory Hong Kong Speed Limit Zone Tracking (50 / 70 / 80 km/h)
+  const currentRoad = getNearestRoad(state.x, state.z, state.y);
+  state.speedLimit = currentRoad.speedLimit;
+  const speedKmh = speed * 3.6;
+  state.overspeeding = speedKmh > state.speedLimit + 5;
+
+  // Hong Kong Speed Enforcement Cameras (fine when >15 km/h over statutory zone limit)
+  if (speedKmh > state.speedLimit + 15) {
+    for (let i = 0; i < KOWLOON_SPEED_CAMERAS.length; i++) {
+      const sc = KOWLOON_SPEED_CAMERAS[i];
+      if (state.simTime - sc.lastTriggeredAt < 10.0) continue;
+      if (Math.abs(state.y - sc.baseY) > 2.8) continue;
+      const [scx, scz] = ll(sc.lat, sc.lon);
+      const dx = state.x - scx;
+      const dz = state.z - scz;
+      if (dx * dx + dz * dz < 18 * 18 && speedKmh > sc.speedLimit + 15) {
+        sc.lastTriggeredAt = state.simTime;
+        state.violationCount++;
+        const fine = speedKmh > sc.speedLimit + 30 ? 600 : 450;
+        state.finesHKD += fine;
+        state.flashAlpha = 0.92;
+        callbacks.onSpeedCamera?.(fine, Math.round(speedKmh), sc.speedLimit, sc.roadName);
+      }
+    }
+  }
+
+  // Hong Kong Red-Light Camera Enforcement (ground-level intersections only)
+  if (speed > 2.2 && !state.onFlyover) {
     for (let i = 0; i < trafficLights.length; i++) {
       const tl = trafficLights[i];
       if (state.simTime - tl.lastViolatedAt < 8.0) continue;

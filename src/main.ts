@@ -41,7 +41,7 @@ function main(): void {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isSoftwareGPU;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
@@ -105,15 +105,15 @@ function main(): void {
   });
   const mirrorCam = new THREE.PerspectiveCamera(68, 1.4, 0.4, 650);
 
-  // 5. Simulation State & Input State
-  const startSpot = KOWLOON_SPOTS.nathan;
+  // 5. Simulation State & Input State (spawn directly at Mei Foo / Lai Chi Kok corridor)
+  const startSpot = KOWLOON_SPOTS.meifoo;
   const state: SimState = {
     carType: 'gtr',
     paintIdx: 0,
     camMode: 'outside',
     lightPreset: 'day',
     x: startSpot.x,
-    y: 0.055,
+    y: startSpot.y,
     z: startSpot.z,
     yaw: startSpot.yaw,
     camYaw: startSpot.yaw,
@@ -139,6 +139,9 @@ function main(): void {
     headlights: false,
     signalLeft: false,
     signalRight: false,
+    speedLimit: startSpot.speedLimit,
+    overspeeding: false,
+    onFlyover: startSpot.y > 1.8,
     finesHKD: 0,
     violationCount: 0,
     orbitYaw: 0,
@@ -157,12 +160,14 @@ function main(): void {
 
   // 6. Build Full 5.7km Kowloon World, AI Traffic, Engine Audio, HUD & Player Vehicle Rig
   const world = buildKowloonWorld(scene, isSoftwareGPU);
-  const aiAgents = spawnAITraffic(scene, isSoftwareGPU ? 14 : 24, startSpot.x, startSpot.z);
+  const aiAgents = spawnAITraffic(scene, isSoftwareGPU ? 16 : 30, startSpot.x, startSpot.z);
   const audio = new EngineAudio();
 
-  function teleportCar(x: number, z: number, yaw: number): void {
+  function teleportCar(x: number, z: number, yaw: number, y = 0.055): void {
     state.x = x;
+    state.y = y;
     state.z = z;
+    state.onFlyover = y > 1.8;
     state.yaw = yaw;
     state.camYaw = yaw;
     state.vx = 0;
@@ -178,10 +183,10 @@ function main(): void {
     const spec = CAR_SPECS[state.carType];
     camera.position.set(
       x + Math.sin(yaw) * spec.camDist,
-      state.y + spec.camHeight,
+      y + spec.camHeight,
       z + Math.cos(yaw) * spec.camDist,
     );
-    camera.lookAt(x - Math.sin(yaw) * 4.5, state.y + 1.1, z - Math.cos(yaw) * 4.5);
+    camera.lookAt(x - Math.sin(yaw) * 4.5, y + 1.1, z - Math.cos(yaw) * 4.5);
   }
 
   const hud = new HudController(state, input, {
@@ -213,12 +218,14 @@ function main(): void {
     onSetLight: (preset) => applyLightPreset(preset),
     onTeleportSpot: (spot: DistrictSpot) => {
       const s = KOWLOON_SPOTS[spot];
-      teleportCar(s.x, s.z, s.yaw);
+      teleportCar(s.x, s.z, s.yaw, s.y);
+      state.speedLimit = s.speedLimit;
     },
     onTeleportWorldPoint: (wx: number, wz: number) => {
       const snapped = snapToNearestRoad(wx, wz);
-      teleportCar(snapped.x, snapped.z, snapped.yaw);
-      hud.showToast(`Driving on ${snapped.road.nameZh} ${snapped.road.nameEn}`);
+      teleportCar(snapped.x, snapped.z, snapped.yaw, snapped.y);
+      state.speedLimit = snapped.road.speedLimit;
+      hud.showToast(`Driving on ${snapped.road.nameZh} ${snapped.road.nameEn} (${snapped.road.speedLimit} km/h)`);
     },
     onToggleAudio: () => {
       const enabled = audio.toggle();
@@ -228,7 +235,8 @@ function main(): void {
     onHorn: () => audio.playHorn(),
     onResetCar: () => {
       const snapped = snapToNearestRoad(state.x, state.z);
-      teleportCar(snapped.x, snapped.z, snapped.yaw);
+      teleportCar(snapped.x, snapped.z, snapped.yaw, snapped.y);
+      state.speedLimit = snapped.road.speedLimit;
     },
     onLoadGLB: async (file: File) => {
       try {
@@ -423,6 +431,10 @@ function main(): void {
             audio.playCameraShutter();
             hud.showToast(`RED LIGHT CAMERA! +HK$${fine} fine (${interName})`, 4.0);
           },
+          onSpeedCamera: (fine, speedKmh, limitKmh, roadName) => {
+            audio.playCameraShutter();
+            hud.showToast(`SPEED CAMERA! ${speedKmh} in ${limitKmh} km/h zone · +HK$${fine} (${roadName})`, 4.2);
+          },
         },
       );
       accumulator -= FIXED_DT;
@@ -432,7 +444,7 @@ function main(): void {
     // Update Cloudy Sky drift, World Traffic Lights/Water/Streetlamps, AI Traffic, Vehicle Visuals & Audio
     cloudSky.updateTime(state.simTime);
     world.updateWorld(state.simTime, state.x, state.z);
-    updateAITraffic(aiAgents, rawDt, world.trafficLights, state.x, state.z, state.lightPreset === 'day');
+    updateAITraffic(aiAgents, rawDt, world.trafficLights, state.x, state.z, state.lightPreset === 'day', state.y);
     playerRig.updateVisuals(state, rawDt);
     audio.update(state, state.carType);
 
@@ -467,7 +479,7 @@ function main(): void {
     // Hardware GPUs use 4x MSAA HalfFloat UnrealBloom EffectComposer; software GPUs render direct ACES
     if (isSoftwareGPU) {
       renderer.render(scene, camera);
-      setTimeout(() => requestAnimationFrame(tick), 16);
+      setTimeout(() => requestAnimationFrame(tick), 55);
     } else {
       composer.render();
       requestAnimationFrame(tick);
