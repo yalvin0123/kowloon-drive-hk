@@ -90,6 +90,22 @@ export class HudController {
   private toastTimer = 0;
   private buildingGrid: Map<number, BuildingFootprint[]> | null = null;
   private indexedBuildingCount = 0;
+  private minimapTimer = 1;
+  private tachTimer = 1;
+  private cockpitTimer = 1;
+  private domTimer = 1;
+  private lastStreetText = '';
+  private lastStreetCls = '';
+  private lastDistrictText = '';
+  private lastSpeedText = '';
+  private lastSpeedCls = '';
+  private lastFinesText = '';
+  private lastSignalText = '';
+  private lastLampKey = '';
+  private cachedRoadZh = '';
+  private cachedRoadEn = '';
+  private cachedSpeedLimit = 50;
+  private cachedSignalPhase = 'green';
 
   constructor(
     private state: SimState,
@@ -463,71 +479,132 @@ export class HudController {
       this.cameraFlash.style.opacity = String(this.state.flashAlpha * 0.85);
     }
 
-    // Nearest Road (elevation-aware), HK Speed Limit Zone & Traffic Signal Status HUD
-    const road = getNearestRoad(this.state.x, this.state.z, this.state.y);
-    const isExpressway = road.kind === 'highway' || road.kind === 'flyover' || Boolean(road.routeNumber);
-    this.streetBadge.textContent = road.routeNumber
-      ? `[${road.routeNumber}] ${road.nameZh} ${road.nameEn}`
-      : `${road.nameZh} ${road.nameEn}`;
-    this.streetBadge.className = `hk-sign-badge${isExpressway ? ' expressway' : ''}`;
-    this.districtTag.textContent = road.district;
+    // Nearest Road (elevation-aware), HK Speed Limit Zone & Traffic Signal Status HUD (~12 Hz, DOM-cached!)
+    this.domTimer += dt;
+    if (this.domTimer >= 0.085) {
+      this.domTimer = 0;
+      const road = getNearestRoad(this.state.x, this.state.z, this.state.y);
+      this.cachedRoadZh = road.nameZh;
+      this.cachedRoadEn = road.nameEn;
+      this.cachedSpeedLimit = road.speedLimit;
 
-    this.speedLimitBadge.textContent = String(road.speedLimit);
-    this.speedLimitBadge.className = `hk-speed-badge${this.state.overspeeding ? ' overspeed' : ''}`;
-    this.violationCounter.textContent = `HK$${this.state.finesHKD}`;
+      const isExpressway = road.kind === 'highway' || road.kind === 'flyover' || Boolean(road.routeNumber);
+      const streetTxt = road.routeNumber
+        ? `[${road.routeNumber}] ${road.nameZh} ${road.nameEn}`
+        : `${road.nameZh} ${road.nameEn}`;
+      const streetCls = `hk-sign-badge${isExpressway ? ' expressway' : ''}`;
+      if (streetTxt !== this.lastStreetText) {
+        this.streetBadge.textContent = streetTxt;
+        this.lastStreetText = streetTxt;
+      }
+      if (streetCls !== this.lastStreetCls) {
+        this.streetBadge.className = streetCls;
+        this.lastStreetCls = streetCls;
+      }
+      if (road.district !== this.lastDistrictText) {
+        this.districtTag.textContent = road.district;
+        this.lastDistrictText = road.district;
+      }
 
-    // Find closest ground signal ahead along vehicle heading (skipped when cruising elevated flyovers)
-    const fx = -Math.sin(this.state.yaw);
-    const fz = -Math.cos(this.state.yaw);
-    let bestTL: TrafficLightController | null = null;
-    let bestDist = 140;
+      const spTxt = String(road.speedLimit);
+      const spCls = `hk-speed-badge${this.state.overspeeding ? ' overspeed' : ''}`;
+      if (spTxt !== this.lastSpeedText) {
+        this.speedLimitBadge.textContent = spTxt;
+        this.lastSpeedText = spTxt;
+      }
+      if (spCls !== this.lastSpeedCls) {
+        this.speedLimitBadge.className = spCls;
+        this.lastSpeedCls = spCls;
+      }
+      const fineTxt = `HK$${this.state.finesHKD}`;
+      if (fineTxt !== this.lastFinesText) {
+        this.violationCounter.textContent = fineTxt;
+        this.lastFinesText = fineTxt;
+      }
 
-    if (!this.state.onFlyover) {
-      for (let i = 0; i < trafficLights.length; i++) {
-        const tl = trafficLights[i];
-        const dx = tl.x - this.state.x;
-        const dz = tl.z - this.state.z;
-        const fwd = dx * fx + dz * fz;
-        const dist = Math.hypot(dx, dz);
-        if (fwd > -6 && dist < bestDist) {
-          bestDist = dist;
-          bestTL = tl;
+      // Find closest ground signal ahead along vehicle heading (skipped when cruising elevated flyovers)
+      const fx = -Math.sin(this.state.yaw);
+      const fz = -Math.cos(this.state.yaw);
+      let bestTL: TrafficLightController | null = null;
+      let bestDist = 140;
+
+      if (!this.state.onFlyover) {
+        for (let i = 0; i < trafficLights.length; i++) {
+          const tl = trafficLights[i];
+          const dx = tl.x - this.state.x;
+          const dz = tl.z - this.state.z;
+          const fwd = dx * fx + dz * fz;
+          const dist = Math.hypot(dx, dz);
+          if (fwd > -6 && dist < bestDist) {
+            bestDist = dist;
+            bestTL = tl;
+          }
         }
+      }
+
+      const phase = bestTL ? phaseForHeading(bestTL, fx, fz) : 'green';
+      this.cachedSignalPhase = phase;
+      const filter = bestTL ? filterArrowForHeading(bestTL, fx, fz) : 'off';
+      const rOn = phase === 'red' || phase === 'red_amber';
+      const aOn = phase === 'amber' || phase === 'red_amber';
+      const gOn = phase === 'green';
+      const lampKey = `${rOn ? 1 : 0}${aOn ? 1 : 0}${gOn ? 1 : 0}${filter !== 'off' ? 1 : 0}`;
+      if (lampKey !== this.lastLampKey) {
+        this.hudLampR.className = `lamp-dot${rOn ? ' red' : ''}`;
+        this.hudLampA.className = `lamp-dot${aOn ? ' amber' : ''}`;
+        this.hudLampG.className = `lamp-dot${gOn ? ' green' : ''}`;
+        this.hudLampFilter.className = `lamp-arrow${filter !== 'off' ? ' on-filter' : ''}`;
+        this.lastLampKey = lampKey;
+      }
+
+      const sigTxt = this.state.onFlyover
+        ? `Flyover · ${road.speedLimit} km/h`
+        : bestTL
+          ? `${Math.round(bestDist)}m · ${
+              phase === 'red'
+                ? 'STOP'
+                : phase === 'red_amber'
+                  ? 'RED+AMBER'
+                  : phase === 'amber'
+                    ? 'CAUTION'
+                    : filter !== 'off'
+                      ? 'GREEN + FILTER'
+                      : 'CLEAR'
+            }`
+          : `${road.speedLimit} km/h · Kowloon LHT`;
+      if (sigTxt !== this.lastSignalText) {
+        this.signalText.textContent = sigTxt;
+        this.lastSignalText = sigTxt;
       }
     }
 
-    const phase = bestTL ? phaseForHeading(bestTL, fx, fz) : 'green';
-    const filter = bestTL ? filterArrowForHeading(bestTL, fx, fz) : 'off';
-    const rOn = phase === 'red' || phase === 'red_amber';
-    const aOn = phase === 'amber' || phase === 'red_amber';
-    const gOn = phase === 'green';
-    this.hudLampR.className = `lamp-dot${rOn ? ' red' : ''}`;
-    this.hudLampA.className = `lamp-dot${aOn ? ' amber' : ''}`;
-    this.hudLampG.className = `lamp-dot${gOn ? ' green' : ''}`;
-    this.hudLampFilter.className = `lamp-arrow${filter !== 'off' ? ' on-filter' : ''}`;
-    this.signalText.textContent = this.state.onFlyover
-      ? `Flyover · ${road.speedLimit} km/h`
-      : bestTL
-        ? `${Math.round(bestDist)}m · ${
-            phase === 'red'
-              ? 'STOP'
-              : phase === 'red_amber'
-                ? 'RED+AMBER'
-                : phase === 'amber'
-                  ? 'CAUTION'
-                  : filter !== 'off'
-                    ? 'GREEN + FILTER'
-                    : 'CLEAR'
-          }`
-        : `${road.speedLimit} km/h · Kowloon LHT`;
-
-    this.drawAppleDarkMinimap(trafficLights, aiAgents);
-    if (this.fullMapOpen) {
-      this.drawFullMapOverlay(buildings, trafficLights, aiAgents);
+    // Throttle heavy 2D canvas redraws so main 3D WebGL thread stays silky-smooth at 60+ FPS
+    this.minimapTimer += dt;
+    if (this.minimapTimer >= 0.055) {
+      this.minimapTimer = 0;
+      this.drawAppleDarkMinimap(trafficLights, aiAgents);
+      if (this.fullMapOpen) {
+        this.drawFullMapOverlay(buildings, trafficLights, aiAgents);
+      }
     }
-    this.drawAnalogTachometer();
+
+    this.tachTimer += dt;
+    if (this.tachTimer >= 0.032) {
+      this.tachTimer = 0;
+      this.drawAnalogTachometer();
+    }
+
     if (this.state.camMode === 'interior') {
-      this.drawCockpitDisplay(road.nameZh, road.nameEn, phase, road.speedLimit);
+      this.cockpitTimer += dt;
+      if (this.cockpitTimer >= 0.050) {
+        this.cockpitTimer = 0;
+        this.drawCockpitDisplay(
+          this.cachedRoadZh,
+          this.cachedRoadEn,
+          this.cachedSignalPhase,
+          this.cachedSpeedLimit,
+        );
+      }
     }
   }
 
@@ -1097,125 +1174,210 @@ export class HudController {
   }
 
   /**
-   * Renders the Live 1024x256 Interior Cockpit Screen:
-   * - Left Half: Center 3D Perspective GPS Screen
-   * - Right Half: RHD Driver Twin Backlit Analog Dials + Digital Gear & Boost
+   * Renders the Live 1024x256 Interior Cockpit Screen (modeled on the 2022 Nissan GT-R T-Spec cockpit):
+   * - Left Half: Hooded Center GT-R Multi-Function Telemetry & Nav Display
+   * - Right Half: RHD Driver Blue-Lit Ringed Analog Speedometer & Tachometer + Red Needles + Live Gear
    */
   private drawCockpitDisplay(roadZh: string, roadEn: string, signalPhase: string, speedLimit: number): void {
     const ctx = this.cockpitCtx;
     const W = 1024;
     const H = 256;
     const kmh = Math.round(Math.hypot(this.state.vx, this.state.vz) * 3.6);
+    const isGTR = this.state.carType === 'gtr';
 
-    ctx.fillStyle = '#080b10';
+    ctx.fillStyle = '#070a0f';
     ctx.fillRect(0, 0, W, H);
 
-    // --- LEFT HALF (Center Console 3D GPS Infotainment Screen: x = 16..456) ---
+    // --- LEFT HALF (Center Multi-Function GT-R Telemetry + Nav Display: x = 14..458) ---
     ctx.save();
-    ctx.fillStyle = '#0f1722';
-    ctx.fillRect(18, 20, 430, 216);
-    ctx.strokeStyle = '#334155';
+    ctx.fillStyle = '#0c1118';
+    ctx.fillRect(16, 16, 440, 224);
+    ctx.strokeStyle = '#3b4656';
     ctx.lineWidth = 4;
-    ctx.strokeRect(18, 20, 430, 216);
+    ctx.strokeRect(16, 16, 440, 224);
+
+    // Top Header Bar with GT-R / BMW M40i Badge + Active Road Name
+    ctx.fillStyle = '#161f2c';
+    ctx.fillRect(20, 20, 432, 46);
+    ctx.fillStyle = isGTR ? '#d91f26' : '#1d6ce0';
+    ctx.fillRect(26, 26, 72, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = '900 20px "Inter", sans-serif';
+    ctx.fillText(isGTR ? 'GT-R' : 'M40i', 62, 50);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = '800 19px "PingFang HK", sans-serif';
+    ctx.fillText(`${roadZh} · ${roadEn}`, 110, 50, 332);
+
+    // Left Telemetry Pod: Turbo Boost Bar + Oil/Water Temp + Speed Limit Circle
+    const boostFrac = Math.max(0, Math.min(1, this.state.boostBar / 1.5));
+    ctx.fillStyle = '#141c28';
+    ctx.fillRect(28, 76, 186, 152);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 13px "Inter", sans-serif';
+    ctx.fillText('TURBO BOOST', 38, 98);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '900 24px "Inter", sans-serif';
+    ctx.fillText(`${this.state.boostBar.toFixed(2)} BAR`, 38, 126);
 
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(22, 24, 422, 54);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 22px "PingFang HK", sans-serif';
-    ctx.fillText(`${roadZh} · ${roadEn}`, 36, 58);
+    ctx.fillRect(38, 138, 164, 14);
+    ctx.fillStyle = boostFrac > 0.78 ? '#ef4444' : '#38bdf8';
+    ctx.fillRect(38, 138, 164 * boostFrac, 14);
 
-    ctx.fillStyle = '#253447';
+    // Oil & Coolant Temps
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 13px "Inter", sans-serif';
+    ctx.fillText('OIL  94°C', 38, 182);
+    ctx.fillText('H2O  88°C', 124, 182);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillText('AWD TORQUE  35/65', 38, 212);
+
+    // Right Nav Preview Panel + HK Speed Limit Sign + Traffic Signal Dot
+    ctx.fillStyle = '#111a27';
+    ctx.fillRect(226, 76, 218, 152);
+    ctx.fillStyle = '#24354a';
     ctx.beginPath();
-    ctx.moveTo(155, 232);
-    ctx.lineTo(222, 86);
-    ctx.lineTo(248, 86);
-    ctx.lineTo(315, 232);
+    ctx.moveTo(278, 224);
+    ctx.lineTo(324, 88);
+    ctx.lineTo(346, 88);
+    ctx.lineTo(392, 224);
     ctx.closePath();
     ctx.fill();
 
     ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(235, 232);
-    ctx.lineTo(235, 92);
+    ctx.moveTo(335, 224);
+    ctx.lineTo(335, 96);
     ctx.stroke();
 
-    // Live HK Circular Speed Limit Sign on Cockpit GPS
+    // Live HK Circular Speed Limit Sign
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(64, 128, 26, 0, Math.PI * 2);
+    ctx.arc(262, 114, 24, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#d91f26';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 5;
     ctx.stroke();
     ctx.fillStyle = '#111318';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 22px "Inter", sans-serif';
-    ctx.fillText(String(speedLimit), 64, 130);
+    ctx.font = '900 20px "Inter", sans-serif';
+    ctx.fillText(String(speedLimit), 262, 116);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
 
+    // Ahead Signal Status Indicator
     ctx.fillStyle = signalPhase === 'red' ? '#ef4444' : signalPhase === 'green' ? '#22c55e' : '#f59e0b';
     ctx.beginPath();
-    ctx.arc(412, 114, 16, 0, Math.PI * 2);
+    ctx.arc(414, 112, 14, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 16px sans-serif';
-    ctx.fillText(`BOOST ${this.state.boostBar.toFixed(2)} BAR`, 34, 218);
     ctx.restore();
 
-    // --- RIGHT HALF (RHD Driver Instrument Binnacle: x = 490..1006) ---
-    const drawMiniDial = (cx: number, cy: number, rad: number, frac: number, title: string, accent: string) => {
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 10;
+    // --- RIGHT HALF (RHD Driver Blue-Lit Multi-Dial Instrument Binnacle: x = 490..1006) ---
+    const drawClusterDial = (
+      cx: number,
+      cy: number,
+      rad: number,
+      frac: number,
+      title: string,
+      maxTicks: number,
+      redStartFrac: number,
+    ) => {
+      // Deep black face + signature GT-R metallic blue outer ring
+      ctx.fillStyle = '#090d14';
       ctx.beginPath();
-      ctx.arc(cx, cy, rad, Math.PI * 0.75, Math.PI * 2.25);
+      ctx.arc(cx, cy, rad + 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 4;
       ctx.stroke();
 
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 10;
+      const startA = Math.PI * 0.75;
+      const sweep = Math.PI * 1.5;
+
+      // Subtle dark dial arc + redline band
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 7;
       ctx.beginPath();
-      ctx.arc(cx, cy, rad, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, frac));
+      ctx.arc(cx, cy, rad - 8, startA, startA + sweep);
       ctx.stroke();
 
-      const a = Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, frac);
-      ctx.strokeStyle = '#ff3344';
-      ctx.lineWidth = 5;
+      if (redStartFrac < 1) {
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad - 8, startA + sweep * redStartFrac, startA + sweep);
+        ctx.stroke();
+      }
+
+      // Crisp radial tick marks
+      for (let t = 0; t <= maxTicks; t++) {
+        const tf = t / maxTicks;
+        const a = startA + tf * sweep;
+        ctx.strokeStyle = tf >= redStartFrac ? '#ff4444' : '#e2e8f0';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * (rad - 18), cy + Math.sin(a) * (rad - 18));
+        ctx.lineTo(cx + Math.cos(a) * (rad - 4), cy + Math.sin(a) * (rad - 4));
+        ctx.stroke();
+      }
+
+      // Glowing Crimson GT-R Needle
+      const needleA = startA + Math.max(0, Math.min(1, frac)) * sweep;
+      ctx.strokeStyle = '#ff2636';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(a) * (rad - 12), cy + Math.sin(a) * (rad - 12));
+      ctx.moveTo(cx - Math.cos(needleA) * 14, cy - Math.sin(needleA) * 14);
+      ctx.lineTo(cx + Math.cos(needleA) * (rad - 14), cy + Math.sin(needleA) * (rad - 14));
       ctx.stroke();
 
-      ctx.fillStyle = '#cbd5e1';
+      // Center cap
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#93c5fd';
       ctx.textAlign = 'center';
-      ctx.font = '700 16px sans-serif';
-      ctx.fillText(title, cx, cy + 52);
+      ctx.font = '800 14px "Inter", sans-serif';
+      ctx.fillText(title, cx, cy + 48);
     };
 
-    drawMiniDial(610, 134, 82, kmh / 260, 'KM/H', '#38bdf8');
-    drawMiniDial(890, 134, 82, this.state.rpm / 8000, 'RPM x1000', '#f97316');
+    drawClusterDial(606, 134, 80, kmh / 280, 'KM/H', 10, 1.0);
+    drawClusterDial(894, 134, 80, this.state.rpm / 8000, 'RPM x1000', 8, 0.86);
+
+    // Center Driver Digital Gear & Speed LCD between the two dials
+    ctx.fillStyle = '#0e1624';
+    ctx.fillRect(700, 62, 100, 142);
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(700, 62, 100, 142);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px sans-serif';
-    ctx.fillText(String(kmh), 750, 136);
+    ctx.font = '900 44px "Inter", sans-serif';
+    ctx.fillText(String(kmh), 750, 124);
+
     const gearStr = this.state.gear === -1 ? 'R' : `${this.state.autoGear ? 'D' : 'M'}${this.state.gear}`;
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '800 32px sans-serif';
-    ctx.fillText(gearStr, 750, 186);
+    ctx.fillStyle = this.state.gear === -1 ? '#ff4b5c' : '#f59e0b';
+    ctx.font = '900 34px "Inter", sans-serif';
+    ctx.fillText(gearStr, 750, 180);
 
     const blink = Math.floor(this.state.simTime * 2.4) % 2 === 0;
     if (this.state.signalLeft && blink) {
       ctx.fillStyle = '#22c55e';
-      ctx.font = '900 36px sans-serif';
-      ctx.fillText('◀', 696, 62);
+      ctx.font = '900 32px sans-serif';
+      ctx.fillText('◀', 716, 46);
     }
     if (this.state.signalRight && blink) {
       ctx.fillStyle = '#22c55e';
-      ctx.font = '900 36px sans-serif';
-      ctx.fillText('▶', 804, 62);
+      ctx.font = '900 32px sans-serif';
+      ctx.fillText('▶', 784, 46);
     }
 
     this.cockpitTexture.needsUpdate = true;

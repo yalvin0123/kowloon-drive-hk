@@ -10,6 +10,7 @@ import type { CarType, DistrictSpot, InputState, LightPreset, SimState } from '.
 import { createCloudSkySystem } from './graphics/SkyDome';
 import { buildKowloonWorld } from './graphics/WorldBuilder';
 import { createPlayerVehicleRig, spawnAITraffic, updateAITraffic } from './graphics/VehicleFactory';
+import { createRoadParticleSystem } from './graphics/RoadParticles';
 import { stepVehiclePhysics } from './physics/VehiclePhysics';
 import { EngineAudio } from './audio/EngineAudio';
 import { HudController } from './ui/HudController';
@@ -35,7 +36,7 @@ function main(): void {
     powerPreference: 'high-performance',
   });
   const isSoftwareGPU = detectSoftwareRenderer(renderer);
-  const dpr = isSoftwareGPU ? 0.85 : Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = isSoftwareGPU ? 0.85 : Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -50,19 +51,19 @@ function main(): void {
 
   const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 16000);
 
-  // 2. Post-Processing Pipeline: 4x MSAA HalfFloat RenderTarget -> Subtle UnrealBloom -> OutputPass
+  // 2. Post-Processing Pipeline: 2x MSAA HalfFloat RenderTarget -> Half-Res Subtle UnrealBloom -> OutputPass
   const rtWidth = Math.max(1, Math.floor(window.innerWidth * dpr));
   const rtHeight = Math.max(1, Math.floor(window.innerHeight * dpr));
   const msaaTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
-    samples: isSoftwareGPU ? 0 : 4,
+    samples: isSoftwareGPU ? 0 : 2,
     type: THREE.HalfFloatType,
   });
   const composer = new EffectComposer(renderer, msaaTarget);
   composer.addPass(new RenderPass(scene, camera));
   const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.22, // subtle localized glow in daylight
-    0.35,
+    new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
+    0.20, // subtle localized glow in daylight
+    0.32,
     0.96, // high threshold so ONLY ~30% streetlights & red traffic lights softly halo
   );
   composer.addPass(bloomPass);
@@ -76,20 +77,20 @@ function main(): void {
   pmremGen.compileEquirectangularShader();
   let envRT: THREE.WebGLRenderTarget | null = null;
 
-  // Bright Primary Directional Sun casting crisp natural shadows across Kowloon
+  // Bright Primary Directional Sun casting crisp natural shadows across Kowloon (2048px keeps 60+ FPS silky!)
   const sunLight = new THREE.DirectionalLight(0xfff8ec, 3.85);
   sunLight.castShadow = true;
-  const shadowSize = isSoftwareGPU ? 1024 : 4096;
-  const shadowSpan = isSoftwareGPU ? 80 : 120;
+  const shadowSize = isSoftwareGPU ? 1024 : 2048;
+  const shadowSpan = isSoftwareGPU ? 75 : 96;
   sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   sunLight.shadow.camera.near = 1;
-  sunLight.shadow.camera.far = 1400;
+  sunLight.shadow.camera.far = 1200;
   sunLight.shadow.camera.left = -shadowSpan;
   sunLight.shadow.camera.right = shadowSpan;
   sunLight.shadow.camera.top = shadowSpan;
   sunLight.shadow.camera.bottom = -shadowSpan;
-  sunLight.shadow.bias = -0.00028;
-  sunLight.shadow.normalBias = 0.032;
+  sunLight.shadow.bias = -0.00032;
+  sunLight.shadow.normalBias = 0.036;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -163,10 +164,13 @@ function main(): void {
   const aiAgents = spawnAITraffic(scene, isSoftwareGPU ? 16 : 30, startSpot.x, startSpot.z);
   const audio = new EngineAudio();
 
+  let smoothCamY = startSpot.y;
+
   function teleportCar(x: number, z: number, yaw: number, y = 0.055): void {
     state.x = x;
     state.y = y;
     state.z = z;
+    smoothCamY = y;
     state.onFlyover = y > 1.8;
     state.yaw = yaw;
     state.camYaw = yaw;
@@ -257,6 +261,8 @@ function main(): void {
 
   const playerRig = createPlayerVehicleRig(hud.cockpitTexture, mirrorRT.texture);
   scene.add(playerRig.root);
+  const roadParticles = createRoadParticleSystem();
+  scene.add(roadParticles.points);
 
   /**
    * Configures photorealistic cloudy sky dome, bakes live HDR PMREM reflections of the sun & clouds,
@@ -321,18 +327,21 @@ function main(): void {
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
     composer.setSize(w, h);
-    bloomPass.resolution.set(w, h);
+    bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
   });
 
-  // 7. Main 120Hz Fixed-Timestep Simulation + Render Loop
+  // 7. Smooth Exact-Frame >=120Hz Substepped Simulation + Render Loop (zero accumulator beat judder!)
   let lastTime = performance.now();
-  let accumulator = 0;
   let frameCount = 0;
   const FIXED_DT = 1 / 120;
 
-  const camPos = new THREE.Vector3();
   const camTarget = new THREE.Vector3();
+  const eyeLocal = new THREE.Vector3();
+  const lookLocal = new THREE.Vector3();
   const sunOffsetVec = new THREE.Vector3();
+  let smoothSpeedLag = 0;
+  let lastSunSnapX = NaN;
+  let lastSunSnapZ = NaN;
 
   function updateCamera(dt: number): void {
     const spec = CAR_SPECS[state.carType];
@@ -340,10 +349,10 @@ function main(): void {
     if (state.camMode === 'interior') {
       // Right-Hand Drive (RHD) Driver Eye Position (+X right side of cabin!)
       const isGTR = state.carType === 'gtr';
-      const eyeLocal = new THREE.Vector3(0.36, isGTR ? 1.10 : 1.38, 0.14);
-      const lookLocal = new THREE.Vector3(
+      eyeLocal.set(0.36, isGTR ? 1.11 : 1.38, 0.14);
+      lookLocal.set(
         0.36 - Math.sin(state.orbitYaw) * 8,
-        (isGTR ? 1.06 : 1.34) - state.orbitPitch * 3.5,
+        (isGTR ? 1.07 : 1.34) - state.orbitPitch * 3.5,
         state.lookBack ? 12.0 : -14.0,
       );
 
@@ -353,42 +362,48 @@ function main(): void {
 
       camera.position.copy(eyeLocal);
       camera.lookAt(lookLocal);
-      if (camera.fov !== 66 || camera.near !== 0.08) {
+      if (Math.abs(camera.fov - 66) > 0.05 || camera.near !== 0.08) {
         camera.fov = 66;
         camera.near = 0.08;
         camera.updateProjectionMatrix();
       }
     } else {
-      // Smooth spring-damped Chase Camera behind car with clamped rate (zero drag explosion!)
+      // Silky vehicle-frame chase camera: exponential damping on yaw/elevation/accel-spring,
+      // anchored directly to exact car position so the car NEVER vibrates or stutters inside the frame!
       let yawDiff = state.yaw - state.camYaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      state.camYaw += yawDiff * Math.min(1, dt * 6.5);
+      const yawAlpha = 1 - Math.exp(-7.5 * dt);
+      state.camYaw += yawDiff * yawAlpha;
+
+      const yAlpha = 1 - Math.exp(-12.0 * dt);
+      smoothCamY += (state.y - smoothCamY) * yAlpha;
+
+      const speedKmh = Math.hypot(state.vx, state.vz) * 3.6;
+      const targetLag = Math.max(-0.22, Math.min(0.45, state.longAccel * 0.045));
+      smoothSpeedLag += (targetLag - smoothSpeedLag) * (1 - Math.exp(-6.5 * dt));
 
       const effectiveYaw = state.camYaw + (state.lookBack ? Math.PI : state.orbitYaw);
-      const dist = spec.camDist;
+      const dist = spec.camDist + smoothSpeedLag;
       const height = spec.camHeight + Math.sin(state.orbitPitch) * 2.4;
 
-      const desiredX = state.x + Math.sin(effectiveYaw) * dist;
-      const desiredZ = state.z + Math.cos(effectiveYaw) * dist;
-      const desiredY = state.y + Math.max(0.85, height);
-
-      const followRate = state.isDragging ? 1.0 : Math.min(1, dt * 14);
-      camPos.set(
-        THREE.MathUtils.lerp(camera.position.x || desiredX, desiredX, followRate),
-        THREE.MathUtils.lerp(camera.position.y || desiredY, desiredY, followRate),
-        THREE.MathUtils.lerp(camera.position.z || desiredZ, desiredZ, followRate),
+      camera.position.set(
+        state.x + Math.sin(effectiveYaw) * dist,
+        smoothCamY + Math.max(0.85, height),
+        state.z + Math.cos(effectiveYaw) * dist,
       );
 
-      camera.position.copy(camPos);
       camTarget.set(
-        state.x - Math.sin(state.yaw) * 4.5,
-        state.y + (state.carType === 'gtr' ? 1.0 : 1.35),
-        state.z - Math.cos(state.yaw) * 4.5,
+        state.x - Math.sin(state.camYaw) * 4.5,
+        smoothCamY + (state.carType === 'gtr' ? 1.0 : 1.35),
+        state.z - Math.cos(state.camYaw) * 4.5,
       );
       camera.lookAt(camTarget);
-      if (camera.fov !== 60 || camera.near !== 0.35) {
-        camera.fov = 60;
+
+      // Subtle dynamic highway speed FOV boost (60 -> 64.5 deg) for effortless sense of speed
+      const targetFov = 60 + Math.min(4.5, (speedKmh / 180) * 4.5);
+      if (Math.abs(camera.fov - targetFov) > 0.04 || camera.near !== 0.35) {
+        camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5.0 * dt));
         camera.near = 0.35;
         camera.updateProjectionMatrix();
       }
@@ -412,17 +427,18 @@ function main(): void {
 
   function tick(): void {
     const now = performance.now();
-    const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
 
-    accumulator += rawDt;
-    let steps = 0;
-    while (accumulator >= FIXED_DT && steps < 6) {
-      state.simTime += FIXED_DT;
+    // Exact-frame substepping (>=120Hz internal stability, 0ms remainder beat-frequency jitter!)
+    const subSteps = Math.max(1, Math.min(6, Math.ceil(rawDt / FIXED_DT)));
+    const subDt = rawDt / subSteps;
+    for (let s = 0; s < subSteps; s++) {
+      state.simTime += subDt;
       stepVehiclePhysics(
         state,
         input,
-        FIXED_DT,
+        subDt,
         world.collisionWorld,
         world.trafficLights,
         aiAgents,
@@ -437,14 +453,23 @@ function main(): void {
           },
         },
       );
-      accumulator -= FIXED_DT;
-      steps++;
     }
 
-    // Update Cloudy Sky drift, World Traffic Lights/Water/Streetlamps, AI Traffic, Vehicle Visuals & Audio
+    // Update Cloudy Sky drift, World Traffic Lights/Water/Streetlamps, AI Traffic, Road Particles, Vehicle Visuals & Audio
     cloudSky.updateTime(state.simTime);
     world.updateWorld(state.simTime, state.x, state.z);
     updateAITraffic(aiAgents, rawDt, world.trafficLights, state.x, state.z, state.lightPreset === 'day', state.y);
+    roadParticles.update(
+      rawDt,
+      state.x,
+      state.y,
+      state.z,
+      state.yaw,
+      state.vx,
+      state.vz,
+      state.slipRatio,
+      state.lightPreset === 'night',
+    );
     playerRig.updateVisuals(state, rawDt);
     audio.update(state, state.carType);
 
@@ -452,15 +477,19 @@ function main(): void {
     (world.waterMesh.material as THREE.MeshPhysicalMaterial).roughness =
       0.08 + Math.sin(state.simTime * 1.7) * 0.02;
 
-    // Texel-snapped directional sun shadow target around player car (zero shadow shimmer across 5.7km map!)
+    // Texel-snapped directional sun shadow target around player car (updates only when snapping across cell!)
     const texelWorldSize = (shadowSpan * 2) / shadowSize;
-    const snap = Math.max(1.5, texelWorldSize * 8);
+    const snap = Math.max(3.5, texelWorldSize * 8);
     const sx = Math.round(state.x / snap) * snap;
     const sz = Math.round(state.z / snap) * snap;
-    sunOffsetVec.copy(sunDir).normalize().multiplyScalar(600);
-    sunLight.position.set(sx + sunOffsetVec.x, Math.max(85, sunOffsetVec.y), sz + sunOffsetVec.z);
-    sunLight.target.position.set(sx, 0, sz);
-    sunLight.target.updateMatrixWorld();
+    if (sx !== lastSunSnapX || sz !== lastSunSnapZ) {
+      lastSunSnapX = sx;
+      lastSunSnapZ = sz;
+      sunOffsetVec.copy(sunDir).normalize().multiplyScalar(520);
+      sunLight.position.set(sx + sunOffsetVec.x, Math.max(85, sunOffsetVec.y), sz + sunOffsetVec.z);
+      sunLight.target.position.set(sx, 0, sz);
+      sunLight.target.updateMatrixWorld();
+    }
 
     updateCamera(rawDt);
 
@@ -471,12 +500,12 @@ function main(): void {
 
     // Render live rear mirror pass when in Interior RHD mode
     frameCount++;
-    const mirrorInterval = isSoftwareGPU ? 6 : 2;
+    const mirrorInterval = isSoftwareGPU ? 6 : 3;
     if (state.camMode === 'interior' && frameCount % mirrorInterval === 0) {
       renderLiveMirrors();
     }
 
-    // Hardware GPUs use 4x MSAA HalfFloat UnrealBloom EffectComposer; software GPUs render direct ACES
+    // Hardware GPUs use 2x MSAA HalfFloat UnrealBloom EffectComposer; software GPUs render direct ACES
     if (isSoftwareGPU) {
       renderer.render(scene, camera);
       setTimeout(() => requestAnimationFrame(tick), 55);

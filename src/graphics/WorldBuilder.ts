@@ -827,15 +827,15 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
 
   for (const road of REAL_ROADS) {
     if (road.isRoundabout) {
-      appendRoadRibbon(roundaboutRoadBuf, null, null, road, 0.056, 16);
+      appendRoadRibbon(roundaboutRoadBuf, null, null, road, 0.056, 10);
     } else if (road.kind === 'flyover' || road.kind === 'highway') {
-      appendRoadRibbon(expressRoadBuf, null, road.elevated ? viaductBuf : null, road, 0.056, 20);
+      appendRoadRibbon(expressRoadBuf, null, road.elevated ? viaductBuf : null, road, 0.056, 11.5);
     } else if (road.major) {
-      appendRoadRibbon(majorRoadBuf, curbBuf, null, road, 0.052, 18);
+      appendRoadRibbon(majorRoadBuf, curbBuf, null, road, 0.052, 10.5);
     } else if (road.curbRestriction === 'single_yellow') {
-      appendRoadRibbon(minorSingleBuf, null, null, road, 0.044, 15);
+      appendRoadRibbon(minorSingleBuf, null, null, road, 0.044, 9.0);
     } else {
-      appendRoadRibbon(minorDoubleBuf, null, null, road, 0.044, 15);
+      appendRoadRibbon(minorDoubleBuf, null, null, road, 0.044, 9.0);
     }
   }
 
@@ -843,13 +843,13 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     new THREE.MeshPhysicalMaterial({
       map: tex.map,
       normalMap: tex.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(1.25, 1.25),
       roughnessMap: tex.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.06,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.34,
-      envMapIntensity: 1.45,
+      roughness: 0.96,
+      metalness: 0.03,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.68,
+      envMapIntensity: 0.88,
       polygonOffset: true,
       polygonOffsetFactor: polyOff,
       polygonOffsetUnits: polyOff,
@@ -1090,7 +1090,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
 
     if (medianConcBuf.pos.length > 0) {
       const mConcMesh = new THREE.Mesh(buffersToGeometry(medianConcBuf, false), concretePierMat);
-      mConcMesh.castShadow = !isSoftwareGPU;
+      mConcMesh.castShadow = false;
       mConcMesh.receiveShadow = true;
       scene.add(mConcMesh);
     }
@@ -1109,7 +1109,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
         envMapIntensity: 0.65,
       });
       const mHedgeMesh = new THREE.Mesh(buffersToGeometry(medianHedgeBuf, true), mHedgeMat);
-      mHedgeMesh.castShadow = !isSoftwareGPU;
+      mHedgeMesh.castShadow = false;
       mHedgeMesh.receiveShadow = true;
       scene.add(mHedgeMesh);
     }
@@ -1122,7 +1122,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
         envMapIntensity: 0.65,
       });
       const shrubInst = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubMounds.length);
-      shrubInst.castShadow = !isSoftwareGPU;
+      shrubInst.castShadow = false; // Saves ~1.1M shadow-map triangles/frame while receiving building/tree shadows cleanly
       shrubInst.receiveShadow = true;
       const sDummy = new THREE.Object3D();
       const sCol = new THREE.Color();
@@ -2735,6 +2735,35 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     no_uturn: createTurnProhibitionTexture('no_uturn'),
   };
 
+  // Helper: authentic non-mirrored double-sided HK circular regulatory sign (front + rear FrontSide discs on aluminum rim)
+  // Prevents "50" / "70" / "80" or turn arrows from ever reading backwards ("05") from the reverse direction!
+  const signBackMat = new THREE.MeshStandardMaterial({ color: 0x8c929c, roughness: 0.45, metalness: 0.55 });
+  const buildDoubleSidedCircularSign = (tex: THREE.CanvasTexture, diameter: number): THREE.Group => {
+    const sg = new THREE.Group();
+    const r = diameter * 0.5;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.96, r * 0.96, 0.048, 24), signBackMat);
+    disc.rotation.x = Math.PI / 2;
+    sg.add(disc);
+
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      transparent: true,
+      alphaTest: 0.45,
+      roughness: 0.34,
+      metalness: 0.08,
+      side: THREE.FrontSide,
+    });
+    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(diameter, diameter), faceMat);
+    frontFace.position.z = 0.032;
+    sg.add(frontFace);
+
+    const rearFace = new THREE.Mesh(new THREE.PlaneGeometry(diameter, diameter), faceMat);
+    rearFace.position.z = -0.032;
+    rearFace.rotation.y = Math.PI;
+    sg.add(rearFace);
+    return sg;
+  };
+
   // 8A. Overhead Bilingual Gantries (BLUE = Kowloon district routes | GREEN = Strategic Expressways + Route Shields)
   for (const gs of KOWLOON_GANTRY_SIGNS) {
     const [gx, gz] = ll(gs.lat, gs.lon);
@@ -2765,15 +2794,31 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     g.position.set(gx, baseY, gz);
     g.rotation.y = gs.yaw;
 
+    // Gantry geometry dimensions (strictly non-overlapping: boardTop = 8.40m < beamBottom = 8.74m, clearance = 5.30m)
     const hw = spanW * 0.5;
+    const colH = 9.15;
+    const beamY = 8.95;
+    const beamH = 0.42;
+    const boardW = Math.min(spanW - 3.6, 12.2);
+    const boardH = 3.10;
+    const boardY = 6.85; // bottom = 5.30m (> HK TD 5.1m headroom), top = 8.40m (clean 0.34m below beam!)
+
     for (const sx of [-hw, hw]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 7.6, 8), poleMat);
-      col.position.set(sx, 3.8, 0);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, colH, 10), poleMat);
+      col.position.set(sx, colH * 0.5, 0);
       g.add(col);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.6, 0.42, 0.42), poleMat);
-    beam.position.y = 7.45;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.6, beamH, 0.42), poleMat);
+    beam.position.y = beamY;
     g.add(beam);
+
+    // Vertical galvanized steel drop-hangers connecting overhead beam down to top edge of signboard
+    const hangerH = beamY - (boardY + boardH * 0.5);
+    for (const hx of [-boardW * 0.34, boardW * 0.34]) {
+      const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.18, hangerH, 0.22), poleMat);
+      hanger.position.set(hx, boardY + boardH * 0.5 + hangerH * 0.5, 0);
+      g.add(hanger);
+    }
 
     const signTex = createHKSignboardTexture(
       gs.line1Zh,
@@ -2789,41 +2834,46 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       emissiveMap: signTex,
       emissiveIntensity: 0.0, // Strict daylight rule
       roughness: 0.34,
-      metalness: 0.15,
+      metalness: 0.14,
+      side: THREE.FrontSide,
     });
     gantrySignMats.push(signMat);
 
-    const board = new THREE.Mesh(new THREE.BoxGeometry(Math.min(spanW - 3.6, 12.2), 3.3, 0.22), signMat);
-    board.position.set(0, 6.7, 0);
-    g.add(board);
+    // Metallic housing box + crisp Front & Rear FrontSide sign face plates (both read cleanly left-to-right!)
+    const boardHousing = new THREE.Mesh(new THREE.BoxGeometry(boardW, boardH, 0.18), signBackMat);
+    boardHousing.position.set(0, boardY, 0);
+    g.add(boardHousing);
 
-    // Circular red-bordered speed limit sign (50 / 70 / 80) on left gantry leg
-    const spMat = new THREE.MeshStandardMaterial({
-      map: speedLimitTexCache[String(gs.speedLimit)],
-      transparent: true,
-      roughness: 0.35,
-      side: THREE.DoubleSide,
-    });
-    const speedSign = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.35), spMat);
-    speedSign.position.set(-hw + 1.15, 4.6, 0.26);
+    const frontBoard = new THREE.Mesh(new THREE.PlaneGeometry(boardW - 0.06, boardH - 0.06), signMat);
+    frontBoard.position.set(0, boardY, 0.102);
+    g.add(frontBoard);
+
+    const rearBoard = new THREE.Mesh(new THREE.PlaneGeometry(boardW - 0.06, boardH - 0.06), signMat);
+    rearBoard.position.set(0, boardY, -0.102);
+    rearBoard.rotation.y = Math.PI;
+    g.add(rearBoard);
+
+    // Circular red-bordered speed limit sign (50 / 70 / 80) mounted via bracket on left gantry leg (non-mirrored both sides!)
+    const spBracket = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 0.09), poleMat);
+    spBracket.position.set(-hw + 0.58, 4.65, 0);
+    g.add(spBracket);
+    const speedSign = buildDoubleSidedCircularSign(speedLimitTexCache[String(gs.speedLimit)], 1.35);
+    speedSign.position.set(-hw + 1.18, 4.65, 0);
     g.add(speedSign);
 
     if (gs.prohibition) {
-      const prMat = new THREE.MeshStandardMaterial({
-        map: turnProhibTexCache[gs.prohibition],
-        transparent: true,
-        roughness: 0.35,
-        side: THREE.DoubleSide,
-      });
-      const prSign = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), prMat);
-      prSign.position.set(hw - 1.15, 4.6, 0.26);
+      const prBracket = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 0.09), poleMat);
+      prBracket.position.set(hw - 0.58, 4.65, 0);
+      g.add(prBracket);
+      const prSign = buildDoubleSidedCircularSign(turnProhibTexCache[gs.prohibition], 1.25);
+      prSign.position.set(hw - 1.18, 4.65, 0);
       g.add(prSign);
     }
 
     scene.add(g);
   }
 
-  // 8B. Roadside Circular Red-Bordered Speed Limit (50 / 70 / 80) & Turn Prohibition Signs (snapped to curb!)
+  // 8B. Roadside Circular Red-Bordered Speed Limit (50 / 70 / 80) & Turn Prohibition Signs (snapped to curb, non-mirrored!)
   for (const rs of KOWLOON_ROADSIDE_SIGNS) {
     const [rawX, rawZ] = ll(rs.lat, rs.lon);
     const baseY = rs.baseY ?? 0.055;
@@ -2832,8 +2882,8 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     g.position.set(rx, baseY, rz);
     g.rotation.y = rs.yaw;
 
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.2, 6), poleMat);
-    post.position.y = 1.6;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.42, 6), poleMat);
+    post.position.y = 1.21;
     g.add(post);
 
     const tex =
@@ -2844,11 +2894,8 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
           : rs.kind === 'speed_80'
             ? speedLimitTexCache['80']
             : turnProhibTexCache[rs.kind];
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.05, 1.05),
-      new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.32, side: THREE.DoubleSide }),
-    );
-    plate.position.set(0, 2.85, 0.08);
+    const plate = buildDoubleSidedCircularSign(tex, 1.05);
+    plate.position.set(0, 2.85, 0);
     g.add(plate);
     scene.add(g);
   }
@@ -2877,15 +2924,15 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       g.position.set(cx, baseY, cz);
       g.rotation.y = ch.yaw;
       for (const sx of [-1.2, 1.2]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.0, 6), poleMat);
-        leg.position.set(sx, 1.0, 0);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.25, 6), poleMat);
+        leg.position.set(sx, 0.625, 0);
         g.add(leg);
       }
       const board = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 1.05, 0.10),
+        new THREE.BoxGeometry(3.4, 1.05, 0.12),
         ch.style === 'yellow_black' ? chevYellowMat : chevRedMat,
       );
-      board.position.set(0, 1.65, 0);
+      board.position.set(0, 1.68, 0);
       g.add(board);
       scene.add(g);
     }
@@ -2901,8 +2948,8 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       const g = new THREE.Group();
       g.position.set(sx, sc.baseY, sz);
       g.rotation.y = sc.yaw;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.2, 8), poleMat);
-      post.position.y = 1.6;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.0, 8), poleMat);
+      post.position.y = 1.5;
       g.add(post);
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.42), camOrangeMat);
       box.position.y = 3.35;
@@ -2965,7 +3012,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
         g.add(sideGlass);
         collisionWorld.addBox(tx, tz, 3.4, 2.1, tp.yaw, 4.2);
       } else if (tp.kind === 'kmb_stop') {
-        // KMB Bus Shelter (Red/Silver canopy + glass back + route pillar)
+        // KMB Bus Shelter (Red/Silver canopy + glass back + clean front-mounted route board)
         const roof = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 1.8), kmbRoofMat);
         roof.position.set(0, 2.72, 0);
         g.add(roof);
@@ -2974,18 +3021,18 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
         g.add(backGlass);
         for (const px of [-2.6, 0, 2.6]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.7, 6), poleMat);
-          col.position.set(px, 1.35, -0.75);
+          col.position.set(px, 1.35, -0.78);
           g.add(col);
         }
         const board = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.96, 0.10), signMat);
-        board.position.set(0, 2.22, -0.68);
+        board.position.set(0, 2.18, -0.60);
         g.add(board);
       } else {
-        // Minibus Stand / Urban Taxi Stand Pole + Bilingual Header Board
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.0, 6), poleMat);
-        pole.position.y = 1.5;
+        // Minibus Stand / Urban Taxi Stand Pole terminating cleanly underneath the bilingual header board
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.34, 6), poleMat);
+        pole.position.y = 1.17;
         g.add(pole);
-        const board = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.80, 0.10), signMat);
+        const board = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.80, 0.12), signMat);
         board.position.set(0, 2.72, 0);
         g.add(board);
       }
@@ -3228,128 +3275,137 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   const colGreenOnNight = new THREE.Color(0.28, 2.7, 1.15);
   const colOff = new THREE.Color(0.06, 0.06, 0.07);
 
+  let lastSignalUpdateSim = -999;
+  let lastLampUpdateSim = -999;
+
   function updateWorld(simTime: number, playerX: number, playerZ: number): void {
-    // 1. Animate Victoria Harbour surface ripples & HK Flashing Amber Belisha Beacons (~1.35 Hz)
+    // 1. Animate Victoria Harbour surface ripples smoothly every frame
     waterNormalTex.offset.set(simTime * 0.018, simTime * 0.011);
-    const belishaOn = Math.floor(simTime * 2.7) % 2 === 0;
+
     const isDay = activePreset === 'day';
-    const belishaIntensity = belishaOn ? (isDay ? 1.55 : 3.2) : 0.08;
-    for (let b = 0; b < belishaBeaconMats.length; b++) {
-      belishaBeaconMats[b].emissiveIntensity = belishaIntensity;
-    }
 
-    // 2. Update signalized intersections (3-aspect R/A/G + Red/Amber + Green Filter Arrow + Synced Pedestrian Signals)
-    let closestA = -1;
-    let closestB = -1;
-    let dA = Infinity;
-    let dB = Infinity;
-    const rCol = isDay ? colRedOnDay : colRedOnNight;
-    const aCol = isDay ? colAmberOnDay : colAmberOnNight;
-    const gCol = isDay ? colGreenOnDay : colGreenOnNight;
-    const pedFlashBlink = Math.floor(simTime * 4.0) % 2 === 0;
+    // 2. Update Belisha beacons & signalized intersections at ~10 Hz (eliminates 60Hz GPU buffer upload stalls!)
+    if (Math.abs(simTime - lastSignalUpdateSim) >= 0.095) {
+      lastSignalUpdateSim = simTime;
+      const belishaOn = Math.floor(simTime * 2.7) % 2 === 0;
+      const belishaIntensity = belishaOn ? (isDay ? 1.55 : 3.2) : 0.08;
+      for (let b = 0; b < belishaBeaconMats.length; b++) {
+        belishaBeaconMats[b].emissiveIntensity = belishaIntensity;
+      }
 
-    for (let i = 0; i < trafficLights.length; i++) {
-      const tl = trafficLights[i];
-      const stA = signalStateAt(simTime + tl.phaseOffset, tl.hasFilterArrow);
-      const stB = signalStateAt(simTime + tl.phaseOffset + SIGNAL_CYCLE * 0.5, tl.hasFilterArrow);
-      tl.aState = stA.phase;
-      tl.bState = stB.phase;
-      tl.aFilter = stA.filter;
-      tl.bFilter = stB.filter;
-      tl.aPed = stA.ped;
-      tl.bPed = stB.ped;
+      let closestA = -1;
+      let closestB = -1;
+      let dA = Infinity;
+      let dB = Infinity;
+      const rCol = isDay ? colRedOnDay : colRedOnNight;
+      const aCol = isDay ? colAmberOnDay : colAmberOnNight;
+      const gCol = isDay ? colGreenOnDay : colGreenOnNight;
+      const pedFlashBlink = Math.floor(simTime * 4.0) % 2 === 0;
 
-      for (let s = 0; s < tl.lensSlots.length; s++) {
-        const slot = tl.lensSlots[s];
-        const st = slot.axis === 'A' ? stA : stB;
-        const ph = st.phase;
-        const rOn = ph === 'red' || ph === 'red_amber';
-        const aOn = ph === 'amber' || ph === 'red_amber';
-        const gOn = ph === 'green';
+      for (let i = 0; i < trafficLights.length; i++) {
+        const tl = trafficLights[i];
+        const stA = signalStateAt(simTime + tl.phaseOffset, tl.hasFilterArrow);
+        const stB = signalStateAt(simTime + tl.phaseOffset + SIGNAL_CYCLE * 0.5, tl.hasFilterArrow);
+        tl.aState = stA.phase;
+        tl.bState = stB.phase;
+        tl.aFilter = stA.filter;
+        tl.bFilter = stB.filter;
+        tl.aPed = stA.ped;
+        tl.bPed = stB.ped;
 
-        // Overhead 3-aspect + post-mounted 3-aspect lenses
-        lensInst.setColorAt(slot.redIdx, rOn ? rCol : colOff);
-        lensInst.setColorAt(slot.amberIdx, aOn ? aCol : colOff);
-        lensInst.setColorAt(slot.greenIdx, gOn ? gCol : colOff);
-        lensInst.setColorAt(slot.redIdx + 3, rOn ? rCol : colOff);
-        lensInst.setColorAt(slot.amberIdx + 3, aOn ? aCol : colOff);
-        lensInst.setColorAt(slot.greenIdx + 3, gOn ? gCol : colOff);
+        for (let s = 0; s < tl.lensSlots.length; s++) {
+          const slot = tl.lensSlots[s];
+          const st = slot.axis === 'A' ? stA : stB;
+          const ph = st.phase;
+          const rOn = ph === 'red' || ph === 'red_amber';
+          const aOn = ph === 'amber' || ph === 'red_amber';
+          const gOn = ph === 'green';
 
-        // Protected Green Filter Arrow on multi-lane Kowloon junctions
-        if (slot.filterIdx >= 0) {
-          filterArrowInst.setColorAt(slot.filterIdx, st.filter !== 'off' ? gCol : colOff);
+          // Overhead 3-aspect + post-mounted 3-aspect lenses
+          lensInst.setColorAt(slot.redIdx, rOn ? rCol : colOff);
+          lensInst.setColorAt(slot.amberIdx, aOn ? aCol : colOff);
+          lensInst.setColorAt(slot.greenIdx, gOn ? gCol : colOff);
+          lensInst.setColorAt(slot.redIdx + 3, rOn ? rCol : colOff);
+          lensInst.setColorAt(slot.amberIdx + 3, aOn ? aCol : colOff);
+          lensInst.setColorAt(slot.greenIdx + 3, gOn ? gCol : colOff);
+
+          // Protected Green Filter Arrow on multi-lane Kowloon junctions
+          if (slot.filterIdx >= 0) {
+            filterArrowInst.setColorAt(slot.filterIdx, st.filter !== 'off' ? gCol : colOff);
+          }
+
+          // Synchronized HK Pedestrian Standing Red Man / Walking & Flashing Green Man
+          const pedRedOn = st.ped === 'red_stand';
+          const pedGreenOn = st.ped === 'green_walk' || (st.ped === 'green_flash' && pedFlashBlink);
+          pedRedInst.setColorAt(slot.pedRedIdx, pedRedOn ? rCol : colOff);
+          pedGreenInst.setColorAt(slot.pedGreenIdx, pedGreenOn ? gCol : colOff);
+
+          // Red halo Points vertex color (black = invisible under AdditiveBlending)
+          const h3 = slot.haloIdx * 3;
+          if (rOn) {
+            redHaloColors[h3] = 1.0;
+            redHaloColors[h3 + 1] = 0.16;
+            redHaloColors[h3 + 2] = 0.12;
+          } else {
+            redHaloColors[h3] = 0.0;
+            redHaloColors[h3 + 1] = 0.0;
+            redHaloColors[h3 + 2] = 0.0;
+          }
         }
 
-        // Synchronized HK Pedestrian Standing Red Man / Walking & Flashing Green Man
-        const pedRedOn = st.ped === 'red_stand';
-        const pedGreenOn = st.ped === 'green_walk' || (st.ped === 'green_flash' && pedFlashBlink);
-        pedRedInst.setColorAt(slot.pedRedIdx, pedRedOn ? rCol : colOff);
-        pedGreenInst.setColorAt(slot.pedGreenIdx, pedGreenOn ? gCol : colOff);
+        const d2 = (tl.x - playerX) ** 2 + (tl.z - playerZ) ** 2;
+        if (d2 < dA) {
+          dB = dA;
+          closestB = closestA;
+          dA = d2;
+          closestA = i;
+        } else if (d2 < dB) {
+          dB = d2;
+          closestB = i;
+        }
+      }
 
-        // Red halo Points vertex color (black = invisible under AdditiveBlending)
-        const h3 = slot.haloIdx * 3;
-        if (rOn) {
-          redHaloColors[h3] = 1.0;
-          redHaloColors[h3 + 1] = 0.16;
-          redHaloColors[h3 + 2] = 0.12;
+      if (lensInst.instanceColor) lensInst.instanceColor.needsUpdate = true;
+      if (filterArrowInst.instanceColor) filterArrowInst.instanceColor.needsUpdate = true;
+      if (pedRedInst.instanceColor) pedRedInst.instanceColor.needsUpdate = true;
+      if (pedGreenInst.instanceColor) pedGreenInst.instanceColor.needsUpdate = true;
+      redHaloColorAttr.needsUpdate = true;
+
+      // Position the shared 2-light junction pool at the 2 closest intersections
+      const closestIdxs = [closestA, closestB];
+      for (let k = 0; k < junctionPointLights.length; k++) {
+        const jl = junctionPointLights[k];
+        const idx = closestIdxs[k];
+        if (idx < 0 || (k === 0 ? dA : dB) > 120 * 120) {
+          jl.intensity = 0;
+          continue;
+        }
+        const tl = trafficLights[idx];
+        jl.position.set(tl.x, 5.8, tl.z);
+        const hasRed =
+          tl.aState === 'red' ||
+          tl.bState === 'red' ||
+          tl.aState === 'red_amber' ||
+          tl.bState === 'red_amber';
+        if (isDay) {
+          jl.color.setHex(0xff2622);
+          jl.intensity = hasRed ? 3.8 : 0.0;
         } else {
-          redHaloColors[h3] = 0.0;
-          redHaloColors[h3 + 1] = 0.0;
-          redHaloColors[h3 + 2] = 0.0;
+          const col =
+            tl.aState === 'red'
+              ? 0xff2b2b
+              : tl.aState === 'amber' || tl.aState === 'red_amber'
+                ? 0xffa818
+                : 0x1aff84;
+          jl.color.setHex(col);
+          jl.intensity = 12.0;
         }
       }
-
-      const d2 = (tl.x - playerX) ** 2 + (tl.z - playerZ) ** 2;
-      if (d2 < dA) {
-        dB = dA;
-        closestB = closestA;
-        dA = d2;
-        closestA = i;
-      } else if (d2 < dB) {
-        dB = d2;
-        closestB = i;
-      }
     }
 
-    if (lensInst.instanceColor) lensInst.instanceColor.needsUpdate = true;
-    if (filterArrowInst.instanceColor) filterArrowInst.instanceColor.needsUpdate = true;
-    if (pedRedInst.instanceColor) pedRedInst.instanceColor.needsUpdate = true;
-    if (pedGreenInst.instanceColor) pedGreenInst.instanceColor.needsUpdate = true;
-    redHaloColorAttr.needsUpdate = true;
-
-    // Position the shared 2-light junction pool at the 2 closest intersections
-    const closestIdxs = [closestA, closestB];
-    for (let k = 0; k < junctionPointLights.length; k++) {
-      const jl = junctionPointLights[k];
-      const idx = closestIdxs[k];
-      if (idx < 0 || (k === 0 ? dA : dB) > 120 * 120) {
-        jl.intensity = 0;
-        continue;
-      }
-      const tl = trafficLights[idx];
-      jl.position.set(tl.x, 5.8, tl.z);
-      const hasRed =
-        tl.aState === 'red' ||
-        tl.bState === 'red' ||
-        tl.aState === 'red_amber' ||
-        tl.bState === 'red_amber';
-      if (isDay) {
-        jl.color.setHex(0xff2622);
-        jl.intensity = hasRed ? 3.8 : 0.0;
-      } else {
-        const col =
-          tl.aState === 'red'
-            ? 0xff2b2b
-            : tl.aState === 'amber' || tl.aState === 'red_amber'
-              ? 0xffa818
-              : 0x1aff84;
-        jl.color.setHex(col);
-        jl.intensity = 12.0;
-      }
-    }
-
-    // 3. Snap localized streetlamp PointLight pool to nearest lamps around the player car
-    if (city.lamps.length > 0 && lampPointLights.length > 0) {
+    // 3. Snap localized streetlamp PointLight pool to nearest lamps at ~8 Hz
+    if (city.lamps.length > 0 && lampPointLights.length > 0 && Math.abs(simTime - lastLampUpdateSim) >= 0.12) {
+      lastLampUpdateSim = simTime;
       const bestIdx: number[] = [];
       const bestD2: number[] = [];
       const maxD2 = 55 * 55;
@@ -3361,7 +3417,6 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
         const d2 = dx * dx + dz * dz;
         if (d2 > maxD2) continue;
 
-        // Insertion into small top-K (K <= 4)
         let pos = bestD2.length;
         while (pos > 0 && d2 < bestD2[pos - 1]) pos--;
         if (pos < lampPoolSize) {
@@ -3390,6 +3445,8 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
 
   function setLightingMode(preset: LightPreset): void {
     activePreset = preset;
+    lastSignalUpdateSim = -999;
+    lastLampUpdateSim = -999;
     if (preset === 'day') {
       // Strict photorealistic daylight: ONLY streetlights & red traffic lights emit subtle localized glow (~30% of sun)
       for (const m of facadeEmissiveMats) m.emissiveIntensity = 0.0;

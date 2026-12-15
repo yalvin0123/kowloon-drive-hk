@@ -188,9 +188,13 @@ export function stepVehiclePhysics(
     revLimiter = 0;
   }
 
-  const engineTorque = spec.maxTorque * torqueShape * thr * revLimiter * (state.gear === -1 ? 0.58 : 1.0);
+  // Brief transmission shift torque dip (0.12s) for authentic DCT/ZF gear changes
+  const shiftTorqueScale = state.shiftCooldown > 0.16 && state.gear > 1 ? 0.28 : 1.0;
+  const engineTorque =
+    spec.maxTorque * torqueShape * thr * revLimiter * shiftTorqueScale * (state.gear === -1 ? 0.58 : 1.0);
   const driveSign = state.gear === -1 ? -1 : 1;
-  const maxTractionForce = spec.mass * GRAVITY * 1.12;
+  // Realistic Hong Kong street-tire longitudinal traction envelope (~0.62g peak launch) -> 0-100 km/h in ~5.5s
+  const maxTractionForce = spec.mass * GRAVITY * 0.62;
   let fDrive = ((engineTorque * gearRatio * spec.finalDrive * 0.88) / spec.wheelRadius) * driveSign;
   fDrive = Math.max(-maxTractionForce, Math.min(maxTractionForce, fDrive));
 

@@ -8,6 +8,7 @@ import {
   createContactShadowTexture,
   createLeatherTextures,
   createLicensePlateTexture,
+  createSteeringEmblemTexture,
 } from './Textures';
 
 export interface PlayerVehicleRig {
@@ -231,28 +232,48 @@ export function createPlayerVehicleRig(
     envMapIntensity: 1.85,
   });
 
-  // Real see-through automotive physical glass (interior seats & dash visible from outside!)
+  // Clear front windshield glass (unobstructed RHD cockpit view) + sleek smoked rear/side coupe glass
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x162430,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.28,
     roughness: 0.04,
-    metalness: 0.12,
+    metalness: 0.10,
     clearcoat: 1.0,
     clearcoatRoughness: 0.02,
-    envMapIntensity: 2.2,
+    envMapIntensity: 2.1,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const rearGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0e1822,
+    transparent: true,
+    opacity: 0.64,
+    roughness: 0.04,
+    metalness: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 2.5,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
 
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.48, metalness: 0.32 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.45, metalness: 0.32 });
+  const glossBlackMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0d1015,
+    roughness: 0.14,
+    metalness: 0.35,
+    clearcoat: 0.85,
+  });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdde3ea, metalness: 0.94, roughness: 0.12, envMapIntensity: 1.8 });
+  const brushedAluMat = new THREE.MeshStandardMaterial({ color: 0xbac3ce, metalness: 0.82, roughness: 0.30, envMapIntensity: 1.4 });
+  const titaniumBlueMat = new THREE.MeshStandardMaterial({ color: 0x4c78c8, metalness: 0.92, roughness: 0.18, envMapIntensity: 1.8 });
   const carbonMat = new THREE.MeshStandardMaterial({
     map: carbon.map,
     normalMap: carbon.normalMap,
     normalScale: new THREE.Vector2(1.2, 1.2),
-    roughness: 0.28,
-    metalness: 0.35,
+    roughness: 0.26,
+    metalness: 0.36,
   });
   const leatherMat = new THREE.MeshStandardMaterial({
     map: leather.map,
@@ -261,13 +282,36 @@ export function createPlayerVehicleRig(
     roughness: 0.72,
     metalness: 0.08,
   });
-  const redStitchMat = new THREE.MeshStandardMaterial({ color: 0xd62424, roughness: 0.55 });
+  // Signature 2022 GT-R T-Spec Mori Green / Dark Charcoal Nappa Leather & Suede Alcantara
+  const moriLeatherMat = new THREE.MeshStandardMaterial({
+    color: 0x3b524b,
+    map: leather.map,
+    normalMap: leather.normalMap,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    roughness: 0.68,
+    metalness: 0.06,
+  });
+  const alcantaraMat = new THREE.MeshStandardMaterial({
+    color: 0x1f2529,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  const redStitchMat = new THREE.MeshStandardMaterial({ color: 0xd91e26, roughness: 0.42, metalness: 0.15 });
+  const startBtnMat = new THREE.MeshStandardMaterial({
+    color: 0xd91820,
+    emissive: new THREE.Color(0xff2028),
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
+    metalness: 0.18,
+  });
+  const gtrEmblemTex = createSteeringEmblemTexture(true);
+  const bmwEmblemTex = createSteeringEmblemTexture(false);
 
   // Emissive lights (trigger UnrealBloomPass cleanly)
   const brakeLightMat = new THREE.MeshStandardMaterial({
     color: 0x660606,
     emissive: new THREE.Color(0xff1414),
-    emissiveIntensity: 0.9,
+    emissiveIntensity: 0.95,
     roughness: 0.15,
   });
   const reverseLightMat = new THREE.MeshStandardMaterial({
@@ -279,7 +323,7 @@ export function createPlayerVehicleRig(
   const headLightMat = new THREE.MeshStandardMaterial({
     color: 0xf4f8ff,
     emissive: new THREE.Color(0xdcebff),
-    emissiveIntensity: 1.4,
+    emissiveIntensity: 1.45,
     roughness: 0.1,
   });
   const leftIndMat = new THREE.MeshStandardMaterial({
@@ -356,19 +400,20 @@ export function createPlayerVehicleRig(
     wheelSpinGroups.length = 0;
 
     const isGTR = type === 'gtr';
+    const cabinLeather = isGTR ? moriLeatherMat : leatherMat;
 
     // 1. Sculpted Lofted Lower & Upper Body Shell
     const stations: ProfileStation[] = isGTR
       ? [
           { z: -2.35, wBot: 0.76, wBelt: 0.80, wRoof: 0.62, yBot: 0.20, yBelt: 0.54, yRoof: 0.58 },
-          { z: -2.05, wBot: 0.90, wBelt: 0.94, wRoof: 0.76, yBot: 0.19, yBelt: 0.68, yRoof: 0.72 },
-          { z: -1.35, wBot: 0.94, wBelt: 0.96, wRoof: 0.80, yBot: 0.19, yBelt: 0.82, yRoof: 0.86 },
-          { z: -0.78, wBot: 0.94, wBelt: 0.95, wRoof: 0.74, yBot: 0.19, yBelt: 0.88, yRoof: 0.92 },
-          { z: -0.15, wBot: 0.93, wBelt: 0.95, wRoof: 0.64, yBot: 0.19, yBelt: 0.89, yRoof: 1.35 },
-          { z: 0.75,  wBot: 0.95, wBelt: 0.97, wRoof: 0.63, yBot: 0.20, yBelt: 0.92, yRoof: 1.33 },
-          { z: 1.55,  wBot: 0.96, wBelt: 0.98, wRoof: 0.74, yBot: 0.22, yBelt: 0.96, yRoof: 1.04 },
-          { z: 2.24,  wBot: 0.88, wBelt: 0.92, wRoof: 0.76, yBot: 0.24, yBelt: 0.92, yRoof: 0.96 },
-          { z: 2.36,  wBot: 0.74, wBelt: 0.80, wRoof: 0.66, yBot: 0.26, yBelt: 0.86, yRoof: 0.88 },
+          { z: -2.05, wBot: 0.91, wBelt: 0.95, wRoof: 0.76, yBot: 0.19, yBelt: 0.68, yRoof: 0.72 },
+          { z: -1.35, wBot: 0.95, wBelt: 0.97, wRoof: 0.80, yBot: 0.19, yBelt: 0.82, yRoof: 0.86 },
+          { z: -0.78, wBot: 0.94, wBelt: 0.96, wRoof: 0.74, yBot: 0.19, yBelt: 0.88, yRoof: 0.92 },
+          { z: -0.15, wBot: 0.94, wBelt: 0.96, wRoof: 0.66, yBot: 0.19, yBelt: 0.89, yRoof: 1.35 },
+          { z: 0.75,  wBot: 0.96, wBelt: 0.98, wRoof: 0.65, yBot: 0.20, yBelt: 0.92, yRoof: 1.33 },
+          { z: 1.55,  wBot: 0.97, wBelt: 0.99, wRoof: 0.75, yBot: 0.22, yBelt: 0.96, yRoof: 1.04 },
+          { z: 2.24,  wBot: 0.89, wBelt: 0.93, wRoof: 0.77, yBot: 0.24, yBelt: 0.92, yRoof: 0.96 },
+          { z: 2.36,  wBot: 0.75, wBelt: 0.81, wRoof: 0.66, yBot: 0.26, yBelt: 0.86, yRoof: 0.88 },
         ]
       : [
           // BMW X3 M40i Luxury SUV sculpted profile
@@ -382,62 +427,115 @@ export function createPlayerVehicleRig(
           { z: 2.34,  wBot: 0.86, wBelt: 0.90, wRoof: 0.76, yBot: 0.30, yBelt: 1.04, yRoof: 1.08 },
         ];
 
-    // Lower painted body split around open cabin tub (front hood/fenders + rear deck + sculpted side doors)
-    // so the RHD dashboard, steering wheel & bucket seats are 100% unobstructed in Interior & Outside views!
     const beltY = isGTR ? 0.89 : 1.09;
     const frontStations = stations.slice(0, 4).map((s) => ({
       ...s,
       yRoof: s.yBelt + 0.02,
       wRoof: s.wBelt * 0.92,
     }));
-    const frontHull = new THREE.Mesh(buildLoftedBodyGeometry(frontStations, 22), paintMat);
+    const frontHull = new THREE.Mesh(buildLoftedBodyGeometry(frontStations, 24), paintMat);
     frontHull.castShadow = true;
     frontHull.receiveShadow = true;
     proceduralExterior.add(frontHull);
 
-    const rearStartIdx = isGTR ? 6 : 6;
+    const rearStartIdx = 6;
     const rearStations = [
-      { ...stations[rearStartIdx], z: isGTR ? 1.15 : 1.72, yRoof: stations[rearStartIdx].yBelt + 0.02, wRoof: stations[rearStartIdx].wBelt * 0.90 },
+      { ...stations[rearStartIdx], z: isGTR ? 1.12 : 1.72, yRoof: stations[rearStartIdx].yBelt + 0.02, wRoof: stations[rearStartIdx].wBelt * 0.90 },
       ...stations.slice(rearStartIdx).map((s) => ({
         ...s,
         yRoof: s.yBelt + 0.02,
         wRoof: s.wBelt * 0.92,
       })),
     ];
-    const rearHull = new THREE.Mesh(buildLoftedBodyGeometry(rearStations, 20), paintMat);
+    const rearHull = new THREE.Mesh(buildLoftedBodyGeometry(rearStations, 22), paintMat);
     rearHull.castShadow = true;
     rearHull.receiveShadow = true;
     proceduralExterior.add(rearHull);
 
-    // Sculpted Left & Right Outer Door Panels + Side Skirts framing the recessed cockpit tub
-    const doorZ0 = isGTR ? -0.82 : -0.62;
-    const doorZ1 = isGTR ? 1.22 : 1.76;
+    // Sculpted Left & Right Outer Door Panels, Side Skirts, Door Handles & Interior Bose Door Cards
+    const doorZ0 = isGTR ? -0.84 : -0.62;
+    const doorZ1 = isGTR ? 1.24 : 1.76;
     const doorLen = doorZ1 - doorZ0;
     const doorMidZ = (doorZ0 + doorZ1) * 0.5;
-    const doorBotY = isGTR ? 0.21 : 0.27;
+    const doorBotY = isGTR ? 0.20 : 0.27;
     const doorH = beltY - doorBotY;
     for (const side of [-1, 1]) {
-      const doorOuter = new THREE.Mesh(new THREE.BoxGeometry(0.16, doorH, doorLen), paintMat);
+      const doorOuter = new THREE.Mesh(new THREE.BoxGeometry(0.18, doorH, doorLen), paintMat);
       doorOuter.position.set(side * 0.88, doorBotY + doorH * 0.5, doorMidZ);
       doorOuter.castShadow = true;
       doorOuter.receiveShadow = true;
       proceduralExterior.add(doorOuter);
 
-      const doorInner = new THREE.Mesh(new THREE.BoxGeometry(0.05, doorH * 0.86, doorLen * 0.92), leatherMat);
-      doorInner.position.set(side * 0.78, doorBotY + doorH * 0.48, doorMidZ);
+      // Carbon-fiber lower side skirt rocker blade
+      const sideSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.075, doorLen + 0.14), isGTR ? carbonMat : trimMat);
+      sideSkirt.position.set(side * 0.94, doorBotY + 0.015, doorMidZ);
+      proceduralExterior.add(sideSkirt);
+
+      // Flush metallic outer door handle + gloss-black beltline weatherstrip
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.038, 0.19), chromeMat);
+      handle.position.set(side * 0.975, beltY - 0.11, isGTR ? 0.36 : 0.24);
+      proceduralExterior.add(handle);
+
+      const beltTrim = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.028, doorLen + 0.06), glossBlackMat);
+      beltTrim.position.set(side * 0.93, beltY + 0.008, doorMidZ);
+      proceduralExterior.add(beltTrim);
+
+      // Interior sculpted door card + angled stitched grab handle + circular Bose speaker grille
+      const doorInner = new THREE.Mesh(new THREE.BoxGeometry(0.055, doorH * 0.88, doorLen * 0.94), cabinLeather);
+      doorInner.position.set(side * 0.785, doorBotY + doorH * 0.48, doorMidZ);
       proceduralExterior.add(doorInner);
+
+      const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.065, 0.56), alcantaraMat);
+      armrest.position.set(side * 0.745, doorBotY + doorH * 0.52, -0.02);
+      proceduralExterior.add(armrest);
+
+      const speakerRing = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.022, 18), brushedAluMat);
+      speakerRing.rotation.z = Math.PI / 2;
+      speakerRing.position.set(side * 0.752, doorBotY + 0.18, -0.34);
+      proceduralExterior.add(speakerRing);
+      const speakerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.026, 18), trimMat);
+      speakerMesh.rotation.z = Math.PI / 2;
+      speakerMesh.position.set(side * 0.750, doorBotY + 0.18, -0.34);
+      proceduralExterior.add(speakerMesh);
     }
 
-    // Painted Roof Cap & Exact Point-to-Point Sloped A/B/C Pillars (zero gaps, inward tumblehome!)
+    // Painted Roof Cap, Dark Alcantara Interior Headliner, Shark-Fin Antenna & Closed Fastback Greenhouse!
     const roofY = isGTR ? 1.34 : 1.65;
-    const roofW = isGTR ? 1.24 : 1.40;
+    const roofW = isGTR ? 1.28 : 1.42;
     const roofZ0 = isGTR ? -0.18 : -0.12;
-    const roofZ1 = isGTR ? 0.88 : 1.64;
+    const roofZ1 = isGTR ? 0.92 : 1.66;
     const roofLen = roofZ1 - roofZ0;
-    const roofMesh = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.055, roofLen), paintMat);
+    const roofMesh = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.065, roofLen), paintMat);
     roofMesh.position.set(0, roofY, (roofZ0 + roofZ1) * 0.5);
     roofMesh.castShadow = true;
     proceduralExterior.add(roofMesh);
+
+    // Dark interior roof headliner lining (eliminates hollow sky gaps seen through rear glass!)
+    const headliner = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.06, 0.032, roofLen - 0.04), alcantaraMat);
+    headliner.position.set(0, roofY - 0.042, (roofZ0 + roofZ1) * 0.5);
+    proceduralExterior.add(headliner);
+
+    // Aerodynamic roof shark-fin antenna
+    const sharkFin = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.065, 0.16), paintMat);
+    sharkFin.position.set(0, roofY + 0.055, roofZ1 - 0.24);
+    sharkFin.rotation.x = -0.22;
+    proceduralExterior.add(sharkFin);
+
+    // Dark rear parcel shelf & cabin bulkhead behind bucket seats (closes rear greenhouse cleanly!)
+    const rearShelf = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.07, isGTR ? 0.74 : 0.56), alcantaraMat);
+    rearShelf.position.set(0, beltY + 0.015, isGTR ? 1.18 : 1.68);
+    proceduralExterior.add(rearShelf);
+
+    const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.54, beltY - doorBotY - 0.08, 0.08), alcantaraMat);
+    rearBulkhead.position.set(0, (doorBotY + beltY) * 0.5, isGTR ? 0.96 : 1.44);
+    proceduralExterior.add(rearBulkhead);
+
+    // Twin Rear Bose Subwoofer Grilles on rear parcel shelf (visible through fastback glass!)
+    for (const sx of [-0.36, 0.36]) {
+      const subRing = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 18), brushedAluMat);
+      subRing.position.set(sx, beltY + 0.055, isGTR ? 1.24 : 1.68);
+      proceduralExterior.add(subRing);
+    }
 
     const addStrut = (
       p0: [number, number, number],
@@ -456,57 +554,73 @@ export function createPlayerVehicleRig(
       proceduralExterior.add(strut);
     };
 
-    const beltHalfW = 0.88;
+    const beltHalfW = 0.89;
     const roofHalfW = roofW * 0.5;
     const wsBotZ = isGTR ? -0.78 : -0.58;
-    const rearBotZ = isGTR ? 1.54 : 1.98;
+    const rearBotZ = isGTR ? 1.56 : 1.98;
     const rearBeltY = isGTR ? 0.96 : 1.12;
 
     for (const side of [-1, 1]) {
-      // Sloped A-pillar connecting cowl corner to roof front corner
+      // Gloss-black A-pillar (GT-R R35 signature blackened A-pillar!)
       addStrut(
         [side * beltHalfW, beltY, wsBotZ],
         [side * roofHalfW, roofY, roofZ0],
-        0.065,
-        0.065,
-        trimMat,
+        0.072,
+        0.072,
+        glossBlackMat,
       );
       // B-pillar leaning cleanly inward from beltline to roof
       addStrut(
-        [side * (beltHalfW + 0.01), beltY, 0.34],
-        [side * roofHalfW, roofY, 0.36],
-        0.055,
-        0.10,
-        trimMat,
+        [side * (beltHalfW + 0.01), beltY, 0.32],
+        [side * roofHalfW, roofY, 0.34],
+        0.060,
+        0.11,
+        glossBlackMat,
       );
-      // Swept C-pillar connecting roof rear corner down to rear haunches
+      // Wide sculpted painted C-pillar fastback sail panel (bridges roof edge cleanly to rear haunch — NO open rear!)
       addStrut(
-        [side * roofHalfW, roofY, roofZ1],
-        [side * (beltHalfW + 0.01), rearBeltY, rearBotZ],
-        0.095,
-        0.12,
+        [side * (roofHalfW - 0.01), roofY - 0.01, roofZ1 - 0.08],
+        [side * (beltHalfW - 0.01), rearBeltY - 0.01, rearBotZ - 0.06],
+        0.18,
+        0.16,
         paintMat,
       );
+      // Outer fastback haunch buttress closing side quarter gap completely
+      addStrut(
+        [side * roofHalfW, roofY - 0.04, roofZ1 - 0.22],
+        [side * (beltHalfW + 0.01), rearBeltY, rearBotZ - 0.30],
+        0.14,
+        0.16,
+        paintMat,
+      );
+      // Gloss-black roof-line window trim rail
+      addStrut(
+        [side * roofHalfW, roofY - 0.01, roofZ0],
+        [side * roofHalfW, roofY - 0.01, roofZ1],
+        0.045,
+        0.045,
+        glossBlackMat,
+      );
 
-      // Sloped Side Translucent Glass leaning inward to match tumblehome
+      // Sloped Smoked Side Glass + Quarter Window leaning inward flush with pillars
       const dy = roofY - beltY;
       const dx = beltHalfW - roofHalfW;
       const tilt = Math.atan2(dx, dy);
       const sideH = Math.hypot(dx, dy);
-      const sideWin = new THREE.Mesh(new THREE.PlaneGeometry(isGTR ? 1.38 : 1.88, sideH), glassMat);
-      sideWin.position.set(side * ((beltHalfW + roofHalfW) * 0.5), (beltY + roofY) * 0.5, isGTR ? 0.30 : 0.72);
+      const sideWin = new THREE.Mesh(new THREE.PlaneGeometry(isGTR ? 1.62 : 2.02, sideH), rearGlassMat);
+      sideWin.position.set(side * ((beltHalfW + roofHalfW) * 0.5), (beltY + roofY) * 0.5, isGTR ? 0.36 : 0.72);
       sideWin.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
       sideWin.rotation.order = 'YXZ';
       sideWin.rotation.x = -tilt;
       proceduralExterior.add(sideWin);
     }
 
-    // Flush Sloped Windshield & Rear Fastback Glass (oriented exactly between beltline & roof!)
+    // Flush Sloped Windshield (clearer glassMat) & Smoked Fastback Rear Glass (rearGlassMat) + 3rd Brake Light!
     {
       const wsDy = roofY - beltY;
       const wsDz = roofZ0 - wsBotZ;
       const wsLen = Math.hypot(wsDy, wsDz);
-      const windshield = new THREE.Mesh(new THREE.PlaneGeometry(roofW + 0.36, wsLen), glassMat);
+      const windshield = new THREE.Mesh(new THREE.PlaneGeometry(roofW + 0.38, wsLen), glassMat);
       windshield.position.set(0, (beltY + roofY) * 0.5, (wsBotZ + roofZ0) * 0.5);
       windshield.rotation.x = -Math.atan2(wsDz, wsDy);
       proceduralExterior.add(windshield);
@@ -514,10 +628,19 @@ export function createPlayerVehicleRig(
       const rgDy = roofY - rearBeltY;
       const rgDz = rearBotZ - roofZ1;
       const rgLen = Math.hypot(rgDy, rgDz);
-      const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(roofW + 0.34, rgLen), glassMat);
+      const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(roofW + 0.24, rgLen + 0.06), rearGlassMat);
       rearGlass.position.set(0, (rearBeltY + roofY) * 0.5, (roofZ1 + rearBotZ) * 0.5);
       rearGlass.rotation.x = Math.atan2(rgDz, rgDy);
       proceduralExterior.add(rearGlass);
+
+      // Gloss-black rear window upper & lower frit trim strips + High-Mount LED 3rd Brake Light!
+      const topFrit = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.04, 0.055, 0.08), glossBlackMat);
+      topFrit.position.set(0, roofY - 0.01, roofZ1 + 0.01);
+      proceduralExterior.add(topFrit);
+
+      const thirdBrake = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.026, 0.04), brakeLightMat);
+      thirdBrake.position.set(0, roofY - 0.035, roofZ1 + 0.05);
+      proceduralExterior.add(thirdBrake);
     }
 
     // Recessed Dark Wheel Wells so tires sit deeply inside the fenders
@@ -534,26 +657,57 @@ export function createPlayerVehicleRig(
 
     // 2. Signature Front Fascia, Grilles, Headlights & Rear Styling
     if (isGTR) {
-      // GT-R R35 Aggressive V-Motion Grille + Carbon Front Splitter
-      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.34, 0.12), trimMat);
+      // GT-R R35 Aggressive V-Motion Grille + Carbon Front Splitter + Side Air Curtains + LED DRLs
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.34, 0.12), trimMat);
       grille.position.set(0, 0.44, -2.31);
       proceduralExterior.add(grille);
 
-      const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.04, 0.14), chromeMat);
-      vBar.position.set(0, 0.56, -2.32);
-      proceduralExterior.add(vBar);
+      // Matte silver V-Motion grille surround bars
+      const vTop = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.035, 0.14), chromeMat);
+      vTop.position.set(0, 0.56, -2.32);
+      proceduralExterior.add(vTop);
+      for (const side of [-1, 1]) {
+        const vSide = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.26, 0.13), chromeMat);
+        vSide.position.set(side * 0.46, 0.44, -2.32);
+        vSide.rotation.z = side * 0.22;
+        proceduralExterior.add(vSide);
+
+        // Front bumper outer intake + vertical white LED Daytime Running Light strip
+        const sideVent = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.08), trimMat);
+        sideVent.position.set(side * 0.72, 0.36, -2.26);
+        sideVent.rotation.y = side * 0.24;
+        proceduralExterior.add(sideVent);
+
+        const drl = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.15, 0.04), headLightMat);
+        drl.position.set(side * 0.79, 0.37, -2.28);
+        drl.rotation.y = side * 0.24;
+        proceduralExterior.add(drl);
+
+        // Authentic GT-R Front Fender Side Extractor Vents + Red GT-R Emblem Badge
+        const fenderVent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.20, 0.16), glossBlackMat);
+        fenderVent.position.set(side * 0.96, 0.54, -0.96);
+        proceduralExterior.add(fenderVent);
+        const fenderBlade = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.032, 0.18), brushedAluMat);
+        fenderBlade.position.set(side * 0.965, 0.58, -0.96);
+        proceduralExterior.add(fenderBlade);
+      }
 
       const gtrBadge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.04), redStitchMat);
       gtrBadge.position.set(-0.28, 0.48, -2.36);
       proceduralExterior.add(gtrBadge);
 
-      const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.06, 0.42), carbonMat);
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.90, 0.06, 0.44), carbonMat);
       splitter.position.set(0, 0.19, -2.22);
       proceduralExterior.add(splitter);
 
-      // Hood NACA ducts
+      // Sculpted hood power bulge + dual NACA ducts
+      const hoodBulge = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.028, 1.05), paintMat);
+      hoodBulge.position.set(0, 0.80, -1.42);
+      hoodBulge.rotation.x = 0.14;
+      proceduralExterior.add(hoodBulge);
+
       for (const sx of [-0.36, 0.36]) {
-        const duct = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.32), trimMat);
+        const duct = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.34), trimMat);
         duct.position.set(sx, 0.82, -1.35);
         proceduralExterior.add(duct);
       }
@@ -571,7 +725,11 @@ export function createPlayerVehicleRig(
         proceduralExterior.add(ind);
       }
 
-      // Iconic GT-R R35 4-Ring Circular LED Taillights
+      // Recessed Dark Tail Panel + Iconic GT-R R35 4-Ring Afterburner Circular LED Taillights
+      const tailRecess = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.28, 0.05), glossBlackMat);
+      tailRecess.position.set(0, 0.80, 2.31);
+      proceduralExterior.add(tailRecess);
+
       const ringOffsets = [
         [-0.64, 0.12],
         [-0.36, 0.095],
@@ -579,47 +737,70 @@ export function createPlayerVehicleRig(
         [0.64, 0.12],
       ];
       for (const [rx, rad] of ringOffsets) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.024, 10, 22), brakeLightMat);
-        ring.position.set(rx, 0.80, 2.34);
+        const outerBezel = new THREE.Mesh(new THREE.TorusGeometry(rad + 0.018, 0.012, 8, 22), chromeMat);
+        outerBezel.position.set(rx, 0.80, 2.345);
+        proceduralExterior.add(outerBezel);
+
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.025, 10, 24), brakeLightMat);
+        ring.position.set(rx, 0.80, 2.352);
         proceduralExterior.add(ring);
 
         const center = new THREE.Mesh(new THREE.CircleGeometry(rad * 0.55, 14), trimMat);
-        center.position.set(rx, 0.80, 2.33);
+        center.position.set(rx, 0.80, 2.342);
         proceduralExterior.add(center);
       }
 
-      // Reverse white strips
+      // Rear GT-R Crimson Badge & Reverse white strips
+      const rearGtrBadge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.075, 0.03), redStitchMat);
+      rearGtrBadge.position.set(0.68, 0.62, 2.355);
+      proceduralExterior.add(rearGtrBadge);
+
       for (const sx of [-0.36, 0.36]) {
         const rev = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.04), reverseLightMat);
-        rev.position.set(sx, 0.66, 2.35);
+        rev.position.set(sx, 0.64, 2.355);
         proceduralExterior.add(rev);
       }
 
-      // Carbon Rear Wing + Twin Sculpted Pylons + Rear Diffuser + Quad Titanium Exhausts
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.055, 0.28), carbonMat);
+      // Carbon Rear Wing with sculpted side endplates + Twin Pylons + Carbon Diffuser with 4 Aero Strakes + Quad Burnt-Titanium Exhausts
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.052, 0.28), carbonMat);
       wing.position.set(0, 1.15, 2.08);
       wing.rotation.x = 0.08;
       wing.castShadow = true;
       proceduralExterior.add(wing);
 
+      for (const sx of [-0.89, 0.89]) {
+        const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.14, 0.32), paintMat);
+        endplate.position.set(sx, 1.14, 2.08);
+        proceduralExterior.add(endplate);
+      }
       for (const sx of [-0.56, 0.56]) {
         const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.24, 0.22), paintMat);
         pylon.position.set(sx, 1.02, 2.04);
         proceduralExterior.add(pylon);
       }
 
-      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.22, 0.25), carbonMat);
+      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.23, 0.26), carbonMat);
       diffuser.position.set(0, 0.32, 2.26);
       proceduralExterior.add(diffuser);
+      for (const fx of [-0.26, -0.09, 0.09, 0.26]) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.20, 0.26), glossBlackMat);
+        fin.position.set(fx, 0.28, 2.30);
+        proceduralExterior.add(fin);
+      }
 
       for (const ex of [-0.66, -0.48, 0.48, 0.66]) {
-        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.062, 0.26, 14), chromeMat);
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.062, 0.26, 16), chromeMat);
         pipe.rotation.x = Math.PI / 2;
         pipe.position.set(ex, 0.31, 2.34);
         proceduralExterior.add(pipe);
+
+        // Signature GT-R burnt blue titanium exhaust tip ring
+        const tipRing = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.009, 8, 16), titaniumBlueMat);
+        tipRing.position.set(ex, 0.31, 2.47);
+        proceduralExterior.add(tipRing);
       }
     } else {
-      // BMW X3 M40i Signature Twin Kidney Grille with Chrome Surround
+      // BMW X3 M40i Signature Twin Kidney Grille with Chrome Surround + M-Sport Front Intakes
       for (const sx of [-0.24, 0.24]) {
         const frame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.08), chromeMat);
         frame.position.set(sx, 0.72, -2.34);
@@ -629,8 +810,12 @@ export function createPlayerVehicleRig(
         proceduralExterior.add(slats);
       }
 
-      // BMW Angel-Eye Twin LED Headlights
       for (const side of [-1, 1]) {
+        const intake = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.08), trimMat);
+        intake.position.set(side * 0.68, 0.48, -2.28);
+        intake.rotation.y = side * 0.22;
+        proceduralExterior.add(intake);
+
         const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.26), headLightMat);
         hl.position.set(side * 0.68, 0.80, -2.20);
         hl.rotation.y = side * 0.2;
@@ -670,7 +855,6 @@ export function createPlayerVehicleRig(
         proceduralExterior.add(pipe);
       }
 
-      // Brushed Silver Skid Plates
       const skidR = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.14, 0.12), chromeMat);
       skidR.position.set(0, 0.34, 2.32);
       proceduralExterior.add(skidR);
@@ -700,7 +884,7 @@ export function createPlayerVehicleRig(
       const mGroup = new THREE.Group();
       mGroup.position.set(side * 1.03, mirrorY, mirrorZ);
 
-      const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.06), trimMat);
+      const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.06), glossBlackMat);
       stalk.position.set(-side * 0.08, -0.04, 0);
       mGroup.add(stalk);
 
@@ -708,7 +892,6 @@ export function createPlayerVehicleRig(
       shell.castShadow = true;
       mGroup.add(shell);
 
-      // Live rendered mirror glass facing the driver (+Z)
       const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.105), mirrorMat);
       glass.position.set(0, 0, 0.073);
       mGroup.add(glass);
@@ -716,127 +899,277 @@ export function createPlayerVehicleRig(
       proceduralExterior.add(mGroup);
     }
 
-    // 3. Detailed Right-Hand Drive (RHD) 3D Cockpit Interior (visible in both Interior & through glass in Outside!)
+    // =========================================================================
+    // 3. 2022 NISSAN GT-R T-SPEC / BMW M40i RIGHT-HAND DRIVE (RHD) COCKPIT
+    //    (Modeled directly on reference interior photo: Mori-green Nappa leather,
+    //     Alcantara dash pad, circular chrome turbine vents, hooded MFD screen
+    //     with physical buttons/knobs, R-Mode switches, red START/STOP button,
+    //     carbon center console, handbrake, V-spoke wheel + magnesium paddles!)
+    // =========================================================================
     const floorY = isGTR ? 0.34 : 0.54;
     const dashY = isGTR ? 0.80 : 1.02;
 
-    // Cabin Floor & Center Tunnel
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 2.0), trimMat);
+    // Cabin Floor + Carpeted Footwell
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 2.0), alcantaraMat);
     floor.position.set(0, floorY, 0.25);
     interiorGroup.add(floor);
 
-    const tunnel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 1.48), carbonMat);
-    tunnel.position.set(0, floorY + 0.18, 0.05);
+    // Drilled Brushed-Aluminum Sport Pedals in RHD Driver Footwell (x = +0.36)
+    for (const [px, pw, ph] of [
+      [0.24, 0.075, 0.10], // Brake pedal
+      [0.44, 0.055, 0.14], // Accelerator pedal
+      [0.12, 0.065, 0.16], // Dead-pedal footrest
+    ]) {
+      const pedal = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.015), brushedAluMat);
+      pedal.position.set(px, floorY + 0.13, -0.64);
+      pedal.rotation.x = -0.45;
+      interiorGroup.add(pedal);
+    }
+
+    // Sloped 2x2 Twill Carbon-Fiber Center Tunnel + Stitched Leather Side Knee Bolsters
+    const tunnel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 1.48), carbonMat);
+    tunnel.position.set(0, floorY + 0.17, 0.06);
     interiorGroup.add(tunnel);
 
-    // Perforated Leather Dashboard (positioned cleanly behind z = -0.48 so screens are never occluded!)
-    const dashMain = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.26, 0.42), leatherMat);
-    dashMain.position.set(0, dashY, -0.68);
-    interiorGroup.add(dashMain);
+    for (const side of [-1, 1]) {
+      const kneePad = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.14, 0.86), cabinLeather);
+      kneePad.position.set(side * 0.185, floorY + 0.28, -0.18);
+      interiorGroup.add(kneePad);
+    }
 
-    // Red contrast stitch trim strip neatly along lower edge of dashboard (never crosses gauge screen!)
-    const stitchStrip = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.018, 0.025), isGTR ? redStitchMat : chromeMat);
-    stitchStrip.position.set(0, dashY - 0.068, -0.472);
+    // Sculpted Upper Alcantara Suede Dash Pad + Lower Mori-Green / Nappa Leather Dashboard
+    const dashLower = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.20, 0.42), cabinLeather);
+    dashLower.position.set(0, dashY - 0.04, -0.68);
+    interiorGroup.add(dashLower);
+
+    const dashUpperPad = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.085, 0.44), alcantaraMat);
+    dashUpperPad.position.set(0, dashY + 0.095, -0.68);
+    interiorGroup.add(dashUpperPad);
+
+    // Subtle Metallic / Stitched Accent Trim Strip across passenger side
+    const stitchStrip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.016, 0.025), brushedAluMat);
+    stitchStrip.position.set(-0.46, dashY - 0.03, -0.468);
     interiorGroup.add(stitchStrip);
 
-    // Open-Front Binnacle Hood Arch above the RHD Driver Gauge Cluster (x = +0.36)
-    const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.035, 0.24), leatherMat);
-    hoodTop.position.set(0.36, dashY + 0.20, -0.58);
-    interiorGroup.add(hoodTop);
+    // Circular Chrome-Ringed Turbine A/C Vents on Far Left & Far Right of Dashboard (x = ±0.69)
+    for (const side of [-1, 1]) {
+      const ventGroup = new THREE.Group();
+      ventGroup.position.set(side * 0.69, dashY + 0.01, -0.462);
+      const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.010, 10, 22), chromeMat);
+      ventGroup.add(outerRing);
+      const ventCore = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.022, 18), trimMat);
+      ventCore.rotation.x = Math.PI / 2;
+      ventGroup.add(ventCore);
+      // Cross turbine louver blades
+      const bladeH = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.008, 0.026), brushedAluMat);
+      const bladeV = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.082, 0.026), brushedAluMat);
+      ventGroup.add(bladeH, bladeV);
+      interiorGroup.add(ventGroup);
+    }
 
-    // Live 1024x256 Digital Instrument Cluster + Center 3D GPS Screen (clear unobstructed Z = -0.455)
+    // Open-Front Binnacle Hood Arch above the RHD Driver Gauge Cluster (x = +0.36)
+    const driverHoodTop = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.038, 0.25), alcantaraMat);
+    driverHoodTop.position.set(0.36, dashY + 0.205, -0.58);
+    interiorGroup.add(driverHoodTop);
+    for (const sx of [0.09, 0.63]) {
+      const sideCheek = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.14, 0.22), cabinLeather);
+      sideCheek.position.set(sx, dashY + 0.13, -0.58);
+      interiorGroup.add(sideCheek);
+    }
+
+    // Separate Hooded Center MFD Bezel (matching 2022 GT-R center display with side buttons & twin silver knobs!)
+    const mfdHood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.032, 0.20), alcantaraMat);
+    mfdHood.position.set(-0.08, dashY + 0.195, -0.55);
+    interiorGroup.add(mfdHood);
+
+    // Live 1024x256 Digital Instrument Cluster + Center GT-R MFD Telemetry Screen (unobstructed at z = -0.455)
     const clusterScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.23), cockpitScreenMat);
     clusterScreen.position.set(0.18, dashY + 0.065, -0.455);
     interiorGroup.add(clusterScreen);
 
-    // Interior Overhead Rearview Mirror (also mapped to LIVE WebGLRenderTarget!)
-    const rearMirrorCase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.04), trimMat);
-    rearMirrorCase.position.set(0, roofY - 0.12, -0.34);
+    // Center Stack Physical Control Columns + Twin Rotary Knobs + Dual Horizontal Vents + Climate Bar
+    for (const bx of [-0.31, 0.05]) {
+      const btnCol = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.18, 0.024), glossBlackMat);
+      btnCol.position.set(bx, dashY + 0.065, -0.458);
+      interiorGroup.add(btnCol);
+    }
+    for (const kx of [-0.24, -0.02]) {
+      const knobDial = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.024, 14), chromeMat);
+      knobDial.rotation.x = Math.PI / 2;
+      knobDial.position.set(kx, dashY - 0.065, -0.448);
+      interiorGroup.add(knobDial);
+    }
+
+    // Dual Horizontal Louvered Center A/C Vents + Gloss-Black Climate Control Fascia
+    const centerStackBg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.30, 0.12), glossBlackMat);
+    centerStackBg.position.set(-0.02, dashY - 0.18, -0.48);
+    centerStackBg.rotation.x = -0.22;
+    interiorGroup.add(centerStackBg);
+
+    for (const vx of [-0.08, 0.04]) {
+      const cVent = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.042, 0.022), trimMat);
+      cVent.position.set(vx, dashY - 0.095, -0.432);
+      interiorGroup.add(cVent);
+    }
+
+    // Iconic 3 Brushed-Aluminum GT-R R-Mode Toggle Switches (Trans / Susp / VDC-R)
+    for (const tx of [-0.08, -0.02, 0.04]) {
+      const swBase = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.046, 0.02), brushedAluMat);
+      swBase.position.set(tx, dashY - 0.18, -0.415);
+      interiorGroup.add(swBase);
+      const swTab = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.026, 0.028), trimMat);
+      swTab.position.set(tx, dashY - 0.178, -0.404);
+      interiorGroup.add(swTab);
+    }
+
+    // Signature Bright-Red Circular ENGINE START/STOP Button with Chrome Bezel Ring!
+    const startRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0045, 8, 18), chromeMat);
+    startRing.rotation.x = -Math.PI * 0.38;
+    startRing.position.set(0.085, floorY + 0.345, -0.34);
+    interiorGroup.add(startRing);
+    const startBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.014, 18), startBtnMat);
+    startBtn.rotation.x = Math.PI * 0.12;
+    startBtn.position.set(0.085, floorY + 0.342, -0.34);
+    interiorGroup.add(startBtn);
+
+    // Metallic Shift-Gate Plate + Sculpted Leather/Chrome GT-R Gear Shifter + Handbrake Lever + Commander Dial
+    const shiftGate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.016, 0.22), brushedAluMat);
+    shiftGate.position.set(-0.02, floorY + 0.338, -0.18);
+    interiorGroup.add(shiftGate);
+
+    const shifterShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.14, 12), chromeMat);
+    shifterShaft.position.set(-0.02, floorY + 0.41, -0.18);
+    shifterShaft.rotation.x = -0.14;
+    interiorGroup.add(shifterShaft);
+    const shifterKnob = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.072, 0.064), cabinLeather);
+    shifterKnob.position.set(-0.02, floorY + 0.485, -0.195);
+    interiorGroup.add(shifterKnob);
+    const shifterCap = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.012, 0.046), brushedAluMat);
+    shifterCap.position.set(-0.02, floorY + 0.522, -0.195);
+    interiorGroup.add(shifterCap);
+
+    // Manual Leather-Wrapped Handbrake Lever beside the shifter (matching 2022 GT-R console!)
+    const handbrakeGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, 0.22, 10), cabinLeather);
+    handbrakeGrip.rotation.x = Math.PI * 0.42;
+    handbrakeGrip.position.set(0.095, floorY + 0.385, -0.06);
+    interiorGroup.add(handbrakeGrip);
+    const handbrakeBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.025, 10), chromeMat);
+    handbrakeBtn.rotation.x = Math.PI * 0.42;
+    handbrakeBtn.position.set(0.095, floorY + 0.412, -0.17);
+    interiorGroup.add(handbrakeBtn);
+
+    // Rotary Display Commander Dial behind shifter
+    const cmdDial = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.035, 0.024, 18), brushedAluMat);
+    cmdDial.position.set(-0.02, floorY + 0.345, 0.04);
+    interiorGroup.add(cmdDial);
+
+    // Interior Overhead Rearview Mirror (mapped to LIVE WebGLRenderTarget!)
+    const rearMirrorCase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.078, 0.038), glossBlackMat);
+    rearMirrorCase.position.set(0, roofY - 0.115, -0.34);
     interiorGroup.add(rearMirrorCase);
     const rearMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.255, 0.062), mirrorMat);
-    rearMirrorGlass.position.set(0, roofY - 0.12, -0.318);
+    rearMirrorGlass.position.set(0, roofY - 0.115, -0.319);
     interiorGroup.add(rearMirrorGlass);
 
-    // Gear Shifter & Sport Paddle Assembly
-    const shifter = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.16, 10), chromeMat);
-    shifter.position.set(0, floorY + 0.42, -0.18);
-    shifter.rotation.x = -0.15;
-    interiorGroup.add(shifter);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), leatherMat);
-    knob.position.set(0, floorY + 0.50, -0.20);
-    interiorGroup.add(knob);
-
-    // Sculpted Left & Right Sport Bucket Seats (RHD Driver on +X!)
+    // Sculpted Quilted Sport Bucket Seats (RHD Driver on +X!)
     for (const sx of [-0.40, 0.40]) {
       const seat = new THREE.Group();
       seat.position.set(sx, floorY + 0.12, 0.36);
 
-      const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.11, 0.48), leatherMat);
+      const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.11, 0.50), cabinLeather);
       seat.add(cushion);
+      const cushionCenter = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.118, 0.44), alcantaraMat);
+      seat.add(cushionCenter);
 
-      const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.11), leatherMat);
+      const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.64, 0.11), cabinLeather);
       backrest.position.set(0, 0.34, 0.22);
       backrest.rotation.x = -0.18;
       seat.add(backrest);
 
-      // Sport side bolsters
+      const backInsert = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.52, 0.12), alcantaraMat);
+      backInsert.position.set(0, 0.33, 0.218);
+      backInsert.rotation.x = -0.18;
+      seat.add(backInsert);
+
+      // Deep sculpted sport side bolsters
       for (const bx of [-0.22, 0.22]) {
-        const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.50, 0.14), isGTR ? redStitchMat : leatherMat);
-        bolster.position.set(bx, 0.30, 0.18);
+        const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.52, 0.155), cabinLeather);
+        bolster.position.set(bx, 0.30, 0.175);
         bolster.rotation.x = -0.18;
         seat.add(bolster);
       }
 
-      const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.10), leatherMat);
+      const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.105), cabinLeather);
       headrest.position.set(0, 0.72, 0.29);
       seat.add(headrest);
 
       interiorGroup.add(seat);
     }
 
-    // Right-Hand Drive (RHD) Perforated Leather Sport Steering Wheel (x = +0.36)
+    // Right-Hand Drive (RHD) 2022 GT-R 3-Spoke Leather Steering Wheel (x = +0.36)
+    // Features thick stitched rim, 10-and-2 thumb grips, hollow brushed-silver lower V-spoke,
+    // multi-function cruise/audio pods, magnesium paddle shifters & crisp GT-R/BMW emblem hub!
     steeringWheel.position.set(0.36, dashY + 0.01, -0.22);
     steeringWheel.rotation.x = -0.32;
 
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.022, 12, 32), leatherMat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.023, 14, 36), cabinLeather);
     steeringWheel.add(rim);
 
-    // 12 o'clock GT-R Red Race Center Marker / BMW M-Blue Marker
+    // 10-and-2 ergonomic sport thumb grips on rim
+    for (const side of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.052, 0.036), alcantaraMat);
+      grip.position.set(side * 0.145, 0.068, 0.0);
+      grip.rotation.z = side * -0.45;
+      steeringWheel.add(grip);
+    }
+
+    // 12 o'clock GT-R Red Center Marker / BMW M-Blue Marker
     const marker = new THREE.Mesh(
-      new THREE.TorusGeometry(0.165, 0.024, 8, 8, 0.22),
+      new THREE.TorusGeometry(0.168, 0.025, 8, 8, 0.20),
       isGTR ? redStitchMat : new THREE.MeshStandardMaterial({ color: 0x1668ff, roughness: 0.4 }),
     );
-    marker.rotation.z = Math.PI * 0.5 - 0.11;
+    marker.rotation.z = Math.PI * 0.5 - 0.10;
     steeringWheel.add(marker);
 
-    // Center hub + 3 metallic spokes + multifunction steering buttons (IMG_4816 detail!)
-    const hubBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.045, 18), leatherMat);
+    // Sculpted Leather Center Airbag Hub + Crisp GT-R / BMW Emblem Badge
+    const hubBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.066, 0.048, 20), cabinLeather);
     hubBoss.rotation.x = Math.PI / 2;
     steeringWheel.add(hubBoss);
 
     const emblem = new THREE.Mesh(
-      new THREE.CircleGeometry(0.024, 16),
-      new THREE.MeshBasicMaterial({ color: isGTR ? 0xe62020 : 0x2080ff }),
+      new THREE.CircleGeometry(0.028, 20),
+      new THREE.MeshBasicMaterial({ map: isGTR ? gtrEmblemTex : bmwEmblemTex, transparent: true }),
     );
-    emblem.position.z = 0.025;
+    emblem.position.z = 0.026;
     steeringWheel.add(emblem);
 
-    for (const [sx, sy, rw, rh] of [
-      [-0.095, 0.0, 0.11, 0.034],
-      [0.095, 0.0, 0.11, 0.034],
-      [0, -0.095, 0.042, 0.11],
-    ]) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, 0.018), chromeMat);
-      spoke.position.set(sx, sy, -0.004);
-      steeringWheel.add(spoke);
+    // Left & Right Horizontal Spokes + Brushed-Silver Hollow V-Shaped Lower Spoke (exact 2022 GT-R style!)
+    for (const sx of [-0.096, 0.096]) {
+      const hSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.036, 0.020), brushedAluMat);
+      hSpoke.position.set(sx, -0.002, -0.004);
+      steeringWheel.add(hSpoke);
+    }
+    for (const side of [-1, 1]) {
+      const vStrut = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.125, 0.018), brushedAluMat);
+      vStrut.position.set(side * 0.026, -0.100, -0.004);
+      vStrut.rotation.z = side * -0.16;
+      steeringWheel.add(vStrut);
     }
 
-    // Illuminated spoke cruise/audio buttons
-    const btnMat = new THREE.MeshStandardMaterial({ color: 0x1e222a, emissive: new THREE.Color(0x5ab0ff), emissiveIntensity: 0.4 });
-    for (const sx of [-0.095, 0.095]) {
-      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.028, 0.016), btnMat);
-      btn.position.set(sx, 0.005, 0.008);
+    // Illuminated Left/Right Multi-Function Switch Pods
+    const btnMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, emissive: new THREE.Color(0x6bb8ff), emissiveIntensity: 0.35 });
+    for (const sx of [-0.098, 0.098]) {
+      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.030, 0.018), btnMat);
+      btn.position.set(sx, 0.004, 0.009);
       steeringWheel.add(btn);
+    }
+
+    // Sculpted Magnesium Shift Paddles (- Left / + Right) behind the steering wheel!
+    for (const side of [-1, 1]) {
+      const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.115, 0.010), brushedAluMat);
+      paddle.position.set(side * 0.118, 0.028, -0.036);
+      paddle.rotation.z = side * -0.12;
+      steeringWheel.add(paddle);
     }
 
     interiorGroup.add(steeringWheel);
