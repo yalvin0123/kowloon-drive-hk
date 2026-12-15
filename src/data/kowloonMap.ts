@@ -1807,7 +1807,7 @@ export const KOWLOON_SPOTS: Record<
   ssp: spotOnRoad('cheung_sha_wan', 22.3302, 114.1631, false, '長沙灣道 Cheung Sha Wan Rd · Sham Shui Po'),
   csw: spotOnRoad('cheung_sha_wan', 22.3354, 114.1564, false, '長沙灣道 / 東京街 · Cheung Sha Wan'),
   lck: spotOnRoad('cheung_sha_wan', 22.3376, 114.1486, false, '長沙灣道 / 荔枝角站 · Lai Chi Kok'),
-  meifoo: spotOnRoad('lai_chi_kok', 22.3365, 114.1427, false, '美孚迴旋處 / 葵涌道天橋 · Mei Foo'),
+  meifoo: spotOnRoad('lai_chi_kok', 22.3365, 114.14262, false, '美孚迴旋處 / 葵涌道天橋 · Mei Foo'),
   westkowloon: spotOnRoad('wk_highway', 22.3048, 114.1584, false, '西九龍公路 West Kowloon Hwy · ICC & M+'),
 };
 

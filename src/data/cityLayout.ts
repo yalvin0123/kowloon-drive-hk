@@ -1,5 +1,5 @@
 import { pointInPolygon } from '../physics/CollisionWorld';
-import type { BuildingFootprint, FacadeStyleName } from '../types';
+import type { BuildingArchetype, BuildingFootprint, FacadeStyleName } from '../types';
 import {
   BUILDING_HEIGHT_ZONES,
   clearanceFromRoads,
@@ -99,6 +99,7 @@ function sampleBuildingProfile(x: number, z: number, rnd: () => number): {
   style: FacadeStyleName;
   tint: number;
   hasPodium: boolean;
+  archetype: BuildingArchetype;
 } {
   let minH = 28;
   let maxH = 78;
@@ -119,26 +120,42 @@ function sampleBuildingProfile(x: number, z: number, rnd: () => number): {
     }
   }
 
-  const h = minH + Math.pow(rnd(), 1.15) * (maxH - minH);
+  // Lai Chi Kok & Cheung Sha Wan industrial/commercial belt (IMG_4853, IMG_4856, 204435, 204451)
+  const [lckX, lckZ] = ll(22.3378, 114.1482);
+  const inIndustrialBelt = Math.hypot(x - lckX, z - lckZ) < 420;
+
+  const h = minH + Math.pow(rnd(), 1.12) * (maxH - minH);
   const r = rnd();
   let style: FacadeStyleName = dom;
 
-  if (dom === 'brick') {
+  if (inIndustrialBelt && dom !== 'highrise') {
+    style = r < 0.42 ? 'industrial' : r < 0.72 ? 'glass' : r < 0.90 ? 'highrise' : 'tonglau';
+  } else if (dom === 'brick') {
     style = r < 0.72 ? 'brick' : 'highrise';
   } else if (dom === 'glass') {
-    style = r < 0.56 ? 'glass' : r < 0.78 ? 'goldglass' : r < 0.92 ? 'highrise' : 'tonglau';
+    style = r < 0.54 ? 'glass' : r < 0.76 ? 'goldglass' : r < 0.90 ? 'highrise' : 'tonglau';
   } else if (dom === 'tonglau') {
-    style = r < 0.62 ? 'tonglau' : r < 0.88 ? 'highrise' : 'glass';
+    style = r < 0.56 ? 'tonglau' : r < 0.72 ? 'industrial' : r < 0.90 ? 'highrise' : 'glass';
   } else {
-    style = r < 0.54 ? 'highrise' : r < 0.78 ? 'tonglau' : r < 0.93 ? 'glass' : 'goldglass';
+    style = r < 0.54 ? 'highrise' : r < 0.76 ? 'tonglau' : r < 0.90 ? 'glass' : 'goldglass';
   }
 
-  // Subtle realistic concrete/glass per-building tint variation (vertex color multiplier)
+  // Authentic Hong Kong Kowloon aerial-sampled architectural color palettes
+  // (dusty rose, pale mint, cream, warm ochre, pale slate & terracotta from IMG_4860 & IMG_4853!)
   const tintsByStyle: Record<FacadeStyleName, number[]> = {
     glass: [0xdbe8f5, 0xe8f2fa, 0xc7dff0, 0xf2f6fa, 0xcfe0e8],
     goldglass: [0xf7ecd2, 0xfdf5e2, 0xecdcb6, 0xfff8ea],
-    tonglau: [0xefe5d6, 0xe6d4be, 0xdad5cc, 0xf2dfd0, 0xcfd6cf, 0xe3d8c6],
-    highrise: [0xf0eee8, 0xe2e4e8, 0xece3d5, 0xd8dfe6, 0xf5ece0],
+    tonglau: [
+      0xf2dfd5, // weathered cream
+      0xebd0cc, // Sham Shui Po dusty rose (IMG_4860!)
+      0xd7e3d8, // Kowloon pale mint green
+      0xeadcc4, // warm HK ochre
+      0xd8dee4, // weathered concrete blue-grey
+      0xe5d3c3, // pale sandstone terracotta
+      0xe0dbd2, // aged stucco grey
+    ],
+    highrise: [0xf4f2ec, 0xe8eaee, 0xf0e9dc, 0xe2e8ee, 0xf7f0e6],
+    industrial: [0xe6e2dc, 0xd8dce0, 0xe4d4da, 0xdcdad2, 0xece6dc],
     brick: [0xf0d6cc, 0xe6c8be, 0xf5e0d8],
     peninsula: [0xf7f2e6],
     podium: [0xffffff],
@@ -147,9 +164,22 @@ function sampleBuildingProfile(x: number, z: number, rnd: () => number): {
   };
   const palette = tintsByStyle[style];
   const tint = palette[Math.floor(rnd() * palette.length)];
-  const hasPodium = h > 22 && style !== 'brick' && rnd() > 0.25;
+  const hasPodium = h > 20 && style !== 'brick' && rnd() > 0.16;
 
-  return { h, style, tint, hasPodium };
+  let archetype: BuildingArchetype = 'podium_tower';
+  if (style === 'tonglau') {
+    archetype = 'tonglau_arcade';
+  } else if (style === 'industrial') {
+    archetype = 'industrial_block';
+  } else if (style === 'highrise' && h >= 52 && rnd() > 0.45) {
+    archetype = 'cruciform';
+  } else if (h >= 54) {
+    archetype = 'stepped_tower';
+  } else {
+    archetype = 'podium_tower';
+  }
+
+  return { h, style, tint, hasPodium, archetype };
 }
 
 function nearLandmark(x: number, z: number, extraPad = 0): boolean {
@@ -267,13 +297,14 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
       style: prof.style,
       tint: prof.tint,
       hasPodium: prof.hasPodium,
+      archetype: prof.archetype,
     });
     return true;
   }
 
-  // Pass 1: Continuous streetwall frontage along all ground major & minor roads
-  const majorStep = isSoftwareGPU ? 38 : 30;
-  const minorStep = isSoftwareGPU ? 48 : 36;
+  // Pass 1: Continuous dense Kowloon streetwall frontage along all ground major & minor roads
+  const majorStep = isSoftwareGPU ? 34 : 26;
+  const minorStep = isSoftwareGPU ? 42 : 31;
 
   for (let si = 0; si < ROAD_SEGMENTS.length; si++) {
     const seg = ROAD_SEGMENTS[si];
@@ -282,23 +313,23 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
     }
     const isMajor = seg.road.major;
     const step = isMajor ? majorStep : minorStep;
-    const setback = isMajor ? 6.5 : 5.0;
+    const setback = isMajor ? 5.6 : 4.4;
     const yaw = Math.atan2(-seg.uz, seg.ux);
     // Perpendicular unit vector to segment (pointing right of segment direction)
     const px = -seg.uz;
     const pz = seg.ux;
 
-    for (let dist = 14; dist < seg.len - 14; dist += step) {
+    for (let dist = 12; dist < seg.len - 12; dist += step) {
       const bx = seg.ax + seg.ux * dist;
       const bz = seg.az + seg.uz * dist;
 
       for (const side of [-1, 1]) {
-        const w = isMajor ? 20 + rnd() * 14 : 16 + rnd() * 12;
+        const w = isMajor ? 19 + rnd() * 14 : 15 + rnd() * 11;
         const d = isMajor ? 16 + rnd() * 12 : 14 + rnd() * 10;
         const offset = seg.hw + setback + d * 0.5;
         const cx = bx + px * side * offset;
         const cz = bz + pz * side * offset;
-        tryPlaceBuilding(cx, cz, w, d, yaw, isMajor ? 4.2 : 3.2);
+        tryPlaceBuilding(cx, cz, w, d, yaw, isMajor ? 3.8 : 2.9);
       }
     }
   }

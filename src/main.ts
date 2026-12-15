@@ -166,6 +166,25 @@ function main(): void {
 
   let smoothCamY = startSpot.y;
 
+  // Declare playerRig binding before teleportCar / HUD callbacks reference it
+  let playerRigRef: ReturnType<typeof createPlayerVehicleRig> | null = null;
+  const camWorldPos = new THREE.Vector3();
+
+  function syncCameraParent(): void {
+    if (!playerRigRef) return;
+    if (state.camMode === 'interior') {
+      if (camera.parent !== playerRigRef.driverAnchor) {
+        playerRigRef.driverAnchor.add(camera);
+        camera.position.set(0, 0, 0);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.set(0, 0, 0);
+      }
+    } else if (camera.parent !== scene) {
+      scene.add(camera);
+      camera.rotation.order = 'XYZ';
+    }
+  }
+
   function teleportCar(x: number, z: number, yaw: number, y = 0.055): void {
     state.x = x;
     state.y = y;
@@ -178,19 +197,36 @@ function main(): void {
     state.vz = 0;
     state.yawRate = 0;
     state.steerAngle = 0;
+    state.pitch = 0;
+    state.roll = 0;
+    state.longAccel = 0;
+    state.latAccel = 0;
     state.gear = 1;
     state.reversing = false;
     state.standstillTime = 0;
     state.orbitYaw = 0;
 
-    // Immediately snap camera behind vehicle so teleporting across the 5.7km city is instant
-    const spec = CAR_SPECS[state.carType];
-    camera.position.set(
-      x + Math.sin(yaw) * spec.camDist,
-      y + spec.camHeight,
-      z + Math.cos(yaw) * spec.camDist,
-    );
-    camera.lookAt(x - Math.sin(yaw) * 4.5, y + 1.1, z - Math.cos(yaw) * 4.5);
+    if (playerRigRef) {
+      playerRigRef.updateVisuals(state, 0);
+      syncCameraParent();
+    }
+
+    if (state.camMode === 'interior') {
+      camera.position.set(0, 0, 0);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(-0.025, 0, 0);
+      camera.updateMatrixWorld(true);
+    } else {
+      // Immediately snap camera behind vehicle so teleporting across the 5.7km city is instant
+      const spec = CAR_SPECS[state.carType];
+      camera.position.set(
+        x + Math.sin(yaw) * spec.camDist,
+        y + spec.camHeight,
+        z + Math.cos(yaw) * spec.camDist,
+      );
+      camera.lookAt(x - Math.sin(yaw) * 4.5, y + 1.1, z - Math.cos(yaw) * 4.5);
+      camera.updateMatrixWorld(true);
+    }
   }
 
   const hud = new HudController(state, input, {
@@ -200,6 +236,7 @@ function main(): void {
       state.gear = 1;
       state.rpm = CAR_SPECS[type].idleRpm;
       playerRig.setCarType(type, 0);
+      syncCameraParent();
       hud.showFlipButton(false);
       hud.showToast(`Switched to ${CAR_SPECS[type].name}`);
     },
@@ -214,8 +251,14 @@ function main(): void {
     onSetCamera: (mode) => {
       state.camMode = mode;
       state.orbitYaw = 0;
+      state.orbitPitch = mode === 'interior' ? 0 : 0.12;
+      syncCameraParent();
       if (mode === 'interior') {
+        playerRig.updateVisuals(state, 0);
+        updateCamera(0);
         renderLiveMirrors();
+      } else {
+        updateCamera(0);
       }
       hud.showToast(mode === 'interior' ? 'Interior RHD Cockpit (Live Mirrors ON)' : 'Outside Chase Camera');
     },
@@ -260,7 +303,9 @@ function main(): void {
   });
 
   const playerRig = createPlayerVehicleRig(hud.cockpitTexture, mirrorRT.texture);
+  playerRigRef = playerRig;
   scene.add(playerRig.root);
+  syncCameraParent();
   const roadParticles = createRoadParticleSystem();
   scene.add(roadParticles.points);
 
@@ -334,52 +379,82 @@ function main(): void {
   let frameCount = 0;
 
   const camTarget = new THREE.Vector3();
-  const eyeLocal = new THREE.Vector3();
-  const lookLocal = new THREE.Vector3();
   const sunOffsetVec = new THREE.Vector3();
   let smoothSpeedLag = 0;
   let lastSunSnapX = NaN;
   let lastSunSnapZ = NaN;
 
+  // Tightly clamped local cockpit G-force & micro-vibration bounds (never clips seat, headrest, or windshield!)
+  const MAX_CABIN_OFFSET_X = 0.036;
+  const MAX_CABIN_OFFSET_Y = 0.016;
+  const MAX_CABIN_OFFSET_Z = 0.026;
+  let cabinSwayX = 0;
+  let cabinSwayZ = 0;
+
   function updateCamera(dt: number): void {
     const spec = CAR_SPECS[state.carType];
+    syncCameraParent();
 
     if (state.camMode === 'interior') {
-      // Right-Hand Drive (RHD) Driver Eye Position (+X right side of cabin!)
-      const isGTR = state.carType === 'gtr';
-      eyeLocal.set(0.36, isGTR ? 1.11 : 1.38, 0.14);
-      lookLocal.set(
-        0.36 - Math.sin(state.orbitYaw) * 8,
-        (isGTR ? 1.07 : 1.34) - state.orbitPitch * 3.5,
-        state.lookBack ? 12.0 : -14.0,
-      );
+      // Camera is parented directly to playerRig.driverAnchor (child of bodyGroup -> root).
+      // Zero interpolation/lerp lag (lerpFactor = 1.0) on vehicle chassis position & quaternion!
+      const speedMs = Math.hypot(state.vx, state.vz);
+      const speedNorm = Math.min(1.0, speedMs / 75.0);
 
-      playerRig.bodyGroup.updateMatrixWorld(true);
-      eyeLocal.applyMatrix4(playerRig.bodyGroup.matrixWorld);
-      lookLocal.applyMatrix4(playerRig.bodyGroup.matrixWorld);
+      // Subtle, tightly clamped local G-force head shift + road surface micro-vibration inside cabin bounds
+      const targetSwayX = Math.max(-MAX_CABIN_OFFSET_X, Math.min(MAX_CABIN_OFFSET_X, -state.latAccel * 0.0028));
+      const targetSwayZ = Math.max(-MAX_CABIN_OFFSET_Z, Math.min(MAX_CABIN_OFFSET_Z, state.longAccel * 0.0024));
+      const gAlpha = dt > 0 ? 1 - Math.exp(-14.0 * dt) : 1.0;
+      cabinSwayX += (targetSwayX - cabinSwayX) * gAlpha;
+      cabinSwayZ += (targetSwayZ - cabinSwayZ) * gAlpha;
 
-      camera.position.copy(eyeLocal);
-      camera.lookAt(lookLocal);
-      if (Math.abs(camera.fov - 66) > 0.05 || camera.near !== 0.08) {
-        camera.fov = 66;
+      const roadVibY =
+        speedMs > 1.5
+          ? (Math.sin(state.simTime * 29.0) * 0.65 + Math.sin(state.simTime * 47.0) * 0.35) *
+            0.0045 *
+            speedNorm
+          : 0;
+      const roadVibX =
+        speedMs > 1.5
+          ? Math.sin(state.simTime * 23.0) * 0.0022 * speedNorm
+          : 0;
+
+      const localX = Math.max(-MAX_CABIN_OFFSET_X, Math.min(MAX_CABIN_OFFSET_X, cabinSwayX + roadVibX));
+      const localY = Math.max(-MAX_CABIN_OFFSET_Y, Math.min(MAX_CABIN_OFFSET_Y, roadVibY));
+      const localZ = Math.max(-MAX_CABIN_OFFSET_Z, Math.min(MAX_CABIN_OFFSET_Z, cabinSwayZ));
+      camera.position.set(localX, localY, localZ);
+
+      // Direct local cockpit look orientation (YXZ order) — zero stale world-space lookAt matrices
+      const lookYaw = state.lookBack ? Math.PI : Math.max(-1.15, Math.min(1.15, -state.orbitYaw));
+      const lookPitch = Math.max(-0.34, Math.min(0.28, -0.025 - state.orbitPitch * 0.45));
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(lookPitch, lookYaw, 0);
+
+      // Subtle speed-responsive cockpit FOV (66 -> 69 deg) for natural peripheral speed cues
+      const targetFov = 66 + speedNorm * 3.0;
+      if (Math.abs(camera.fov - targetFov) > 0.05 || camera.near !== 0.08) {
+        camera.fov += (targetFov - camera.fov) * (dt > 0 ? 1 - Math.exp(-6.0 * dt) : 1.0);
         camera.near = 0.08;
         camera.updateProjectionMatrix();
       }
+
+      // Guarantee camera.matrixWorld reflects the exact post-physics chassis transform on this same frame
+      playerRig.root.updateMatrixWorld(true);
     } else {
       // Silky vehicle-frame chase camera: exponential damping on yaw/elevation/accel-spring,
       // anchored directly to exact car position so the car NEVER vibrates or stutters inside the frame!
       let yawDiff = state.yaw - state.camYaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      const yawAlpha = 1 - Math.exp(-7.5 * dt);
+      const yawAlpha = dt > 0 ? 1 - Math.exp(-7.5 * dt) : 1.0;
       state.camYaw += yawDiff * yawAlpha;
 
-      const yAlpha = 1 - Math.exp(-12.0 * dt);
+      const yAlpha = dt > 0 ? 1 - Math.exp(-12.0 * dt) : 1.0;
       smoothCamY += (state.y - smoothCamY) * yAlpha;
 
       const speedKmh = Math.hypot(state.vx, state.vz) * 3.6;
       const targetLag = Math.max(-0.22, Math.min(0.45, state.longAccel * 0.045));
-      smoothSpeedLag += (targetLag - smoothSpeedLag) * (1 - Math.exp(-6.5 * dt));
+      smoothSpeedLag += (targetLag - smoothSpeedLag) * (dt > 0 ? 1 - Math.exp(-6.5 * dt) : 1.0);
 
       const effectiveYaw = state.camYaw + (state.lookBack ? Math.PI : state.orbitYaw);
       const dist = spec.camDist + smoothSpeedLag;
@@ -397,11 +472,12 @@ function main(): void {
         state.z - Math.cos(state.camYaw) * 4.5,
       );
       camera.lookAt(camTarget);
+      camera.updateMatrixWorld(true);
 
       // Subtle dynamic highway speed FOV boost (60 -> 64.5 deg) for effortless sense of speed
       const targetFov = 60 + Math.min(4.5, (speedKmh / 180) * 4.5);
       if (Math.abs(camera.fov - targetFov) > 0.04 || camera.near !== 0.35) {
-        camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5.0 * dt));
+        camera.fov += (targetFov - camera.fov) * (dt > 0 ? 1 - Math.exp(-5.0 * dt) : 1.0);
         camera.near = 0.35;
         camera.updateProjectionMatrix();
       }
@@ -483,6 +559,7 @@ function main(): void {
       state.slipRatio,
       state.lightPreset === 'night',
     );
+    // Execute vehicle transform + world-matrix sync strictly AFTER physics and BEFORE camera update
     playerRig.updateVisuals(state, dt);
     audio.update(state, state.carType);
 
@@ -500,10 +577,12 @@ function main(): void {
       sunLight.target.updateMatrixWorld();
     }
 
+    // Strictly post-physics camera update (zero 1-frame render delay in interior & exterior modes)
     updateCamera(dt);
 
-    // Keep sky dome centered around camera
-    cloudSky.mesh.position.copy(camera.position);
+    // Keep sky dome centered around camera world position (works seamlessly when camera is parented to cockpit!)
+    camera.getWorldPosition(camWorldPos);
+    cloudSky.mesh.position.copy(camWorldPos);
 
     hud.update(dt, world.buildings, world.trafficLights, aiAgents);
 

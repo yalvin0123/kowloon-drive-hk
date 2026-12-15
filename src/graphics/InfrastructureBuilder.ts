@@ -26,6 +26,7 @@ import {
   createLaneArrowTexture,
   createPlaygroundMatTexture,
   createRoadChevronGoreTexture,
+  createRoadDestinationStencilTexture,
   createRoadSpeedStencilTexture,
   createSchoolSignTexture,
   createStadiumPitchTexture,
@@ -1731,6 +1732,183 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
       plaque.position.set(0, 2.72, 0);
       g.add(plaque);
       scene.add(g);
+    }
+
+    // 4F. 3D Cast-Iron Roadside Stormwater Gully Grates (InstancedMesh flush along major road kerbs!)
+    const gratePts: { x: number; z: number; yaw: number }[] = [];
+    for (const road of REAL_ROADS) {
+      if (!road.major || road.elevated || road.isRoundabout || road.kind === 'highway') continue;
+      const hw = road.width * 0.5;
+      for (let i = 0; i < road.pts.length - 1; i++) {
+        const [ax, az] = road.pts[i];
+        const [bx, bz] = road.pts[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 34) continue;
+        const ux = (bx - ax) / len;
+        const uz = (bz - az) / len;
+        const rx = -uz;
+        const rz = ux;
+        const yaw = Math.atan2(-ux, -uz);
+        const step = isSoftwareGPU ? 42 : 28;
+        for (let s = 16; s < len - 16; s += step) {
+          for (const side of [-1, 1]) {
+            const gx = ax + ux * s + rx * side * (hw - 0.34);
+            const gz = az + uz * s + rz * side * (hw - 0.34);
+            let nearInt = false;
+            for (let k = 0; k < REAL_INTERSECTIONS.length; k++) {
+              const it = REAL_INTERSECTIONS[k];
+              if (Math.hypot(gx - it.x, gz - it.z) < Math.max(it.wA, it.wB) * 0.5 + 8) {
+                nearInt = true;
+                break;
+              }
+            }
+            if (!nearInt) gratePts.push({ x: gx, z: gz, yaw });
+          }
+        }
+      }
+    }
+    if (gratePts.length > 0) {
+      const gParts: THREE.BufferGeometry[] = [];
+      const frame = new THREE.BoxGeometry(0.46, 0.032, 0.78).toNonIndexed();
+      frame.translate(0, 0.016, 0);
+      gParts.push(frame);
+      for (let b = -3; b <= 3; b++) {
+        const bar = new THREE.BoxGeometry(0.36, 0.042, 0.045).toNonIndexed();
+        bar.translate(0, 0.022, b * 0.095);
+        gParts.push(bar);
+      }
+      const grateGeo = mergeGeometries(gParts, false);
+      const grateMat = new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.58, metalness: 0.72 });
+      const grateInst = new THREE.InstancedMesh(grateGeo, grateMat, gratePts.length);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < gratePts.length; i++) {
+        const gp = gratePts[i];
+        dummy.position.set(gp.x, 0.056, gp.z);
+        dummy.rotation.set(0, gp.yaw, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        grateInst.setMatrixAt(i, dummy.matrix);
+      }
+      grateInst.instanceMatrix.needsUpdate = true;
+      scene.add(grateInst);
+    }
+
+    // Authentic Hong Kong Bilingual Road Surface Destination Stencils (matching IMG_4854 & IMG_4857!)
+    const destStencils: [number, number, number, number, string, string, string][] = [
+      [22.33655, 114.14245, 1.48, 0.055, '美 孚', 'MEI FOO', ''],
+      [22.33735, 114.1462, 1.45, 0.055, '青山道', 'CASTLE', 'PEAK RD'],
+      [22.3350, 114.1569, 0.72, 0.055, '長沙灣', 'CHEUNG', 'SHA WAN'],
+      [22.3176, 114.1697, 0.14, 0.055, '旺 角', 'MONG KOK', ''],
+      [22.2966, 114.1721, 0.05, 0.055, '尖沙咀', 'TSIM SHA', 'TSUI'],
+      [22.3371, 114.1394, 1.48, 7.6, '葵 涌', 'KWAI', 'CHUNG'],
+    ];
+    for (const [lat, lon, yaw, baseY, zh, en1, en2] of destStencils) {
+      const [dx, dz] = ll(lat, lon);
+      const tex = createRoadDestinationStencilTexture(zh, en1, en2);
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        roughness: 0.56,
+        polygonOffset: true,
+        polygonOffsetFactor: -6,
+        polygonOffsetUnits: -6,
+      });
+      const geo = new THREE.PlaneGeometry(3.2, 6.4);
+      geo.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(dx, baseY + 0.044, dz);
+      mesh.rotation.y = yaw;
+      scene.add(mesh);
+    }
+
+    // Iconic Hong Kong Street-Level Furniture: Traffic Signal Controller Cabinets, Red Fire Hydrants & Green Post Boxes
+    const cabinetPts: { x: number; z: number; yaw: number }[] = [];
+    const hydrantPts: [number, number][] = [];
+    const postboxPts: [number, number][] = [];
+
+    for (let i = 0; i < REAL_INTERSECTIONS.length; i++) {
+      const it = REAL_INTERSECTIONS[i];
+      if (!it.signalized) continue;
+      const [cx, cz] = snapPropToSidewalk(it.x + it.ax * (it.wB * 0.5 + 4.2) + it.az * (it.wA * 0.5 + 2.5), it.z + it.az * (it.wB * 0.5 + 4.2) - it.ax * (it.wA * 0.5 + 2.5), 2.3, 0.055);
+      if (!isPointOnGroundCarriageway(cx, cz, 0.7, false)) {
+        cabinetPts.push({ x: cx, z: cz, yaw: Math.atan2(-it.ax, -it.az) });
+      }
+      if (i % 2 === 0) {
+        const [hx, hz] = snapPropToSidewalk(it.x - it.ax * (it.wB * 0.5 + 5.0) - it.az * (it.wA * 0.5 + 2.0), it.z - it.az * (it.wB * 0.5 + 5.0) + it.ax * (it.wA * 0.5 + 2.0), 1.8, 0.055);
+        if (!isPointOnGroundCarriageway(hx, hz, 0.5, false)) {
+          hydrantPts.push([hx, hz]);
+        }
+      }
+      if (i % 4 === 0) {
+        const [px, pz] = snapPropToSidewalk(it.x + it.bx * (it.wA * 0.5 + 6.5) + it.bz * (it.wB * 0.5 + 2.6), it.z + it.bz * (it.wA * 0.5 + 6.5) - it.bx * (it.wB * 0.5 + 2.6), 2.4, 0.055);
+        if (!isPointOnGroundCarriageway(px, pz, 0.6, false)) {
+          postboxPts.push([px, pz]);
+        }
+      }
+    }
+
+    if (cabinetPts.length > 0) {
+      const cabGeo = new THREE.BoxGeometry(0.92, 1.38, 0.52);
+      cabGeo.translate(0, 0.69, 0);
+      const cabMat = new THREE.MeshStandardMaterial({ color: 0x6c737c, roughness: 0.52, metalness: 0.48 });
+      const cabInst = new THREE.InstancedMesh(cabGeo, cabMat, cabinetPts.length);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < cabinetPts.length; i++) {
+        const c = cabinetPts[i];
+        dummy.position.set(c.x, 0.12, c.z);
+        dummy.rotation.set(0, c.yaw, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        cabInst.setMatrixAt(i, dummy.matrix);
+      }
+      cabInst.instanceMatrix.needsUpdate = true;
+      scene.add(cabInst);
+    }
+
+    if (hydrantPts.length > 0) {
+      const hParts: THREE.BufferGeometry[] = [];
+      const hCol = new THREE.CylinderGeometry(0.11, 0.13, 0.78, 8).toNonIndexed();
+      hCol.translate(0, 0.39, 0);
+      const hCap = new THREE.SphereGeometry(0.12, 8, 6).toNonIndexed();
+      hCap.translate(0, 0.80, 0);
+      const hNoz = new THREE.CylinderGeometry(0.05, 0.05, 0.34, 6).toNonIndexed();
+      hNoz.rotateZ(Math.PI / 2);
+      hNoz.translate(0, 0.56, 0);
+      hParts.push(hCol, hCap, hNoz);
+      const hydMat = new THREE.MeshStandardMaterial({ color: 0xc81e24, roughness: 0.38, metalness: 0.32 });
+      const hydInst = new THREE.InstancedMesh(mergeGeometries(hParts, false), hydMat, hydrantPts.length);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < hydrantPts.length; i++) {
+        dummy.position.set(hydrantPts[i][0], 0.12, hydrantPts[i][1]);
+        dummy.rotation.set(0, i * 0.7, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        hydInst.setMatrixAt(i, dummy.matrix);
+      }
+      hydInst.instanceMatrix.needsUpdate = true;
+      scene.add(hydInst);
+    }
+
+    if (postboxPts.length > 0) {
+      const pParts: THREE.BufferGeometry[] = [];
+      const pBody = new THREE.CylinderGeometry(0.24, 0.25, 1.18, 10).toNonIndexed();
+      pBody.translate(0, 0.59, 0);
+      const pDome = new THREE.CylinderGeometry(0.20, 0.27, 0.16, 10).toNonIndexed();
+      pDome.translate(0, 1.24, 0);
+      pParts.push(pBody, pDome);
+      const pbMat = new THREE.MeshStandardMaterial({ color: 0x0f6b46, roughness: 0.36, metalness: 0.30 });
+      const pbInst = new THREE.InstancedMesh(mergeGeometries(pParts, false), pbMat, postboxPts.length);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < postboxPts.length; i++) {
+        dummy.position.set(postboxPts[i][0], 0.12, postboxPts[i][1]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        pbInst.setMatrixAt(i, dummy.matrix);
+      }
+      pbInst.instanceMatrix.needsUpdate = true;
+      scene.add(pbInst);
     }
   }
 

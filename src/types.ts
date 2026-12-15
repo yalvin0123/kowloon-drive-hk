@@ -27,6 +27,7 @@ export type FacadeStyleName =
   | 'podium'
   | 'clockbrick'
   | 'highrise'
+  | 'industrial'
   | 'brick'
   | 'school';
 
@@ -268,6 +269,13 @@ export interface CircleCollider {
   maxY?: number;
 }
 
+export type BuildingArchetype =
+  | 'podium_tower'
+  | 'stepped_tower'
+  | 'tonglau_arcade'
+  | 'industrial_block'
+  | 'cruciform';
+
 export interface BuildingFootprint {
   x: number;
   z: number;
@@ -278,6 +286,7 @@ export interface BuildingFootprint {
   style: FacadeStyleName;
   tint: number;
   hasPodium?: boolean;
+  archetype?: BuildingArchetype;
   isLandmark?: boolean;
 }
 

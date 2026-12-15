@@ -14,6 +14,7 @@ import {
 export interface PlayerVehicleRig {
   root: THREE.Group;
   bodyGroup: THREE.Group;
+  driverAnchor: THREE.Group;
   proceduralExterior: THREE.Group;
   customGlbHolder: THREE.Group;
   interiorGroup: THREE.Group;
@@ -208,12 +209,14 @@ export function createPlayerVehicleRig(
 ): PlayerVehicleRig {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
+  const driverAnchor = new THREE.Group();
   const proceduralExterior = new THREE.Group();
   const customGlbHolder = new THREE.Group();
   const interiorGroup = new THREE.Group();
   const steeringWheel = new THREE.Group();
 
   root.add(bodyGroup);
+  bodyGroup.add(driverAnchor);
   bodyGroup.add(proceduralExterior);
   bodyGroup.add(customGlbHolder);
   bodyGroup.add(interiorGroup);
@@ -400,6 +403,8 @@ export function createPlayerVehicleRig(
     wheelSpinGroups.length = 0;
 
     const isGTR = type === 'gtr';
+    // Exact Right-Hand Drive (RHD) driver eye anchor inside cockpit (safe margin from seat, roof & windshield)
+    driverAnchor.position.set(0.36, isGTR ? 1.11 : 1.38, 0.14);
     const cabinLeather = isGTR ? moriLeatherMat : leatherMat;
 
     // 1. Sculpted Lofted Lower & Upper Body Shell
@@ -1275,6 +1280,7 @@ export function createPlayerVehicleRig(
   return {
     root,
     bodyGroup,
+    driverAnchor,
     proceduralExterior,
     customGlbHolder,
     interiorGroup,
@@ -1343,6 +1349,10 @@ export function createPlayerVehicleRig(
       if (customGlbActive) {
         customGlbHolder.visible = state.camMode === 'outside';
       }
+
+      // Synchronize full root -> bodyGroup -> driverAnchor world matrices immediately after physics step
+      // so any child camera or world-space query reads the exact current-frame chassis transform (zero 1-frame lag!)
+      root.updateMatrixWorld(true);
       void currentType;
     },
   };
