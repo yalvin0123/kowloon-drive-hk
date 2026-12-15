@@ -27,7 +27,8 @@ export type FacadeStyleName =
   | 'podium'
   | 'clockbrick'
   | 'highrise'
-  | 'brick';
+  | 'brick'
+  | 'school';
 
 export interface PaintOption {
   name: string;
@@ -166,6 +167,38 @@ export interface FootbridgeDef {
   span: number;
   width: number;
   label: string;
+  cableStayed?: boolean;
+  hasLift?: boolean;
+  baseY?: number;
+}
+
+export interface SchoolCampusDef {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  lat: number;
+  lon: number;
+  yaw: number;
+  /** Total campus footprint width (m) */
+  width: number;
+  /** Total campus footprint depth (m) */
+  depth: number;
+  /** Main classroom block height (m) */
+  height: number;
+  courtTheme: 'blue_red' | 'green_red';
+  accentHex: number;
+  hasCurvedHall?: boolean;
+  hasRooftopCourt?: boolean;
+}
+
+export interface RoadStencilDef {
+  kind: 'speed_50' | 'speed_70' | 'speed_80' | 'chevron_white' | 'chevron_yellow';
+  lat: number;
+  lon: number;
+  yaw: number;
+  baseY?: number;
+  width?: number;
+  length?: number;
 }
 
 export interface SpeedCameraDef {

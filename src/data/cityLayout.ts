@@ -143,6 +143,7 @@ function sampleBuildingProfile(x: number, z: number, rnd: () => number): {
     peninsula: [0xf7f2e6],
     podium: [0xffffff],
     clockbrick: [0xffffff],
+    school: [0xf5f7f9],
   };
   const palette = tintsByStyle[style];
   const tint = palette[Math.floor(rnd() * palette.length)];
@@ -459,10 +460,16 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
     }
   }
 
-  // Park tree groves across all Kowloon parks & hills
+  // Park tree groves across all Kowloon parks & hills (keeping court/pool/pavilion clearings open!)
   const parkDensity = isSoftwareGPU ? 28 : 19;
+  const parkClearCenters: [number, number, number][] = [
+    [...ll(22.3010, 114.1708), 34], // Kowloon Park swimming pool & tennis court clearing
+    [...ll(22.3266, 114.1554), 24], // Nam Cheong Park central playground & lawn clearing
+    [...ll(22.3366, 114.1347), 24], // Lai Chi Kok Park Lingnan pond & pavilion clearing
+    [...ll(22.3114, 114.1743), 24], // King's Park central pavilion & pitch clearing
+  ];
   for (const zone of PARK_ZONES) {
-    if (zone.kind === 'stadium') continue;
+    if (zone.kind === 'stadium' || zone.id === 'hing_wah_playground' || zone.id === 'csw_playground') continue;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const [px, pz] of zone.poly) {
       if (px < minX) minX = px;
@@ -478,6 +485,15 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
         if (!pointInLand(tx, tz)) continue;
         if (clearanceFromRoads(tx, tz) < 4.0) continue;
         if (nearLandmark(tx, tz, 5)) continue;
+        let inClearing = false;
+        for (let ci = 0; ci < parkClearCenters.length; ci++) {
+          const [cx, cz, cr] = parkClearCenters[ci];
+          if ((tx - cx) * (tx - cx) + (tz - cz) * (tz - cz) < cr * cr) {
+            inClearing = true;
+            break;
+          }
+        }
+        if (inClearing) continue;
         trees.push({
           x: tx,
           z: tz,

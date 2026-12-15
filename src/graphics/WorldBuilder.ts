@@ -36,6 +36,7 @@ import type {
   TrafficLightController,
   TrafficSignalLensSlot,
 } from '../types';
+import { buildDetailedInfrastructure } from './InfrastructureBuilder';
 import {
   createAsphaltTextures,
   createChevronBoardTexture,
@@ -44,9 +45,11 @@ import {
   createFilterArrowTexture,
   createGlowHaloTexture,
   createGrassTexture,
+  createHelipadTexture,
   createHKSignboardTexture,
   createJunctionAsphaltTextures,
   createLeafTexture,
+  createLookLeftRightTexture,
   createMedianConcreteTextures,
   createMedianHedgeTexture,
   createMicroAsphaltDetailTexture,
@@ -63,6 +66,7 @@ import {
   createTurnProhibitionTexture,
   createWaterNormalTexture,
   createYellowBoxTextures,
+  createYellowSignalCrossingTexture,
   createZebraCrossingTexture,
   createZigZagLinesTexture,
   type PBRTextureSet,
@@ -507,7 +511,7 @@ function appendRoadRibbon(
       }
     }
 
-    // Subtle stone curbs along ground-level major roads
+    // 3D Raised Hong Kong Granite Curbs (vertical riser wall + chamfered top cap along ground major roads)
     if (curbBuf && road.major && !road.elevated && !road.isRoundabout) {
       const segLen = cumDist[i + 1] - cumDist[i];
       if (segLen > 32) {
@@ -523,16 +527,21 @@ function appendRoadRibbon(
 
         for (const side of [-1, 1]) {
           const inOff = (hw + 0.04) * side;
-          const outOff = (hw + 0.44) * side;
-          const cy = y + 0.14;
-          const aIn: [number, number, number] = [pAx + nx * inOff, cy, pAz + nz * inOff];
-          const bIn: [number, number, number] = [pBx + nx * inOff, cy, pBz + nz * inOff];
-          const aOut: [number, number, number] = [pAx + nx * outOff, cy, pAz + nz * outOff];
-          const bOut: [number, number, number] = [pBx + nx * outOff, cy, pBz + nz * outOff];
+          const outOff = (hw + 0.48) * side;
+          const cyBot = y - 0.01;
+          const cyTop = y + 0.16;
+          const aInTop: [number, number, number] = [pAx + nx * inOff, cyTop, pAz + nz * inOff];
+          const bInTop: [number, number, number] = [pBx + nx * inOff, cyTop, pBz + nz * inOff];
+          const aInBot: [number, number, number] = [pAx + nx * inOff, cyBot, pAz + nz * inOff];
+          const bInBot: [number, number, number] = [pBx + nx * inOff, cyBot, pBz + nz * inOff];
+          const aOutTop: [number, number, number] = [pAx + nx * outOff, cyTop, pAz + nz * outOff];
+          const bOutTop: [number, number, number] = [pBx + nx * outOff, cyTop, pBz + nz * outOff];
           if (side > 0) {
-            pushQuad(curbBuf, aIn, aOut, bOut, bIn, [0, 1, 0], 0, 0, 1, 1, white, white);
+            pushQuad(curbBuf, aInTop, aOutTop, bOutTop, bInTop, [0, 1, 0], 0, 0, 1, 1, white, white);
+            pushQuad(curbBuf, bInBot, aInBot, aInTop, bInTop, [-nx, 0, -nz], 0, 0, 1, 1, concSide, concTop);
           } else {
-            pushQuad(curbBuf, aOut, aIn, bIn, bOut, [0, 1, 0], 0, 0, 1, 1, white, white);
+            pushQuad(curbBuf, aOutTop, aInTop, bInTop, bOutTop, [0, 1, 0], 0, 0, 1, 1, white, white);
+            pushQuad(curbBuf, aInBot, bInBot, bInTop, aInTop, [nx, 0, nz], 0, 0, 1, 1, concSide, concTop);
           }
         }
       }
@@ -643,6 +652,9 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   const medianConcrete = createMedianConcreteTextures();
   const medianHedgeTex = createMedianHedgeTexture();
   const yellowBoxTex = createYellowBoxTextures();
+  const yellowSignalCrossTex = createYellowSignalCrossingTexture();
+  const lookLeftTex = createLookLeftRightTexture('left');
+  const lookRightTex = createLookLeftRightTexture('right');
   const zebraTex = createZebraCrossingTexture();
   const zigZagTex = createZigZagLinesTexture();
   const tactileTex = createTactilePavingTexture();
@@ -658,6 +670,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   const glowHaloTex = createGlowHaloTexture();
   const waterNormalTex = createWaterNormalTexture();
   const belishaBeaconMats: THREE.MeshStandardMaterial[] = [];
+  const footbridgeLightMats: THREE.MeshStandardMaterial[] = [];
 
   const facadeSets: Record<FacadeStyleName, PBRTextureSet> = {
     glass: createFacadeTextureSet('glass'),
@@ -668,6 +681,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     clockbrick: createFacadeTextureSet('clockbrick'),
     highrise: createFacadeTextureSet('highrise'),
     brick: createFacadeTextureSet('brick'),
+    school: createFacadeTextureSet('school'),
   };
 
   // Shared chunked building materials (fast MeshStandardMaterial + PMREM sky reflections: ~55% faster GPU!)
@@ -1370,9 +1384,12 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     collisionWorld.addCircle(rb.x, rb.z, rb.islandRadius - 0.2, 4.6);
   }
 
-  // Plain Junction Asphalt Patches, Yellow Hatched Boxes, Zebra Crossings, Zig-Zags & Yellow Tactile Paving
+  // Plain Junction Asphalt Patches, Yellow Hatched Boxes, HK Yellow Signal Crossings, Zebra Crossings, Zig-Zags & Yellow Tactile Paving
   const juncPatchBuf = makeRawBuffers();
   const yellowBoxBuf = makeRawBuffers();
+  const yellowSignalCrossBuf = makeRawBuffers();
+  const lookLeftBuf = makeRawBuffers();
+  const lookRightBuf = makeRawBuffers();
   const zebraBuf = makeRawBuffers();
   const zigZagBuf = makeRawBuffers();
   const tactileBuf = makeRawBuffers();
@@ -1420,19 +1437,24 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     if (it.signalized) {
       appendRotatedPatch(yellowBoxBuf, it.x, it.z, it.wA * 0.88, it.wB * 0.88, 0.082, it.ax, it.az);
 
-      // Zebra crossings + yellow tactile curb ramps across all 4 approaches
+      // Authentic Hong Kong Yellow-Striped Signalized Pedestrian Crossings + LOOK RIGHT/LEFT tarmac markings + Yellow Tactile Ramps
       const emitCrossingAndTactile = (ux: number, uz: number, roadW: number, distFromCenter: number) => {
         const rx = -uz;
         const rz = ux;
         for (const dir of [-1, 1]) {
           const cx = it.x + ux * distFromCenter * dir;
           const cz = it.z + uz * distFromCenter * dir;
-          appendRotatedPatch(zebraBuf, cx, cz, roadW * 0.86, 3.6, 0.090, ux, uz);
-          // Yellow blister tactile paving on both sidewalk curb ramps
+          appendRotatedPatch(yellowSignalCrossBuf, cx, cz, roadW * 0.88, 3.8, 0.090, ux, uz);
+          // Yellow blister tactile paving on both sidewalk curb ramps + LOOK RIGHT / LOOK LEFT markings on kerbside asphalt
           for (const side of [-1, 1]) {
             const tx = cx + rx * side * (roadW * 0.5 + 0.9);
             const tz = cz + rz * side * (roadW * 0.5 + 0.9);
             appendRotatedPatch(tactileBuf, tx, tz, 1.35, 3.8, 0.095, ux, uz);
+            // Painted HK "望右 LOOK RIGHT" / "望左 LOOK LEFT" warning just inside the crossing kerb
+            const lx = cx + rx * side * (roadW * 0.5 - 1.15);
+            const lz = cz + rz * side * (roadW * 0.5 - 1.15);
+            const lookBuf = side * dir > 0 ? lookRightBuf : lookLeftBuf;
+            appendRotatedPatch(lookBuf, lx, lz, 2.2, 1.15, 0.093, -rx * side, -rz * side);
           }
         }
       };
@@ -1527,6 +1549,47 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     const ybMesh = new THREE.Mesh(buffersToGeometry(yellowBoxBuf, false), ybMat);
     ybMesh.receiveShadow = true;
     scene.add(ybMesh);
+  }
+
+  if (yellowSignalCrossBuf.pos.length > 0) {
+    const yscMat = new THREE.MeshStandardMaterial({
+      map: yellowSignalCrossTex,
+      roughness: 0.58,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -5,
+    });
+    const yscMesh = new THREE.Mesh(buffersToGeometry(yellowSignalCrossBuf, false), yscMat);
+    yscMesh.receiveShadow = true;
+    scene.add(yscMesh);
+  }
+
+  if (lookLeftBuf.pos.length > 0) {
+    const llMat = new THREE.MeshStandardMaterial({
+      map: lookLeftTex,
+      roughness: 0.55,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    });
+    scene.add(new THREE.Mesh(buffersToGeometry(lookLeftBuf, false), llMat));
+  }
+
+  if (lookRightBuf.pos.length > 0) {
+    const lrMat = new THREE.MeshStandardMaterial({
+      map: lookRightTex,
+      roughness: 0.55,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    });
+    scene.add(new THREE.Mesh(buffersToGeometry(lookRightBuf, false), lrMat));
   }
 
   if (zebraBuf.pos.length > 0) {
@@ -2233,7 +2296,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     registerLandmarkFootprint(x, z, 36, 26, 16, 0, 'peninsula');
   }
 
-  // 7D. The Peninsula Hong Kong (1928 Colonial Facade + Rear Tower)
+  // 7D. The Peninsula Hong Kong (1928 Colonial Facade + Turquoise Canopy + Forecourt Fountain + Twin Helipads — IMG_4842/4843!)
   {
     const [x, z] = ll(22.2955, 114.1711);
     const g = new THREE.Group();
@@ -2244,10 +2307,31 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     main.castShadow = true;
     main.receiveShadow = true;
     g.add(main);
+    // Iconic Peninsula turquoise-green forecourt canopy & fountain (IMG_4842!)
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2b8c7c, roughness: 0.42, metalness: 0.25 });
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(28, 1.1, 6.2), canopyMat);
+    canopy.position.set(0, 5.4, 12.6);
+    g.add(canopy);
+    const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.65, 18), new THREE.MeshStandardMaterial({ color: 0xe5e0d4, roughness: 0.65 }));
+    fountainBase.position.set(0, 0.32, 13.8);
+    g.add(fountainBase);
+    const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 0.72, 18), new THREE.MeshStandardMaterial({ color: 0x32a8c8, roughness: 0.12, metalness: 0.25 }));
+    fountainWater.position.set(0, 0.34, 13.8);
+    g.add(fountainWater);
+
     const rearTower = new THREE.Mesh(new THREE.BoxGeometry(30, 92, 14), getLandmarkFacadeMat('peninsula', 2, 5));
     rearTower.position.set(0, 46, -6);
     rearTower.castShadow = true;
     g.add(rearTower);
+
+    // Iconic Twin Green Circular Rooftop Helipads ("H") on The Peninsula Tower (IMG_4843!)
+    const heliMat = new THREE.MeshStandardMaterial({ map: createHelipadTexture(), transparent: true, roughness: 0.6 });
+    for (const hx of [-7.2, 7.2]) {
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), heliMat);
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(hx, 92.25, -6);
+      g.add(pad);
+    }
     scene.add(g);
     registerLandmarkFootprint(x, z, 46, 22, 92, 0, 'peninsula');
   }
@@ -2394,29 +2478,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     registerLandmarkFootprint(lx, lz, 36, 36, 255, 0, 'glass');
   }
 
-  // 7L. Mong Kok Stadium (Pitch + Grandstands + Floodlight Towers)
-  {
-    const [sx, sz] = ll(22.3253, 114.1726);
-    const g = new THREE.Group();
-    g.position.set(sx, 0, sz);
-    const pitch = new THREE.Mesh(
-      new THREE.PlaneGeometry(104, 68),
-      new THREE.MeshStandardMaterial({ color: 0x2b7d3b, roughness: 0.9 }),
-    );
-    pitch.rotation.x = -Math.PI / 2;
-    pitch.position.y = 0.04;
-    g.add(pitch);
-    const standMat = new THREE.MeshStandardMaterial({ color: 0xd5dae0, roughness: 0.72 });
-    for (const dz of [-42, 42]) {
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(108, 16, 14), standMat);
-      stand.position.set(0, 8, dz);
-      stand.castShadow = true;
-      g.add(stand);
-    }
-    scene.add(g);
-    registerLandmarkFootprint(sx, sz - 42, 108, 14, 16, 0, 'highrise');
-    registerLandmarkFootprint(sx, sz + 42, 108, 14, 16, 0, 'highrise');
-  }
+  // 7L. Mong Kok Stadium is built in ultra-high detail inside InfrastructureBuilder.ts!
 
   // 7M. Hong Kong Coliseum (Iconic Hung Hom Inverted Pyramid Arena)
   {
@@ -2676,61 +2738,20 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     }
   }
 
-  // 7S. Sham Shui Po Sports Ground (深水埗運動場 — Red 400m Athletics Track + Pitch + Grandstand)
-  {
-    const [sx, sz] = ll(22.3367, 114.1524);
-    const g = new THREE.Group();
-    g.position.set(sx, 0, sz);
-    g.rotation.y = 0.62;
-
-    // Terracotta-red 400m athletics running track oval
-    const trackShape = new THREE.Shape();
-    trackShape.absellipse(0, 0, 74, 42, 0, Math.PI * 2, false, 0);
-    const trackGeo = new THREE.ShapeGeometry(trackShape, 36);
-    trackGeo.rotateX(-Math.PI / 2);
-    const track = new THREE.Mesh(
-      trackGeo,
-      new THREE.MeshStandardMaterial({ color: 0xb64a3a, roughness: 0.88 }),
-    );
-    track.position.y = 0.04;
-    track.receiveShadow = true;
-    g.add(track);
-
-    // Inner lush green football pitch
-    const pitch = new THREE.Mesh(
-      new THREE.PlaneGeometry(98, 56),
-      new THREE.MeshStandardMaterial({ color: 0x2c8340, roughness: 0.9 }),
-    );
-    pitch.rotation.x = -Math.PI / 2;
-    pitch.position.y = 0.06;
-    pitch.receiveShadow = true;
-    g.add(pitch);
-
-    // Iconic white covered spectator grandstand along NW touchline
-    const stand = new THREE.Mesh(
-      new THREE.BoxGeometry(82, 12, 14),
-      new THREE.MeshStandardMaterial({ color: 0xe2e6ec, roughness: 0.7 }),
-    );
-    stand.position.set(0, 6, -48);
-    stand.castShadow = !isSoftwareGPU;
-    g.add(stand);
-
-    scene.add(g);
-    if (isLandmarkClear(sx - 28, sz - 36, 82, 14, 0.62)) {
-      registerLandmarkFootprint(sx - 28, sz - 36, 82, 14, 12, 0.62, 'highrise');
-    }
-
-    // Lai Chi Kok Park Sports Ground Football Pitch (Northwest Mei Foo)
-    const [lpX, lpZ] = ll(22.3395, 114.1381);
-    const lckPitch = new THREE.Mesh(
-      new THREE.PlaneGeometry(96, 60),
-      new THREE.MeshStandardMaterial({ color: 0x2d8a44, roughness: 0.88 }),
-    );
-    lckPitch.rotation.x = -Math.PI / 2;
-    lckPitch.rotation.z = -0.15;
-    lckPitch.position.set(lpX, 0.045, lpZ);
-    scene.add(lckPitch);
-  }
+  // 7S. High-Detail Schools, Sports Grounds (Sham Shui Po 400m Track, Mong Kok Stadium, LCK Park, Hing Wah & CSW Playgrounds,
+  //     Kowloon Park Pool), Lush Parks & Terracotta Footpaths, Refuge Islands, Road Stencils & Acoustic Barriers
+  const infraHandles = buildDetailedInfrastructure({
+    scene,
+    isSoftwareGPU,
+    collisionWorld,
+    buildings,
+    trees: city.trees,
+    poleMat,
+    concretePierMat,
+    tactileTex,
+    getLandmarkFacadeMat,
+    registerLandmarkFootprint,
+  });
 
   // 7T. Cheung Sha Wan Estates & Civic Landmarks (Un Chau Estate, CSW Estate, CSW Sports Centre & Govt Offices)
   {
@@ -3080,26 +3101,47 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     }
   }
 
-  // 8F. Covered Hong Kong Pedestrian Footbridges (support columns strictly outside ground carriageways!)
+  // 8F. High-Detail Covered Hong Kong Pedestrian Footbridges (IMG_4845 Olympic Cable-Stayed, IMG_4846 Nam Cheong, 204319 CSW, 204459 Mei Foo!)
   {
-    const fbDeckMat = new THREE.MeshStandardMaterial({ color: 0xbec2c8, roughness: 0.78 });
-    const fbRoofMat = new THREE.MeshStandardMaterial({ color: 0x627385, roughness: 0.55, metalness: 0.35 });
-    for (const fb of KOWLOON_FOOTBRIDGES) {
-      const [fx, fz] = ll(fb.lat, fb.lon);
-      const cosY = Math.cos(fb.yaw);
-      const sinY = Math.sin(fb.yaw);
+    const fbDeckMat = new THREE.MeshStandardMaterial({ color: 0xc6cad0, roughness: 0.76 });
+    const fbRoofMat = new THREE.MeshStandardMaterial({ color: 0x6f8498, roughness: 0.48, metalness: 0.35 });
+    const fbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f5, roughness: 0.42, metalness: 0.22 });
+    const fbGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x8cc2e0,
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.10,
+      metalness: 0.16,
+    });
+    const fbLightMat = new THREE.MeshStandardMaterial({
+      color: 0xf4f9ff,
+      emissive: new THREE.Color(0xdcf0ff),
+      emissiveIntensity: 0.08,
+      roughness: 0.2,
+    });
+    footbridgeLightMats.push(fbLightMat);
 
-      // Expand span automatically if either concrete leg would touch an asphalt lane
-      let span = fb.span;
-      for (let expand = 0; expand < 6; expand++) {
+    for (const fb of KOWLOON_FOOTBRIDGES) {
+      const [rawX, rawZ] = ll(fb.lat, fb.lon);
+      // Snap cleanly onto the road centerline & align local +X strictly PERPENDICULAR across the road!
+      const near = nearestGroundRoadSegment(rawX, rawZ);
+      const fx = near.seg ? near.projX : rawX;
+      const fz = near.seg ? near.projZ : rawZ;
+      const bridgeYaw = near.seg ? Math.atan2(-near.seg.ux, -near.seg.uz) : fb.yaw;
+      const cosY = Math.cos(bridgeYaw);
+      const sinY = Math.sin(bridgeYaw);
+
+      // Start wider than the road carriageway and expand automatically if either pier would touch any asphalt lane
+      let span = near.seg ? Math.max(fb.span, near.seg.road.width + 6.5) : fb.span;
+      for (let expand = 0; expand < 10; expand++) {
         const half = span * 0.48;
         const lx = fx - cosY * half;
         const lz = fz + sinY * half;
         const rx = fx + cosY * half;
         const rz = fz - sinY * half;
         if (
-          !isPointOnGroundCarriageway(lx, lz, 1.1, false) &&
-          !isPointOnGroundCarriageway(rx, rz, 1.1, false)
+          !isPointOnGroundCarriageway(lx, lz, 1.3, false) &&
+          !isPointOnGroundCarriageway(rx, rz, 1.3, false)
         ) {
           break;
         }
@@ -3107,30 +3149,117 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       }
 
       const g = new THREE.Group();
-      g.position.set(fx, 0, fz);
-      g.rotation.y = fb.yaw;
+      g.position.set(fx, fb.baseY ?? 0, fz);
+      g.rotation.y = bridgeYaw;
 
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(span, 0.65, fb.width), fbDeckMat);
-      deck.position.y = 5.75;
+      // Reinforced concrete box-girder bridge deck + subtle white fascia side beams
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(span, 0.72, fb.width), fbDeckMat);
+      deck.position.y = 5.78;
       deck.castShadow = !isSoftwareGPU;
+      deck.receiveShadow = true;
       g.add(deck);
 
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(span, 0.22, fb.width + 0.5), fbRoofMat);
-      canopy.position.y = 8.45;
+      // Arched corrugated blue-grey & white roof canopy with steel portal ribs
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(span + 0.6, 0.20, fb.width + 0.8), fbRoofMat);
+      canopy.position.y = 8.58;
       g.add(canopy);
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(span + 0.6, 0.22, fb.width * 0.42), fbWhiteMat);
+      ridge.position.y = 8.76;
+      g.add(ridge);
 
-      // Side handrails along footbridge
+      // Warm interior ceiling strip light along footbridge soffit (glows at sunset/night!)
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(span - 2.0, 0.08, 0.36), fbLightMat);
+      strip.position.y = 8.42;
+      g.add(strip);
+
+      // Tinted glass side enclosures + stainless steel horizontal handrails + portal ribs
       for (const rz of [-fb.width * 0.48, fb.width * 0.48]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(span, 1.15, 0.14), fbDeckMat);
-        rail.position.set(0, 6.55, rz);
-        g.add(rail);
+        const lowerRail = new THREE.Mesh(new THREE.BoxGeometry(span, 0.42, 0.14), fbWhiteMat);
+        lowerRail.position.set(0, 6.32, rz);
+        g.add(lowerRail);
+        const glassWall = new THREE.Mesh(new THREE.BoxGeometry(span - 0.6, 1.05, 0.06), fbGlassMat);
+        glassWall.position.set(0, 7.05, rz);
+        g.add(glassWall);
+        const topHandrail = new THREE.Mesh(new THREE.BoxGeometry(span, 0.07, 0.09), poleMat);
+        topHandrail.position.set(0, 7.60, rz);
+        g.add(topHandrail);
       }
-      // Twin concrete support columns strictly on sidewalks outside carriageway
-      for (const sx of [-span * 0.48, span * 0.48]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.7, fb.width * 0.75), concretePierMat);
-        col.position.set(sx, 2.85, 0);
+
+      const ribCount = Math.max(5, Math.round(span / 4.8));
+      for (let ri = 0; ri < ribCount; ri++) {
+        const rxLocal = -span * 0.47 + (ri / (ribCount - 1)) * span * 0.94;
+        for (const rz of [-fb.width * 0.48, fb.width * 0.48]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.55, 0.12), poleMat);
+          post.position.set(rxLocal, 7.30, rz);
+          g.add(post);
+        }
+      }
+
+      // Twin concrete support piers + optional glass-shaft accessible elevator (lift) towers & covered stair ramps on sidewalks
+      for (const side of [-1, 1]) {
+        const sxLocal = side * span * 0.48;
+        const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, 5.72, fb.width * 0.72), concretePierMat);
+        col.position.set(sxLocal, 2.86, 0);
         g.add(col);
+
+        const worldEndX = fx + cosY * (side * (span * 0.5 + 2.2));
+        const worldEndZ = fz - sinY * (side * (span * 0.5 + 2.2));
+        if (fb.hasLift && !isPointOnGroundCarriageway(worldEndX, worldEndZ, 1.8, false)) {
+          // Accessible HK glass-and-steel footbridge elevator shaft (seen in IMG_4845 & 204319!)
+          const liftX = side * (span * 0.5 + 1.55);
+          const liftFrame = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8.8, 2.4), fbGlassMat);
+          liftFrame.position.set(liftX, 4.4, 0);
+          g.add(liftFrame);
+          const liftCap = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.65, 2.7), fbRoofMat);
+          liftCap.position.set(liftX, 8.95, 0);
+          g.add(liftCap);
+          for (const [cx, cz] of [[-1.15, -1.15], [1.15, -1.15], [-1.15, 1.15], [1.15, 1.15]]) {
+            const lPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 8.8, 0.14), poleMat);
+            lPost.position.set(liftX + cx, 4.4, cz);
+            g.add(lPost);
+          }
+        }
+
+        // Covered side staircase ramp descending parallel to sidewalk (only if sidewalk is clear!)
+        const stairX = fx + cosY * sxLocal + sinY * 4.8;
+        const stairZ = fz - sinY * sxLocal + cosY * 4.8;
+        if (!isPointOnGroundCarriageway(stairX, stairZ, 2.2, false)) {
+          const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 9.8), fbDeckMat);
+          ramp.position.set(sxLocal, 2.95, 4.9);
+          ramp.rotation.x = 0.58;
+          g.add(ramp);
+          const rampRoof = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 10.2), fbRoofMat);
+          rampRoof.position.set(sxLocal, 5.45, 4.9);
+          rampRoof.rotation.x = 0.58;
+          g.add(rampRoof);
+        }
       }
+
+      // Signature Cable-Stayed A-Frame Pylon & Steel Suspension Cables (Olympic Station Footbridge — IMG_4845!)
+      if (fb.cableStayed) {
+        const pylonH = 19.5;
+        for (const pz of [-fb.width * 0.58, fb.width * 0.58]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, pylonH, 8), fbWhiteMat);
+          leg.position.set(0, pylonH * 0.5, pz * 0.72);
+          leg.rotation.x = pz > 0 ? 0.14 : -0.14;
+          g.add(leg);
+        }
+        const crossTie = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, fb.width * 0.9), fbWhiteMat);
+        crossTie.position.set(0, pylonH - 2.2, 0);
+        g.add(crossTie);
+        // Diagonal steel stay cables fanning from pylon top to deck edges
+        for (const cx of [-span * 0.38, -span * 0.24, -span * 0.12, span * 0.12, span * 0.24, span * 0.38]) {
+          for (const cz of [-fb.width * 0.46, fb.width * 0.46]) {
+            const dy = pylonH - 1.2 - 6.1;
+            const cLen = Math.hypot(cx, dy);
+            const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, cLen, 5), poleMat);
+            cable.position.set(cx * 0.5, 6.1 + dy * 0.5, cz);
+            cable.rotation.z = Math.atan2(cx, dy);
+            g.add(cable);
+          }
+        }
+      }
+
       scene.add(g);
     }
   }
@@ -3498,11 +3627,13 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     activePreset = preset;
     lastSignalUpdateSim = -999;
     lastLampUpdateSim = -999;
+    infraHandles.setLightingMode(preset);
     if (preset === 'day') {
       // Strict photorealistic daylight: ONLY streetlights & red traffic lights emit subtle localized glow (~30% of sun)
       for (const m of facadeEmissiveMats) m.emissiveIntensity = 0.0;
       for (const m of neonMats) m.emissiveIntensity = 0.0;
       for (const m of gantrySignMats) m.emissiveIntensity = 0.0;
+      for (const m of footbridgeLightMats) m.emissiveIntensity = 0.08;
       lampHeadMat.emissiveIntensity = 1.15;
       lampHaloPointsMat.opacity = 0.34;
       redHaloPointsMat.opacity = 0.46;
@@ -3510,6 +3641,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       for (const m of facadeEmissiveMats) m.emissiveIntensity = 0.85;
       for (const m of neonMats) m.emissiveIntensity = 1.5;
       for (const m of gantrySignMats) m.emissiveIntensity = 0.25;
+      for (const m of footbridgeLightMats) m.emissiveIntensity = 1.35;
       lampHeadMat.emissiveIntensity = 2.0;
       lampHaloPointsMat.opacity = 0.58;
       redHaloPointsMat.opacity = 0.68;
@@ -3517,6 +3649,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       for (const m of facadeEmissiveMats) m.emissiveIntensity = 1.75;
       for (const m of neonMats) m.emissiveIntensity = 2.6;
       for (const m of gantrySignMats) m.emissiveIntensity = 0.55;
+      for (const m of footbridgeLightMats) m.emissiveIntensity = 2.4;
       lampHeadMat.emissiveIntensity = 3.1;
       lampHaloPointsMat.opacity = 0.82;
       redHaloPointsMat.opacity = 0.86;

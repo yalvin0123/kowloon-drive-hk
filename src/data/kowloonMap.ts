@@ -11,7 +11,9 @@ import type {
   IntersectionRoadRef,
   RoadDef,
   RoadsideSignDef,
+  RoadStencilDef,
   RoundaboutDef,
+  SchoolCampusDef,
   SignalPhase,
   SlowMarkingDef,
   SpeedCameraDef,
@@ -166,12 +168,12 @@ export const KOWLOON_ZONES: ZoneDef[] = [
   { id: 'wkcd_park', name: 'West Kowloon Art Park', kind: 'park', noRoad: false, poly: rectLL(22.2990, 22.3022, 114.1544, 114.1602) },
   // Mei Foo / Lai Chi Kok Park (Stage III & Sports Ground — matching 3D aerial view!)
   { id: 'lck_park_west', name: 'Lai Chi Kok Park · 荔枝角公園', kind: 'park', noRoad: true, poly: rectLL(22.3348, 22.3385, 114.1334, 114.1359) },
-  { id: 'lck_park_sports', name: 'Lai Chi Kok Park Sports Ground · 荔枝角公園運動場', kind: 'stadium', noRoad: true, poly: rectLL(22.3386, 22.3404, 114.1368, 114.1394) },
+  { id: 'lck_park_sports', name: 'Lai Chi Kok Park Sports Ground · 荔枝角公園運動場', kind: 'stadium', noRoad: true, poly: rectLL(22.3405, 22.3420, 114.1368, 114.1394) },
   // Cheung Sha Wan Sports Ground & Playgrounds (exact from 3D aerial screenshots!)
   { id: 'ssp_sports_ground', name: 'Sham Shui Po Sports Ground · 深水埗運動場', kind: 'stadium', noRoad: true, poly: rectLL(22.3358, 22.3375, 114.1512, 114.1536) },
-  { id: 'csw_playground', name: 'Cheung Sha Wan Playground · 長沙灣遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3345, 22.3356, 114.1541, 114.1558) },
-  { id: 'hing_wah_playground', name: 'Hing Wah Street Playground · 興華街遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3371, 22.3381, 114.1542, 114.1554) },
-  { id: 'mk_stadium', name: 'Mong Kok Stadium · 旺角大球場', kind: 'stadium', noRoad: true, poly: rectLL(22.3246, 22.3261, 114.1706, 114.1736) },
+  { id: 'csw_playground', name: 'Cheung Sha Wan Playground · 長沙灣遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3341, 22.3350, 114.1551, 114.1563) },
+  { id: 'hing_wah_playground', name: 'Hing Wah Street Playground · 興華街遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3368, 22.3376, 114.1546, 114.1556) },
+  { id: 'mk_stadium', name: 'Mong Kok Stadium · 旺角大球場', kind: 'stadium', noRoad: true, poly: rectLL(22.3254, 22.3268, 114.1715, 114.1737) },
   { id: 'garden_hill', name: 'Garden Hill · 嘉頓山', kind: 'hill', noRoad: true, poly: rectLL(22.3320, 22.3365, 114.1632, 114.1666) },
   { id: 'kings_park', name: "King's Park · 京士柏", kind: 'hill', noRoad: true, poly: rectLL(22.3088, 22.3140, 114.1722, 114.1765) },
   { id: 'signal_hill', name: 'Signal Hill Garden', kind: 'park', noRoad: true, poly: rectLL(22.2958, 22.2970, 114.1734, 114.1748) },
@@ -179,11 +181,19 @@ export const KOWLOON_ZONES: ZoneDef[] = [
   { id: 'ssp_park', name: 'Sham Shui Po Park · 深水埗公園', kind: 'park', noRoad: true, poly: rectLL(22.3316, 22.3332, 114.1542, 114.1558) },
   { id: 'tst_plaza', name: 'TST Waterfront Cultural Plaza', kind: 'landmark', noRoad: true, poly: rectLL(22.2927, 22.2943, 114.1684, 114.1730) },
   { id: 'coliseum_zone', name: 'Hong Kong Coliseum', kind: 'landmark', noRoad: true, poly: rectLL(22.3007, 22.3025, 114.1810, 114.1832) },
+  { id: 'polyu_zone', name: 'HK PolyU · 香港理工大學', kind: 'landmark', noRoad: true, poly: rectLL(22.3037, 22.3048, 114.1788, 114.1803) },
   { id: 'tin_hau_zone', name: 'Yau Ma Tei Tin Hau Temple', kind: 'landmark', noRoad: true, poly: rectLL(22.3100, 22.3111, 114.1695, 114.1707) },
   { id: 'csw_estate_zone', name: 'Cheung Sha Wan Estate · 長沙灣邨', kind: 'landmark', noRoad: true, poly: rectLL(22.3328, 22.3343, 114.1558, 114.1578) },
   { id: 'hk_ind_zone', name: 'HK Industrial Centre · 香港工業中心', kind: 'landmark', noRoad: true, poly: rectLL(22.3378, 22.3390, 114.1468, 114.1484) },
   { id: 'peninsula_zone', name: 'The Peninsula HK · 半島酒店', kind: 'landmark', noRoad: true, poly: rectLL(22.2951, 22.2959, 114.1706, 114.1716) },
   { id: 'csw_govt_zone', name: 'CSW Govt Offices · 長沙灣政府合署', kind: 'landmark', noRoad: true, poly: rectLL(22.3311, 22.3319, 114.1599, 114.1609) },
+  // Authentic Hong Kong School Campus Zones (matched to Drive upscaled aerial references)
+  { id: 'school_keifook', name: 'SKH Kei Fook Primary School · 聖公會基福小學', kind: 'landmark', noRoad: true, poly: rectLL(22.3354, 22.3362, 114.1536, 114.1546) },
+  { id: 'school_csw_catholic', name: 'CSW Catholic Secondary · 長沙灣天主教英文中學', kind: 'landmark', noRoad: true, poly: rectLL(22.3329, 22.3337, 114.1578, 114.1588) },
+  { id: 'school_hingwah_n', name: 'Cheung Sha Wan School Complex · 長沙灣校舍群', kind: 'landmark', noRoad: true, poly: rectLL(22.3388, 22.3396, 114.1537, 114.1547) },
+  { id: 'school_namcheong', name: 'Nam Cheong Millennium School · 英華書院/南昌校舍', kind: 'landmark', noRoad: true, poly: rectLL(22.3260, 22.3269, 114.1497, 114.1508) },
+  { id: 'school_kingspark', name: 'Wah Yan / Kings Park Campus · 九龍華仁/京士柏校舍', kind: 'landmark', noRoad: true, poly: rectLL(22.3077, 22.3086, 114.1743, 114.1754) },
+  { id: 'school_meifoo', name: 'Mei Foo Secondary Campus · 美孚/荔枝角中學', kind: 'landmark', noRoad: true, poly: rectLL(22.3392, 22.3399, 114.1404, 114.1414) },
 ];
 
 export const PARK_ZONES = KOWLOON_ZONES.filter((z) => z.kind === 'park' || z.kind === 'hill' || z.kind === 'stadium');
@@ -1990,13 +2000,138 @@ export const KOWLOON_TRANSIT_PROPS: TransitPropDef[] = [
   { kind: 'taxi_stand', lat: 22.2956, lon: 114.1715, yaw: -1.45, labelZh: '半島酒店的士站', labelEn: 'Urban Taxi' },
 ];
 
-// Authentic Hong Kong Covered Pedestrian Footbridges
+// Authentic Hong Kong Covered Pedestrian Footbridges (matching Drive upscaled aerial references!)
 export const KOWLOON_FOOTBRIDGES: FootbridgeDef[] = [
-  { lat: 22.3365, lon: 114.1422, yaw: 0.04, span: 30, width: 3.6, label: '美孚行人天橋 Mei Foo Footbridge' },
-  { lat: 22.3371, lon: 114.1404, yaw: 0.12, span: 32, width: 3.4, label: '美孚港鐵天橋 Mei Foo Walkway' },
-  { lat: 22.3358, lon: 114.1559, yaw: -0.78, span: 30, width: 3.6, label: '長沙灣道元州邨天橋 Un Chau Footbridge' },
-  { lat: 22.3346, lon: 114.1576, yaw: -0.78, span: 30, width: 3.6, label: '東京街行人天橋 Tonkin St Footbridge' },
-  { lat: 22.3193, lon: 114.1694, yaw: 0.14, span: 30, width: 4.0, label: '旺角道行人天橋 Mong Kok Footbridge' },
+  { lat: 22.3365, lon: 114.1422, yaw: 0.04, span: 30, width: 3.6, label: '美孚行人天橋 Mei Foo Footbridge', hasLift: true },
+  { lat: 22.3371, lon: 114.1404, yaw: 0.12, span: 32, width: 3.4, label: '美孚港鐵天橋 Mei Foo Walkway', hasLift: true },
+  { lat: 22.3355, lon: 114.1563, yaw: -0.78, span: 30, width: 3.6, label: '長沙灣道元州邨天橋 Un Chau Footbridge', hasLift: true },
+  { lat: 22.3364, lon: 114.1550, yaw: -0.78, span: 30, width: 3.5, label: '基福小學行人天橋 SKH Kei Fook Footbridge', hasLift: true },
+  { lat: 22.3346, lon: 114.1576, yaw: -0.78, span: 30, width: 3.6, label: '東京街行人天橋 Tonkin St Footbridge', hasLift: true },
+  { lat: 22.3335, lon: 114.1590, yaw: -0.78, span: 30, width: 3.5, label: '麗閣邨行人天橋 Lai Kok Footbridge', hasLift: false },
+  { lat: 22.3266, lon: 114.1513, yaw: 0.42, span: 34, width: 3.8, label: '南昌公園行人天橋 Nam Cheong Park Footbridge', hasLift: true },
+  { lat: 22.3178, lon: 114.1555, yaw: 0.28, span: 36, width: 4.0, label: '奧運站斜拉行人天橋 Olympic Station Cable-Stayed Footbridge', cableStayed: true, hasLift: true },
+  { lat: 22.3204, lon: 114.1692, yaw: 0.14, span: 30, width: 4.0, label: '旺角道行人天橋 Mong Kok Footbridge', hasLift: true },
+];
+
+// Authentic Hong Kong School Campuses (U/L-shaped concrete blocks, curved assembly halls & colorful outdoor courts)
+export const KOWLOON_SCHOOLS: SchoolCampusDef[] = [
+  {
+    id: 'school_keifook',
+    nameZh: '聖公會基福小學',
+    nameEn: 'SKH KEI FOOK PRIMARY SCHOOL',
+    lat: 22.3358,
+    lon: 114.1541,
+    yaw: 0.72,
+    width: 54,
+    depth: 44,
+    height: 21,
+    courtTheme: 'green_red',
+    accentHex: 0x2b8ea6,
+    hasCurvedHall: true,
+    hasRooftopCourt: true,
+  },
+  {
+    id: 'school_csw_catholic',
+    nameZh: '長沙灣天主教英文中學',
+    nameEn: 'CSW CATHOLIC SECONDARY SCHOOL',
+    lat: 22.3333,
+    lon: 114.1583,
+    yaw: 0.72,
+    width: 56,
+    depth: 46,
+    height: 23,
+    courtTheme: 'blue_red',
+    accentHex: 0x3b82a8,
+    hasCurvedHall: false,
+    hasRooftopCourt: true,
+  },
+  {
+    id: 'school_hingwah_n',
+    nameZh: '佛教大雄中學 / 聖母玫瑰書院',
+    nameEn: 'BUDDHIST TAI HUNG COLLEGE',
+    lat: 22.3392,
+    lon: 114.1542,
+    yaw: 0.72,
+    width: 54,
+    depth: 44,
+    height: 22,
+    courtTheme: 'green_red',
+    accentHex: 0x329276,
+    hasCurvedHall: true,
+    hasRooftopCourt: false,
+  },
+  {
+    id: 'school_namcheong',
+    nameZh: '英華書院 (南昌校舍)',
+    nameEn: 'YING WA COLLEGE · NAM CHEONG',
+    lat: 22.32645,
+    lon: 114.15025,
+    yaw: 0.48,
+    width: 58,
+    depth: 46,
+    height: 24,
+    courtTheme: 'blue_red',
+    accentHex: 0x2a88b8,
+    hasCurvedHall: true,
+    hasRooftopCourt: true,
+  },
+  {
+    id: 'school_kingspark',
+    nameZh: '九龍華仁書院 / 循道中學',
+    nameEn: 'WAH YAN COLLEGE KOWLOON',
+    lat: 22.30815,
+    lon: 114.17485,
+    yaw: 0.14,
+    width: 58,
+    depth: 46,
+    height: 21,
+    courtTheme: 'blue_red',
+    accentHex: 0xc26342,
+    hasCurvedHall: false,
+    hasRooftopCourt: false,
+  },
+  {
+    id: 'school_meifoo',
+    nameZh: '保良局唐乃勤初中書院',
+    nameEn: 'PLK TONG NAI KAN COLLEGE · MEI FOO',
+    lat: 22.33955,
+    lon: 114.1409,
+    yaw: 0.25,
+    width: 52,
+    depth: 42,
+    height: 22,
+    courtTheme: 'green_red',
+    accentHex: 0x2f85a0,
+    hasCurvedHall: true,
+    hasRooftopCourt: false,
+  },
+];
+
+// Painted Hong Kong Tarmac Speed Limit Numerals (50/70/80) & Diagonal Chevron Gore / Deck Markings
+export const KOWLOON_ROAD_STENCILS: RoadStencilDef[] = [
+  // 50 km/h urban avenues (Nathan Rd, Salisbury Rd, Cheung Sha Wan Rd, Lai Chi Kok Rd)
+  { kind: 'speed_50', lat: 22.2970, lon: 114.1721, yaw: 0.04, width: 3.2, length: 5.2 },
+  { kind: 'speed_50', lat: 22.2951, lon: 114.1715, yaw: -1.45, width: 3.2, length: 5.2 },
+  { kind: 'speed_50', lat: 22.3160, lon: 114.1700, yaw: 0.13, width: 3.2, length: 5.2 },
+  { kind: 'speed_50', lat: 22.3338, lon: 114.1586, yaw: 0.72, width: 3.2, length: 5.2 },
+  { kind: 'speed_50', lat: 22.3376, lon: 114.1489, yaw: 1.38, width: 3.2, length: 5.2 },
+  { kind: 'speed_50', lat: 22.3365, lon: 114.1429, yaw: 1.48, width: 3.2, length: 5.2 },
+  // 70 km/h Kwai Chung Rd Flyover & Princess Margaret Rd (matching Drive 204530 & IMG_4851!)
+  { kind: 'speed_70', lat: 22.3370, lon: 114.1400, yaw: 1.48, baseY: 7.6, width: 3.4, length: 5.8 },
+  { kind: 'speed_70', lat: 22.3373, lon: 114.1376, yaw: 1.48, baseY: 6.4, width: 3.4, length: 5.8 },
+  { kind: 'speed_70', lat: 22.3125, lon: 114.1788, yaw: 0.14, width: 3.4, length: 5.6 },
+  // 80 km/h West Kowloon Highway, Route 8 Tsing Sha Hwy & West Kowloon Corridor (matching IMG_4845!)
+  { kind: 'speed_80', lat: 22.3095, lon: 114.1576, yaw: 0.16, width: 3.6, length: 6.2 },
+  { kind: 'speed_80', lat: 22.3195, lon: 114.1549, yaw: 0.34, width: 3.6, length: 6.2 },
+  { kind: 'speed_80', lat: 22.3372, lon: 114.1448, yaw: 0.04, baseY: 8.8, width: 3.6, length: 6.2 },
+  { kind: 'speed_80', lat: 22.3250, lon: 114.1572, yaw: 0.68, baseY: 6.8, width: 3.5, length: 6.0 },
+  // Diagonal white chevron gore zones at flyover ramp merges/splits (IMG_4845, IMG_4850, IMG_4851)
+  { kind: 'chevron_white', lat: 22.3359, lon: 114.1457, yaw: 1.38, baseY: 0.06, width: 4.2, length: 18 },
+  { kind: 'chevron_white', lat: 22.3324, lon: 114.1462, yaw: 0.36, baseY: 0.06, width: 4.4, length: 20 },
+  { kind: 'chevron_white', lat: 22.3145, lon: 114.1648, yaw: 0.62, baseY: 0.06, width: 4.0, length: 16 },
+  { kind: 'chevron_white', lat: 22.3374, lon: 114.1370, yaw: 1.48, baseY: 5.8, width: 3.6, length: 16 },
+  // Iconic yellow hatched bridge deck safety marking on Route 8 Tsing Sha Hwy (exact from Screenshot 204451!)
+  { kind: 'chevron_yellow', lat: 22.3368, lon: 114.14485, yaw: 0.04, baseY: 8.8, width: 3.2, length: 26 },
 ];
 
 // Hong Kong Transport Department Speed Enforcement Cameras
@@ -2156,7 +2291,7 @@ export const KOWLOON_LANDMARKS: LandmarkPointDef[] = [
   mkLandmark('mplus', 'M+ Museum', 22.3003, 114.1600, 42),
   mkLandmark('palacemuseum', 'HK Palace Museum', 22.3014, 114.1570, 32),
   mkLandmark('langham', 'Langham Place', 22.3182, 114.1688, 32),
-  mkLandmark('mkstadium', 'Mong Kok Stadium', 22.3253, 114.1726, 60),
+  mkLandmark('mkstadium', 'Mong Kok Stadium', 22.3261, 114.1726, 62),
   mkLandmark('coliseum', 'Hong Kong Coliseum', 22.3020, 114.1816, 40),
   mkLandmark('polyu', 'HK PolyU', 22.3042, 114.1795, 52),
   // Mei Foo · Lai Chi Kok · Cheung Sha Wan 3D Aerial Reference Landmarks
@@ -2179,6 +2314,13 @@ export const KOWLOON_LANDMARKS: LandmarkPointDef[] = [
   mkLandmark('un_chau_estate', 'Un Chau Estate', 22.3368, 114.1566, 48),
   mkLandmark('csw_estate', 'Cheung Sha Wan Estate', 22.3335, 114.1568, 40),
   mkLandmark('csw_gov_offices', 'CSW Govt Offices', 22.3315, 114.1604, 28),
+  // Authentic Kowloon School Campuses
+  mkLandmark('school_keifook', 'SKH Kei Fook Primary', 22.3358, 114.1541, 36),
+  mkLandmark('school_csw_catholic', 'CSW Catholic Secondary', 22.3333, 114.1583, 36),
+  mkLandmark('school_hingwah_n', 'Buddhist Tai Hung College', 22.3392, 114.1542, 36),
+  mkLandmark('school_namcheong', 'Ying Wa College Nam Cheong', 22.32645, 114.15025, 38),
+  mkLandmark('school_kingspark', 'Wah Yan College Kowloon', 22.30815, 114.17485, 38),
+  mkLandmark('school_meifoo', 'PLK Tong Nai Kan College', 22.33955, 114.1409, 34),
 ];
 
 export interface HeightZoneDef {

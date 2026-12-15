@@ -229,7 +229,7 @@ function weatherPaintedMarkings(ctx: CanvasRenderingContext2D, S: number, seedIn
  * world-space micro-asphalt detail shader for crisp tiny dense mineral stones!).
  */
 export function createAsphaltTextures(): PBRTextureSet {
-  const S = 512;
+  const S = 1024;
   const [c, ctx] = makeCanvas(S, S);
   const [hc, hctx] = makeCanvas(S, S);
   const [rc, rctx] = makeCanvas(S, S);
@@ -239,82 +239,126 @@ export function createAsphaltTextures(): PBRTextureSet {
   // Subtle worn dark rubber tire tracks along inner & outer HK lanes
   const lanes = [S * 0.2, S * 0.35, S * 0.65, S * 0.8];
   for (const lx of lanes) {
-    const gA = ctx.createLinearGradient(lx - 28, 0, lx + 28, 0);
+    const gA = ctx.createLinearGradient(lx - 56, 0, lx + 56, 0);
     gA.addColorStop(0, 'rgba(14,16,20,0)');
-    gA.addColorStop(0.5, 'rgba(14,16,20,0.20)');
+    gA.addColorStop(0.5, 'rgba(14,16,20,0.22)');
     gA.addColorStop(1, 'rgba(14,16,20,0)');
     ctx.fillStyle = gA;
-    ctx.fillRect(lx - 28, 0, 56, S);
+    ctx.fillRect(lx - 56, 0, 112, S);
 
-    const gR = rctx.createLinearGradient(lx - 28, 0, lx + 28, 0);
-    gR.addColorStop(0, 'rgba(162,162,162,0)');
-    gR.addColorStop(0.5, 'rgba(162,162,162,0.40)');
-    gR.addColorStop(1, 'rgba(162,162,162,0)');
+    const gR = rctx.createLinearGradient(lx - 56, 0, lx + 56, 0);
+    gR.addColorStop(0, 'rgba(158,158,158,0)');
+    gR.addColorStop(0.5, 'rgba(158,158,158,0.42)');
+    gR.addColorStop(1, 'rgba(158,158,158,0)');
     rctx.fillStyle = gR;
-    rctx.fillRect(lx - 28, 0, 56, S);
+    rctx.fillRect(lx - 56, 0, 112, S);
   }
 
-  // Sealed bitumen center joint
-  ctx.strokeStyle = 'rgba(14,16,20,0.58)';
-  ctx.lineWidth = 2.5;
+  // Subtle bitumen paving joints & organic tar crack repairs (from upscaled Kowloon street photos!)
+  ctx.strokeStyle = 'rgba(16,18,22,0.52)';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(S * 0.5, 0);
   ctx.lineTo(S * 0.5, S);
   ctx.stroke();
 
+  ctx.strokeStyle = 'rgba(20,22,26,0.34)';
+  ctx.lineWidth = 2.5;
+  for (const seamX of [S * 0.275, S * 0.725]) {
+    ctx.beginPath();
+    ctx.moveTo(seamX, 0);
+    ctx.lineTo(seamX, S);
+    ctx.stroke();
+  }
+
+  // Cast-iron Hong Kong stormwater gully grates along both road gutters + utility manhole covers
+  const drawGullyGrate = (gx: number, gy: number) => {
+    ctx.fillStyle = '#252930';
+    ctx.fillRect(gx, gy, 18, 36);
+    ctx.strokeStyle = '#4e545e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gx, gy, 18, 36);
+    ctx.fillStyle = '#0e1116';
+    for (let bar = gy + 4; bar < gy + 33; bar += 5) {
+      ctx.fillRect(gx + 3, bar, 12, 2.5);
+    }
+    hctx.fillStyle = '#383838';
+    hctx.fillRect(gx, gy, 18, 36);
+    rctx.fillStyle = '#888888';
+    rctx.fillRect(gx, gy, 18, 36);
+  };
+  for (const gy of [180, 690]) {
+    drawGullyGrate(2, gy);
+    drawGullyGrate(S - 20, gy);
+  }
+  // Subtle circular cast-iron DSD utility manhole cover in kerb lane
+  for (const [mx, my] of [[S * 0.14, 420], [S * 0.86, 860]]) {
+    ctx.fillStyle = '#343942';
+    ctx.beginPath();
+    ctx.arc(mx, my, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#525864';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    hctx.fillStyle = '#606060';
+    hctx.beginPath();
+    hctx.arc(mx, my, 16, 0, Math.PI * 2);
+    hctx.fill();
+  }
+
   // Hong Kong Double Yellow No-Stopping Curb Lines
-  ctx.fillStyle = '#e7b51c';
-  ctx.fillRect(10, 0, 6, S);
-  ctx.fillRect(20, 0, 6, S);
-  ctx.fillRect(S - 26, 0, 6, S);
-  ctx.fillRect(S - 16, 0, 6, S);
+  ctx.fillStyle = '#ebb818';
+  ctx.fillRect(22, 0, 11, S);
+  ctx.fillRect(40, 0, 11, S);
+  ctx.fillRect(S - 51, 0, 11, S);
+  ctx.fillRect(S - 33, 0, 11, S);
 
   // Center double white solid divider
-  ctx.fillStyle = '#eceff4';
-  ctx.fillRect(S * 0.5 - 6, 0, 4, S);
-  ctx.fillRect(S * 0.5 + 2, 0, 4, S);
+  ctx.fillStyle = '#eef2f7';
+  ctx.fillRect(S * 0.5 - 12, 0, 8, S);
+  ctx.fillRect(S * 0.5 + 4, 0, 8, S);
 
   // Dashed white HK lane dividers
-  ctx.fillStyle = '#e2e6ed';
-  for (let y = 18; y < S; y += 92) {
-    ctx.fillRect(S * 0.275 - 3, y, 6, 48);
-    ctx.fillRect(S * 0.725 - 3, y, 6, 48);
+  ctx.fillStyle = '#e6eaf0';
+  for (let y = 36; y < S; y += 184) {
+    ctx.fillRect(S * 0.275 - 6, y, 12, 96);
+    ctx.fillRect(S * 0.725 - 6, y, 12, 96);
   }
 
   weatherPaintedMarkings(ctx, S, 7711);
 
   rctx.fillStyle = '#a8a8a8';
-  rctx.fillRect(10, 0, 16, S);
-  rctx.fillRect(S - 26, 0, 16, S);
-  rctx.fillRect(S * 0.5 - 6, 0, 12, S);
+  rctx.fillRect(22, 0, 30, S);
+  rctx.fillRect(S - 52, 0, 30, S);
+  rctx.fillRect(S * 0.5 - 12, 0, 24, S);
 
   return {
-    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 12),
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 16),
     normalMap: heightCanvasToNormalTexture(hc, 1.5, 1, 1),
     roughnessMap: configureTexture(new THREE.CanvasTexture(rc), 1, 1, false, 8),
   };
 }
 
 /**
- * Hong Kong Yellow Box Junction PBR texture set (512x512).
+ * Hong Kong Yellow Box Junction PBR texture set (1024x1024 crisp amber diamond grid + double white stop lines).
  */
 export function createYellowBoxTextures(): PBRTextureSet {
-  const S = 512;
+  const S = 1024;
   const [c, ctx] = makeCanvas(S, S);
   const [hc, hctx] = makeCanvas(S, S);
   const [rc, rctx] = makeCanvas(S, S);
 
   paintCoarseAsphaltBase(ctx, hctx, rctx, S, 2441, 45);
 
-  const pad = 42;
+  const pad = 76;
   ctx.save();
   ctx.beginPath();
   ctx.rect(pad, pad, S - pad * 2, S - pad * 2);
   ctx.clip();
 
-  ctx.strokeStyle = 'rgba(238, 190, 24, 0.88)';
-  ctx.lineWidth = 10;
-  for (let k = -S; k < S * 2; k += 54) {
+  ctx.strokeStyle = 'rgba(244, 194, 20, 0.92)';
+  ctx.lineWidth = 18;
+  for (let k = -S; k < S * 2; k += 104) {
     ctx.beginPath();
     ctx.moveTo(k, 0);
     ctx.lineTo(k + S, S);
@@ -327,21 +371,21 @@ export function createYellowBoxTextures(): PBRTextureSet {
   }
   ctx.restore();
 
-  ctx.strokeStyle = 'rgba(242, 196, 28, 0.94)';
-  ctx.lineWidth = 13;
+  ctx.strokeStyle = 'rgba(248, 200, 24, 0.96)';
+  ctx.lineWidth = 24;
   ctx.strokeRect(pad, pad, S - pad * 2, S - pad * 2);
 
-  // White stop lines outside the box
-  ctx.fillStyle = 'rgba(240,244,248,0.92)';
-  ctx.fillRect(pad, 10, S - pad * 2, 11);
-  ctx.fillRect(pad, S - 21, S - pad * 2, 11);
-  ctx.fillRect(10, pad, 11, S - pad * 2);
-  ctx.fillRect(S - 21, pad, 11, S - pad * 2);
+  // Crisp HK double white stop lines outside the yellow box
+  ctx.fillStyle = 'rgba(242,246,250,0.94)';
+  ctx.fillRect(pad, 18, S - pad * 2, 18);
+  ctx.fillRect(pad, S - 36, S - pad * 2, 18);
+  ctx.fillRect(18, pad, 18, S - pad * 2);
+  ctx.fillRect(S - 36, pad, 18, S - pad * 2);
 
   weatherPaintedMarkings(ctx, S, 3191);
 
   return {
-    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 8),
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 12),
     normalMap: heightCanvasToNormalTexture(hc, 1.4, 1, 1),
     roughnessMap: configureTexture(new THREE.CanvasTexture(rc), 1, 1, false, 8),
   };
@@ -514,56 +558,105 @@ export function createCarbonTextures(): PBRTextureSet {
 }
 
 /**
- * Lush Kowloon Park & roadside verge grass texture.
+ * Lush Kowloon Park & roadside verge subtropical manicured lawn texture (512x512).
  */
 export function createGrassTexture(): THREE.CanvasTexture {
-  const S = 256;
+  const S = 512;
   const [c, ctx] = makeCanvas(S, S);
-  ctx.fillStyle = '#3e6b2c';
+  ctx.fillStyle = '#3f6f2c';
   ctx.fillRect(0, 0, S, S);
   let seed = 881;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 6500; i++) {
+  // Soft organic sunlight & clover patches
+  for (let i = 0; i < 48; i++) {
+    const px = rnd() * S;
+    const py = rnd() * S;
+    const pr = 24 + rnd() * 52;
+    const gr = ctx.createRadialGradient(px, py, 2, px, py, pr);
+    const bright = rnd() > 0.45;
+    gr.addColorStop(0, bright ? 'rgba(104,158,56,0.22)' : 'rgba(34,68,24,0.20)');
+    gr.addColorStop(1, 'rgba(63,111,44,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  }
+  // Dense crisp grass blades
+  for (let i = 0; i < 18000; i++) {
     const x = rnd() * S;
     const y = rnd() * S;
-    const g = 75 + Math.floor(rnd() * 68);
-    ctx.fillStyle = `rgb(${Math.floor(g * 0.54)},${g},${Math.floor(g * 0.34)})`;
-    ctx.fillRect(x, y, 2, 4);
+    const g = 78 + Math.floor(rnd() * 76);
+    ctx.fillStyle = `rgb(${Math.floor(g * 0.56)},${g},${Math.floor(g * 0.32)})`;
+    ctx.fillRect(x, y, 2, 4 + rnd() * 3);
   }
-  return configureTexture(new THREE.CanvasTexture(c), 12, 12, true, 8);
+  return configureTexture(new THREE.CanvasTexture(c), 12, 12, true, 12);
 }
 
 /**
- * Hong Kong concrete paving tile sidewalk texture + Sobel normal map.
+ * Authentic Hong Kong interlocking concrete eco-paver sidewalk texture (512x512) + Sobel normal map.
  */
 export function createSidewalkTextures(): PBRTextureSet {
-  const S = 256;
+  const S = 512;
   const [c, ctx] = makeCanvas(S, S);
   const [hc, hctx] = makeCanvas(S, S);
 
-  ctx.fillStyle = '#c4bfb6';
+  ctx.fillStyle = '#9a958d';
   ctx.fillRect(0, 0, S, S);
-  hctx.fillStyle = '#b4b4b4';
+  hctx.fillStyle = '#5a5a5a';
   hctx.fillRect(0, 0, S, S);
 
-  const tile = 32;
-  for (let y = 0; y < S; y += tile) {
-    for (let x = 0; x < S; x += tile) {
-      const shade = 184 + (((x * 7 + y * 13) % 15) - 7);
-      ctx.fillStyle = `rgb(${shade},${shade - 2},${shade - 6})`;
-      ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
-      hctx.strokeStyle = '#888888';
-      hctx.lineWidth = 1;
-      hctx.strokeRect(x, y, tile, tile);
+  let seed = 5519;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Running-bond Hong Kong concrete paving bricks (standard 200x100mm HK eco-paver module)
+  const bw = 64;
+  const bh = 32;
+  for (let row = 0; row < S / bh; row++) {
+    const y = row * bh;
+    const offX = (row % 2) * (bw * 0.5);
+    const isBandRow = row % 8 === 0;
+    for (let col = -1; col <= S / bw; col++) {
+      const x = col * bw + offX;
+      const v = rnd();
+      let r: number, g: number, b: number;
+      if (isBandRow) {
+        // Signature HK pale terracotta/buff accent band paver row
+        r = 186 + Math.floor(v * 18);
+        g = 166 + Math.floor(v * 16);
+        b = 148 + Math.floor(v * 14);
+      } else {
+        const shade = 174 + Math.floor(v * 24);
+        r = shade + 2;
+        g = shade;
+        b = shade - 4;
+      }
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+
+      // Subtle bevel highlight & height elevation
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x + 2, y + 2, bw - 4, 3);
+      hctx.fillStyle = `rgb(${180 + Math.floor(v * 22)},${180 + Math.floor(v * 22)},${180 + Math.floor(v * 22)})`;
+      hctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
     }
   }
 
+  // Fine mineral paver grit
+  for (let i = 0; i < 6000; i++) {
+    const gx = rnd() * S;
+    const gy = rnd() * S;
+    const dark = rnd() > 0.5;
+    ctx.fillStyle = dark ? 'rgba(40,38,36,0.09)' : 'rgba(245,242,238,0.09)';
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+
   return {
-    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 8),
-    normalMap: heightCanvasToNormalTexture(hc, 0.9, 1, 1),
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 12),
+    normalMap: heightCanvasToNormalTexture(hc, 1.35, 1, 1),
   };
 }
 
@@ -804,6 +897,60 @@ export function createFacadeTextureSet(style: FacadeStyle): PBRTextureSet {
 
       ectx.fillStyle = i % 2 === 0 ? '#ffe09e' : '#ffffff';
       ectx.fillRect(x + 18, 48, bw - 60, 26);
+    }
+  } else if (style === 'school') {
+    // Authentic Hong Kong Millennium / Standard School facade (IMG_4846, 204311, 204319, 204334):
+    // Clean off-white concrete spandrels, recessed open-air corridor galleries, classroom ribbon windows & teal-blue fins
+    ctx.fillStyle = '#ecebe5';
+    ctx.fillRect(0, 0, W, H);
+    const floors = 6;
+    const fh = H / floors;
+    for (let f = 0; f < floors; f++) {
+      const y = f * fh;
+      // Floor concrete spandrel band with turquoise-blue architectural accent stripe
+      ctx.fillStyle = '#e5e7e3';
+      ctx.fillRect(0, y + fh - 26, W, 26);
+      ctx.fillStyle = '#5a9db6';
+      ctx.fillRect(0, y + fh - 10, W, 6);
+      // Shaded recessed open-air corridor ceiling soffit
+      ctx.fillStyle = '#8b939b';
+      ctx.fillRect(0, y, W, 12);
+
+      const bays = 6;
+      const bw = W / bays;
+      for (let b = 0; b < bays; b++) {
+        const bx = b * bw;
+        ctx.fillStyle = '#dfe1dc';
+        ctx.fillRect(bx, y, 11, fh);
+
+        const wx = bx + 11;
+        const ww = bw - 14;
+        const wy = y + 12;
+        const wh = fh - 38;
+        ctx.fillStyle = '#2d465a';
+        ctx.fillRect(wx, wy, ww, wh);
+        rctx.fillStyle = '#181818';
+        rctx.fillRect(wx, wy, ww, wh);
+        mctx.fillStyle = '#c0c0c0';
+        mctx.fillRect(wx, wy, ww, wh);
+
+        ctx.strokeStyle = '#cfd6de';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx, wy, ww, wh);
+        ctx.beginPath();
+        ctx.moveTo(wx + ww * 0.5, wy);
+        ctx.lineTo(wx + ww * 0.5, wy + wh);
+        ctx.moveTo(wx, wy + 12);
+        ctx.lineTo(wx + ww, wy + 12);
+        ctx.stroke();
+
+        if (rnd() > 0.35) {
+          ectx.fillStyle = rnd() > 0.25 ? '#eef6ff' : '#ffebb5';
+          ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+        }
+      }
+      ctx.fillStyle = '#b4bcc4';
+      ctx.fillRect(0, y + fh - 28, W, 2);
     }
   } else {
     // Authentic Kowloon Tong Lau & Residential High-Rise with glossy reflective windows & brushed AC boxes
@@ -1928,4 +2075,887 @@ export function createWaterNormalTexture(): THREE.CanvasTexture {
   hctx.putImageData(img, 0, 0);
   return heightCanvasToNormalTexture(hc, 2.6, 48, 48);
 }
+
+/**
+ * Authentic Hong Kong terracotta-red & buff interlocking brick footpath texture (512x512 + Sobel normal map)
+ * seen in Nam Cheong Park, Lai Chi Kok Park, Cheung Sha Wan Playground, and Kowloon Park walkways.
+ */
+export function createTerracottaPathTextures(): PBRTextureSet {
+  const S = 512;
+  const [c, ctx] = makeCanvas(S, S);
+  const [hc, hctx] = makeCanvas(S, S);
+
+  ctx.fillStyle = '#6f554c';
+  ctx.fillRect(0, 0, S, S);
+  hctx.fillStyle = '#484848';
+  hctx.fillRect(0, 0, S, S);
+
+  let seed = 8321;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Granite kerb trim along both path edges (left/right U edges)
+  const kerbW = 30;
+  for (let y = 0; y < S; y += 64) {
+    const kShade = 186 + Math.floor(rnd() * 16);
+    ctx.fillStyle = `rgb(${kShade},${kShade - 2},${kShade - 5})`;
+    ctx.fillRect(0, y + 2, kerbW - 2, 60);
+    ctx.fillRect(S - kerbW + 2, y + 2, kerbW - 2, 60);
+    hctx.fillStyle = '#d8d8d8';
+    hctx.fillRect(0, y + 2, kerbW - 2, 60);
+    hctx.fillRect(S - kerbW + 2, y + 2, kerbW - 2, 60);
+  }
+
+  // Interlocking terracotta-red Hong Kong park pavers in center strip
+  const bw = 46;
+  const bh = 24;
+  for (let row = 0; row < S / bh; row++) {
+    const y = row * bh;
+    const offX = (row % 2) * (bw * 0.5);
+    for (let x = kerbW - bw; x < S - kerbW + bw; x += bw) {
+      const bx = x + offX;
+      const clipL = Math.max(kerbW + 2, bx + 2);
+      const clipR = Math.min(S - kerbW - 2, bx + bw - 2);
+      if (clipR <= clipL) continue;
+      const v = rnd();
+      const r = 164 + Math.floor(v * 28);
+      const g = 92 + Math.floor(v * 20);
+      const b = 78 + Math.floor(v * 16);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(clipL, y + 2, clipR - clipL, bh - 4);
+      hctx.fillStyle = `rgb(${176 + Math.floor(v * 26)},${176 + Math.floor(v * 26)},${176 + Math.floor(v * 26)})`;
+      hctx.fillRect(clipL, y + 2, clipR - clipL, bh - 4);
+    }
+  }
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 12),
+    normalMap: heightCanvasToNormalTexture(hc, 1.5, 1, 1),
+  };
+}
+
+/**
+ * Iconic Hong Kong bright amber-yellow striped signalized pedestrian crossing (512x128, transparent)
+ * seen prominently across Salisbury Rd, Nathan Rd, Mong Kok, Cheung Sha Wan & Lai Chi Kok photos.
+ */
+export function createYellowSignalCrossingTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 128;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+
+  // Subtle dark crossing edge guide borders
+  ctx.fillStyle = 'rgba(246, 198, 22, 0.94)';
+  const stripes = 14;
+  const step = W / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillRect(i * step + step * 0.16, 10, step * 0.56, H - 20);
+  }
+  // Crisp yellow crossing boundary studs along both top & bottom sides
+  ctx.fillStyle = 'rgba(255, 224, 96, 0.96)';
+  for (let x = 10; x < W - 10; x += 26) {
+    ctx.fillRect(x, 2, 12, 5);
+    ctx.fillRect(x, H - 7, 12, 5);
+  }
+  weatherPaintedMarkings(ctx, W, 6203);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 12;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Authentic Hong Kong "望左 LOOK LEFT" / "望右 LOOK RIGHT" white thermoplastic tarmac stencil.
+ */
+export function createLookLeftRightTexture(dir: 'left' | 'right'): THREE.CanvasTexture {
+  const W = 256;
+  const H = 128;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.fillStyle = 'rgba(244, 247, 250, 0.92)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 32px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText(dir === 'left' ? '望 左' : '望 右', W * 0.5, 32);
+  ctx.font = '900 28px "Inter", sans-serif';
+  ctx.fillText(dir === 'left' ? 'LOOK LEFT' : 'LOOK RIGHT', W * 0.5, 70);
+
+  // Directional arrow beneath text
+  ctx.beginPath();
+  if (dir === 'left') {
+    ctx.moveTo(64, 104);
+    ctx.lineTo(96, 90);
+    ctx.lineTo(96, 99);
+    ctx.lineTo(192, 99);
+    ctx.lineTo(192, 109);
+    ctx.lineTo(96, 109);
+    ctx.lineTo(96, 118);
+  } else {
+    ctx.moveTo(192, 104);
+    ctx.lineTo(160, 90);
+    ctx.lineTo(160, 99);
+    ctx.lineTo(64, 99);
+    ctx.lineTo(64, 109);
+    ctx.lineTo(160, 109);
+    ctx.lineTo(160, 118);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Crisp Hong Kong white thermoplastic lane directional arrow (straight, left, right, straight+left).
+ */
+export function createLaneArrowTexture(
+  kind: 'straight' | 'left' | 'right' | 'straight_left',
+): THREE.CanvasTexture {
+  const W = 256;
+  const H = 512;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(242, 246, 250, 0.90)';
+
+  const drawStraight = (cx: number) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, 38);
+    ctx.lineTo(cx - 48, 165);
+    ctx.lineTo(cx - 18, 165);
+    ctx.lineTo(cx - 18, 470);
+    ctx.lineTo(cx + 18, 470);
+    ctx.lineTo(cx + 18, 165);
+    ctx.lineTo(cx + 48, 165);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  if (kind === 'straight') {
+    drawStraight(W * 0.5);
+  } else if (kind === 'left' || kind === 'right') {
+    ctx.save();
+    if (kind === 'right') {
+      ctx.translate(W, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.beginPath();
+    ctx.moveTo(160, 470);
+    ctx.lineTo(160, 210);
+    ctx.quadraticCurveTo(160, 155, 112, 155);
+    ctx.lineTo(94, 155);
+    ctx.lineTo(94, 110);
+    ctx.lineTo(30, 178);
+    ctx.lineTo(94, 246);
+    ctx.lineTo(94, 200);
+    ctx.lineTo(116, 200);
+    ctx.quadraticCurveTo(126, 200, 126, 218);
+    ctx.lineTo(126, 470);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  } else {
+    drawStraight(164);
+    ctx.beginPath();
+    ctx.moveTo(148, 285);
+    ctx.lineTo(92, 215);
+    ctx.lineTo(92, 178);
+    ctx.lineTo(30, 232);
+    ctx.lineTo(92, 288);
+    ctx.lineTo(92, 252);
+    ctx.lineTo(148, 322);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Elongated Hong Kong road surface speed limit numeral ("50", "70", "80") painted directly on asphalt.
+ */
+export function createRoadSpeedStencilTexture(limit: '50' | '70' | '80'): THREE.CanvasTexture {
+  const W = 256;
+  const H = 384;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(242, 246, 250, 0.88)';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.ellipse(W * 0.5, H * 0.5, 108, 166, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(244, 247, 250, 0.92)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.5 + 4);
+  ctx.scale(0.86, 1.48);
+  ctx.font = '900 132px "Inter", sans-serif';
+  ctx.fillText(limit, 0, 0);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Diagonal hatched road chevron gore zone (white for highway merges, yellow for Route 8 bridge deck hatching).
+ */
+export function createRoadChevronGoreTexture(color: 'white' | 'yellow'): THREE.CanvasTexture {
+  const W = 256;
+  const H = 512;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+
+  const col = color === 'yellow' ? 'rgba(244, 196, 26, 0.90)' : 'rgba(240, 244, 248, 0.88)';
+  ctx.strokeStyle = col;
+  ctx.fillStyle = col;
+
+  // Solid boundary rails
+  ctx.fillRect(10, 0, 12, H);
+  ctx.fillRect(W - 22, 0, 12, H);
+
+  ctx.lineWidth = 18;
+  for (let y = 24; y < H; y += 58) {
+    ctx.beginPath();
+    if (color === 'yellow') {
+      // Horizontal ladder bars as seen on Route 8 Tsing Sha Hwy in Screenshot 204451!
+      ctx.moveTo(22, y);
+      ctx.lineTo(W - 22, y);
+    } else {
+      // Classic HK chevron V-hatching for expressway gore points
+      ctx.moveTo(24, y + 32);
+      ctx.lineTo(W * 0.5, y);
+      ctx.lineTo(W - 24, y + 32);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Hong Kong kerbside yellow "巴士站 BUS STOP" bay box marking (localized at KMB stops — zero bus lanes!).
+ */
+export function createBusStopRoadBoxTexture(): THREE.CanvasTexture {
+  const W = 256;
+  const H = 512;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(242, 194, 24, 0.92)';
+  ctx.lineWidth = 10;
+  ctx.setLineDash([28, 16]);
+  ctx.strokeRect(14, 14, W - 28, H - 28);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(244, 198, 28, 0.94)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.34);
+  ctx.scale(0.85, 1.45);
+  ctx.font = '900 54px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText('巴士站', 0, 0);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.68);
+  ctx.scale(0.75, 1.45);
+  ctx.font = '900 44px "Inter", sans-serif';
+  ctx.fillText('BUS STOP', 0, 0);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Ultra-detailed 1024x512 Sham Shui Po Sports Ground 400m 8-lane tartan athletics track + mowed grass FIFA pitch
+ * matching Screenshot 204334 with crisp white lane dividers, stagger marks, D-zones, and checkered turf.
+ */
+export function createAthleticsTrackAndPitchTexture(): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 512;
+  const [c, ctx] = makeCanvas(W, H);
+
+  // Outer concrete stadium perimeter apron
+  ctx.fillStyle = '#9aa0a6';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const straightHalf = 225;
+  const outerR = 226;
+  const innerR = 148;
+
+  const stadiumPath = (r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(cx - straightHalf, cy - r);
+    ctx.lineTo(cx + straightHalf, cy - r);
+    ctx.arc(cx + straightHalf, cy, r, -Math.PI / 2, Math.PI / 2, false);
+    ctx.lineTo(cx - straightHalf, cy + r);
+    ctx.arc(cx - straightHalf, cy, r, Math.PI / 2, -Math.PI / 2, false);
+    ctx.closePath();
+  };
+
+  // Outer perimeter curb & terracotta tartan 8-lane athletics track
+  stadiumPath(outerR + 8);
+  ctx.fillStyle = '#d4d8dd';
+  ctx.fill();
+
+  stadiumPath(outerR);
+  ctx.fillStyle = '#b94c3a';
+  ctx.fill();
+
+  // Subtle rubber tartan grain speckles
+  let seed = 4111;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  ctx.save();
+  stadiumPath(outerR);
+  ctx.clip();
+  for (let i = 0; i < 6000; i++) {
+    const gx = rnd() * W;
+    const gy = rnd() * H;
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,215,195,0.08)' : 'rgba(72,22,16,0.12)';
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+  ctx.restore();
+
+  // 8 crisp white running lanes
+  const lanes = 8;
+  ctx.strokeStyle = 'rgba(248,250,252,0.88)';
+  ctx.lineWidth = 2.0;
+  for (let l = 0; l <= lanes; l++) {
+    const r = innerR + (l / lanes) * (outerR - innerR);
+    stadiumPath(r);
+    ctx.stroke();
+  }
+
+  // Finish line & 100m sprint chute markings on top straight
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx + straightHalf - 30, cy - innerR);
+  ctx.lineTo(cx + straightHalf - 30, cy - outerR);
+  ctx.stroke();
+  // Staggered lane start ticks
+  ctx.lineWidth = 2.5;
+  for (let l = 0; l < lanes; l++) {
+    const r0 = innerR + (l / lanes) * (outerR - innerR);
+    const r1 = innerR + ((l + 1) / lanes) * (outerR - innerR);
+    const sx = cx - straightHalf + 24 + l * 10;
+    ctx.beginPath();
+    ctx.moveTo(sx, cy - r0);
+    ctx.lineTo(sx, cy - r1);
+    ctx.stroke();
+  }
+
+  // Inner D-zones (concrete/tartan field event aprons) + concrete drainage rail
+  stadiumPath(innerR);
+  ctx.fillStyle = '#337a3c';
+  ctx.fill();
+  stadiumPath(innerR);
+  ctx.strokeStyle = '#dfe4ea';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Long jump sand pit & tartan runway in left D-zone
+  ctx.fillStyle = '#b94c3a';
+  ctx.fillRect(cx - straightHalf - 115, cy - 12, 95, 24);
+  ctx.fillStyle = '#d8c39a';
+  ctx.fillRect(cx - straightHalf - 138, cy - 16, 30, 32);
+
+  // Checkered mowed natural grass FIFA football pitch in center
+  const px = cx - straightHalf + 4;
+  const py = cy - innerR + 12;
+  const pw = (straightHalf - 4) * 2;
+  const ph = (innerR - 12) * 2;
+  const stripes = 14;
+  const sw = pw / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#31843e' : '#3c9649';
+    ctx.fillRect(px + i * sw, py, sw + 0.5, ph);
+  }
+  // Cross-mow faint bands
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let r = 0; r < 6; r += 2) {
+    ctx.fillRect(px, py + (r / 6) * ph, pw, ph / 6);
+  }
+
+  // Crisp white FIFA football pitch lines
+  ctx.strokeStyle = 'rgba(248,252,250,0.95)';
+  ctx.lineWidth = 3.2;
+  ctx.strokeRect(px + 6, py + 6, pw - 12, ph - 12);
+  // Halfway line & center circle
+  ctx.beginPath();
+  ctx.moveTo(cx, py + 6);
+  ctx.lineTo(cx, py + ph - 6);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.fill();
+  // Penalty areas & 6-yard boxes
+  const penW = 72;
+  const penH = 152;
+  const sixW = 26;
+  const sixH = 74;
+  ctx.strokeRect(px + 6, cy - penH * 0.5, penW, penH);
+  ctx.strokeRect(px + pw - 6 - penW, cy - penH * 0.5, penW, penH);
+  ctx.strokeRect(px + 6, cy - sixH * 0.5, sixW, sixH);
+  ctx.strokeRect(px + pw - 6 - sixW, cy - sixH * 0.5, sixW, sixH);
+  // Penalty arcs
+  ctx.beginPath();
+  ctx.arc(px + 6 + 50, cy, 34, -0.82, 0.82);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px + pw - 6 - 50, cy, 34, Math.PI - 0.82, Math.PI + 0.82);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Mowed-stripe FIFA stadium natural grass pitch (1024x512) for Mong Kok Stadium.
+ */
+export function createStadiumPitchTexture(): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 512;
+  const [c, ctx] = makeCanvas(W, H);
+
+  ctx.fillStyle = '#297036';
+  ctx.fillRect(0, 0, W, H);
+  const padX = 48;
+  const padY = 34;
+  const pw = W - padX * 2;
+  const ph = H - padY * 2;
+  const stripes = 16;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#2e823c' : '#3a9447';
+    ctx.fillRect(padX + (i / stripes) * pw, padY, pw / stripes + 1, ph);
+  }
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  ctx.strokeStyle = 'rgba(248,252,250,0.95)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(padX, padY, pw, ph);
+  ctx.beginPath();
+  ctx.moveTo(cx, padY);
+  ctx.lineTo(cx, padY + ph);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeRect(padX, cy - 118, 128, 236);
+  ctx.strokeRect(padX + pw - 128, cy - 118, 128, 236);
+  ctx.strokeRect(padX, cy - 54, 44, 108);
+  ctx.strokeRect(padX + pw - 44, cy - 54, 44, 108);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Authentic Hong Kong LCSD hard-surface 7-a-side football pitch with terracotta-red surround & crisp white markings
+ * seen in Hing Wah St Playground, Cheung Sha Wan Playground, Lai Chi Kok Park & IMG_4848.
+ */
+export function createHardCourtFootballTexture(darkGreen = false): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 512;
+  const [c, ctx] = makeCanvas(W, H);
+
+  // Terracotta-red hard perimeter runoff apron
+  ctx.fillStyle = '#a8443d';
+  ctx.fillRect(0, 0, W, H);
+
+  const padX = 56;
+  const padY = 44;
+  const pw = W - padX * 2;
+  const ph = H - padY * 2;
+
+  ctx.fillStyle = darkGreen ? '#1f6448' : '#3f9658';
+  ctx.fillRect(padX, padY, pw, ph);
+
+  // Subtle painted acrylic grain
+  let seed = darkGreen ? 9013 : 7127;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4500; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(rnd() * W, rnd() * H, 3, 3);
+  }
+
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  ctx.strokeStyle = 'rgba(248,250,252,0.95)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(padX + 10, padY + 10, pw - 20, ph - 20);
+  ctx.beginPath();
+  ctx.moveTo(cx, padY + 10);
+  ctx.lineTo(cx, padY + ph - 10);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+  ctx.stroke();
+  // Penalty semicircles & boxes
+  ctx.strokeRect(padX + 10, cy - 106, 110, 212);
+  ctx.strokeRect(padX + pw - 120, cy - 106, 110, 212);
+  ctx.strokeRect(padX + 10, cy - 48, 38, 96);
+  ctx.strokeRect(padX + pw - 48, cy - 48, 38, 96);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 12;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Iconic Hong Kong School & LCSD outdoor acrylic basketball/volleyball court texture (512x512)
+ * directly matching IMG_4846, IMG_4848, 204311, 204319 & 204334 colorways!
+ */
+export function createBasketballCourtTexture(
+  theme: 'blue_red' | 'green_red' | 'red_dark',
+): THREE.CanvasTexture {
+  const W = 512;
+  const H = 320;
+  const [c, ctx] = makeCanvas(W, H);
+
+  const outerCol = theme === 'blue_red' ? '#b83c3e' : theme === 'green_red' ? '#aa443c' : '#2f5d4e';
+  const innerCol = theme === 'blue_red' ? '#1f88b8' : theme === 'green_red' ? '#2e8c58' : '#b24246';
+  const keyCol = theme === 'blue_red' ? '#d4423e' : theme === 'green_red' ? '#c8483c' : '#8d2e35';
+
+  ctx.fillStyle = outerCol;
+  ctx.fillRect(0, 0, W, H);
+
+  const px = 30;
+  const py = 24;
+  const pw = W - px * 2;
+  const ph = H - py * 2;
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+
+  ctx.fillStyle = innerCol;
+  ctx.fillRect(px, py, pw, ph);
+
+  // Colored key/paint rectangles & center circle
+  ctx.fillStyle = keyCol;
+  ctx.fillRect(px, cy - 42, 86, 84);
+  ctx.fillRect(px + pw - 86, cy - 42, 86, 84);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp white basketball court lines
+  ctx.strokeStyle = 'rgba(250,252,255,0.96)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(px, py, pw, ph);
+  ctx.beginPath();
+  ctx.moveTo(cx, py);
+  ctx.lineTo(cx, py + ph);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+  ctx.stroke();
+  // Keys & free-throw circles
+  ctx.strokeRect(px, cy - 42, 86, 84);
+  ctx.strokeRect(px + pw - 86, cy - 42, 86, 84);
+  ctx.beginPath();
+  ctx.arc(px + 86, cy, 34, -Math.PI / 2, Math.PI / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px + pw - 86, cy, 34, Math.PI / 2, (Math.PI * 3) / 2);
+  ctx.stroke();
+  // 3-point arcs
+  ctx.beginPath();
+  ctx.arc(px + 26, cy, 108, -1.25, 1.25);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px + pw - 26, cy, 108, Math.PI - 1.25, Math.PI + 1.25);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 12;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Sparkling Hong Kong LCSD outdoor 50m swimming pool tiled water texture with floating lane dividers (IMG_4847).
+ */
+export function createSwimmingPoolTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 256;
+  const [c, ctx] = makeCanvas(W, H);
+
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#1aa9d4');
+  grad.addColorStop(0.5, '#26bce6');
+  grad.addColorStop(1, '#1498c4');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle caustic water shimmer grid
+  ctx.strokeStyle = 'rgba(180,242,255,0.22)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+
+  // 8 swimming lanes: dark bottom T-lines + floating red/white/blue lane divider ropes
+  const lanes = 8;
+  const lh = H / lanes;
+  for (let i = 0; i < lanes; i++) {
+    const cy = (i + 0.5) * lh;
+    ctx.fillStyle = 'rgba(10,36,64,0.68)';
+    ctx.fillRect(36, cy - 2, W - 72, 4);
+    ctx.fillRect(36, cy - 9, 5, 18);
+    ctx.fillRect(W - 41, cy - 9, 5, 18);
+  }
+  for (let i = 1; i < lanes; i++) {
+    const y = i * lh;
+    for (let x = 0; x < W; x += 14) {
+      const isEnd = x < 56 || x > W - 56;
+      ctx.fillStyle = isEnd ? '#ef4444' : (x / 14) % 2 === 0 ? '#ffffff' : '#0ea5e9';
+      ctx.fillRect(x, y - 2, 12, 4);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Colorful Hong Kong LCSD EPDM rubberized children's playground safety mat (IMG_4846 Nam Cheong Park, 204530 LCK Park).
+ */
+export function createPlaygroundMatTexture(): THREE.CanvasTexture {
+  const S = 512;
+  const [c, ctx] = makeCanvas(S, S);
+
+  ctx.fillStyle = '#5c4b5c';
+  ctx.fillRect(0, 0, S, S);
+
+  // Curved safety-mat color zones (plum, terracotta, sky blue, golden yellow)
+  ctx.fillStyle = '#8b4656';
+  ctx.beginPath();
+  ctx.arc(165, 175, 145, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#3886a8';
+  ctx.beginPath();
+  ctx.arc(355, 330, 130, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#d49a34';
+  ctx.beginPath();
+  ctx.arc(335, 150, 74, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#4c945c';
+  ctx.beginPath();
+  ctx.arc(150, 365, 84, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rubber granule speckle
+  let seed = 3311;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 6000; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(rnd() * S, rnd() * S, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Bilingual Hong Kong School Campus Gatehouse Signboard (512x128).
+ */
+export function createSchoolSignTexture(
+  nameZh: string,
+  nameEn: string,
+  accentHex: number,
+): THREE.CanvasTexture {
+  const W = 512;
+  const H = 128;
+  const [c, ctx] = makeCanvas(W, H);
+  const acc = `#${accentHex.toString(16).padStart(6, '0')}`;
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = acc;
+  ctx.fillRect(0, 0, W, 14);
+  ctx.fillRect(0, H - 10, W, 10);
+  ctx.strokeStyle = acc;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+
+  // School crest badge on left
+  ctx.fillStyle = acc;
+  ctx.beginPath();
+  ctx.arc(54, H * 0.5, 30, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#1e293b';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 34px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText(nameZh, 98, 48);
+  ctx.fillStyle = '#475569';
+  ctx.font = '700 18px "Inter", sans-serif';
+  ctx.fillText(nameEn, 98, 88);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Authentic Hong Kong white-and-black bilingual Street Name Plaque (256x128).
+ */
+export function createStreetNamePlaqueTexture(nameZh: string, nameEn: string): THREE.CanvasTexture {
+  const W = 256;
+  const H = 128;
+  const [c, ctx] = makeCanvas(W, H);
+
+  ctx.fillStyle = '#f4f6f8';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#14171c';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, W - 12, H - 12);
+
+  ctx.fillStyle = '#111418';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 42px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText(nameZh, W * 0.5, 46);
+  ctx.font = '800 22px "Inter", sans-serif';
+  ctx.fillText(nameEn.toUpperCase(), W * 0.5, 92);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Iconic green circular rooftop helipad ("H") for The Peninsula Hong Kong twin helipads (IMG_4842 / IMG_4843).
+ */
+export function createHelipadTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.clearRect(0, 0, S, S);
+
+  ctx.fillStyle = '#2d8a4e';
+  ctx.beginPath();
+  ctx.arc(S * 0.5, S * 0.5, S * 0.47, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.arc(S * 0.5, S * 0.5, S * 0.41, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(88, 66, 20, 124);
+  ctx.fillRect(148, 66, 20, 124);
+  ctx.fillRect(88, 118, 80, 20);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Seamless green PVC-coated diamond chain-link wire fence texture (128x128) for sports courts & schools.
+ */
+export function createChainLinkFenceTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.clearRect(0, 0, S, S);
+
+  ctx.strokeStyle = 'rgba(42, 96, 68, 0.85)';
+  ctx.lineWidth = 2.4;
+  const step = 16;
+  for (let k = -S; k < S * 2; k += step) {
+    ctx.beginPath();
+    ctx.moveTo(k, 0);
+    ctx.lineTo(k + S, S);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(k + S, 0);
+    ctx.lineTo(k, S);
+    ctx.stroke();
+  }
+  return configureTexture(new THREE.CanvasTexture(c), 12, 3, true, 4);
+}
+
 
