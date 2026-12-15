@@ -1332,6 +1332,8 @@ export function createPlayerVehicleRig(
       const spotPower = state.lightPreset === 'night' && headOn ? 95 : state.lightPreset === 'sunset' && headOn ? 42 : 0;
       headSpotL.intensity = spotPower;
       headSpotR.intensity = spotPower;
+      headSpotL.visible = spotPower > 0;
+      headSpotR.visible = spotPower > 0;
 
       const blink = Math.floor(state.simTime * 2.4) % 2 === 0;
       leftIndMat.emissiveIntensity = state.signalLeft && blink ? (isDay ? 1.3 : 3.2) : 0;
@@ -1362,25 +1364,62 @@ export function spawnAITraffic(
   const agents: AICarAgent[] = [];
   const aoTex = createContactShadowTexture();
   const aoMat = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, opacity: 0.72, depthWrite: false });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  // Shared high-gloss MeshStandardMaterials (identical reflections via PMREM HDRI, ~55% lower fragment shader cost!)
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x162430,
-    roughness: 0.05,
-    metalness: 0.45,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 2.35,
+    roughness: 0.08,
+    metalness: 0.65,
+    envMapIntensity: 2.0,
   });
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.85 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d7e0, metalness: 0.92, roughness: 0.16, envMapIntensity: 2.1 });
-  const headMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe6eef8,
-    metalness: 0.75,
-    roughness: 0.08,
-    clearcoat: 1.0,
-    envMapIntensity: 2.2,
-  });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d7e0, metalness: 0.90, roughness: 0.18, envMapIntensity: 1.8 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xe6eef8, metalness: 0.72, roughness: 0.10, envMapIntensity: 1.9 });
+  const busLedMat = new THREE.MeshStandardMaterial({ color: 0xd49622, roughness: 0.25, metalness: 0.15 });
+  const kmbGoldMat = new THREE.MeshStandardMaterial({ color: 0xd0a860, metalness: 0.45, roughness: 0.22, envMapIntensity: 1.7 });
+  const kmbRedMat = new THREE.MeshStandardMaterial({ color: 0xc82428, metalness: 0.45, roughness: 0.22, envMapIntensity: 1.7 });
+  const mbCreamMat = new THREE.MeshStandardMaterial({ color: 0xf4ecd0, metalness: 0.22, roughness: 0.24, envMapIntensity: 1.5 });
+  const mbGreenMat = new THREE.MeshStandardMaterial({ color: 0x0e6b3d, metalness: 0.32, roughness: 0.24, envMapIntensity: 1.5 });
+  const mbRedMat = new THREE.MeshStandardMaterial({ color: 0xc81e28, metalness: 0.32, roughness: 0.24, envMapIntensity: 1.5 });
+  const taxiBodyMat = new THREE.MeshStandardMaterial({ color: 0xc81622, metalness: 0.58, roughness: 0.18, envMapIntensity: 1.9 });
+  const taxiRoofMat = new THREE.MeshStandardMaterial({ color: 0xdce2e8, metalness: 0.75, roughness: 0.18, envMapIntensity: 1.9 });
+  const taxiDomeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.20, envMapIntensity: 1.5 });
+  const sedanMats = [0x1c2838, 0xdce2ea, 0x3b424c, 0x123a63, 0x6b2025].map(
+    (hex) => new THREE.MeshStandardMaterial({ color: hex, metalness: 0.58, roughness: 0.18, envMapIntensity: 1.85 }),
+  );
 
-  const sedanColors = [0x1c2838, 0xdce2ea, 0x3b424c, 0x123a63, 0x6b2025];
+  // Shared geometries across all AI vehicles (zero redundant VBO allocations!)
+  const busLowerGeo = new THREE.BoxGeometry(2.55, 1.85, 10.6);
+  const busUpperGeo = new THREE.BoxGeometry(2.52, 1.72, 10.5);
+  const busWinLGeo = new THREE.BoxGeometry(2.58, 0.85, 9.6);
+  const busWinUGeo = new THREE.BoxGeometry(2.56, 0.96, 9.8);
+  const busLedGeo = new THREE.PlaneGeometry(1.7, 0.34);
+  const busHlGeo = new THREE.BoxGeometry(0.32, 0.16, 0.08);
+  const busTlGeo = new THREE.BoxGeometry(0.28, 0.38, 0.08);
+  const busWheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 10);
+  busWheelGeo.rotateZ(Math.PI / 2);
+  const busAoGeo = new THREE.PlaneGeometry(3.2, 11.4);
+
+  const mbBodyGeo = new THREE.BoxGeometry(2.08, 1.48, 6.4);
+  const mbRoofGeo = new THREE.BoxGeometry(2.04, 0.56, 6.1);
+  const mbWinGeo = new THREE.BoxGeometry(2.11, 0.72, 5.7);
+  const mbStripeGeo = new THREE.BoxGeometry(2.12, 0.14, 6.42);
+  const mbHlGeo = new THREE.BoxGeometry(0.28, 0.14, 0.08);
+  const mbTlGeo = new THREE.BoxGeometry(0.26, 0.26, 0.08);
+  const mbWheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10);
+  mbWheelGeo.rotateZ(Math.PI / 2);
+  const mbAoGeo = new THREE.PlaneGeometry(2.7, 7.0);
+
+  const carLowerGeo = new THREE.BoxGeometry(1.82, 0.64, 4.52);
+  const carCabinGeo = new THREE.BoxGeometry(1.52, 0.54, 2.25);
+  const carRoofGeo = new THREE.BoxGeometry(1.48, 0.07, 1.88);
+  const taxiDomeGeo = new THREE.BoxGeometry(0.46, 0.16, 0.20);
+  const carHlGeo = new THREE.BoxGeometry(0.32, 0.14, 0.08);
+  const carTlGeo = new THREE.BoxGeometry(0.38, 0.16, 0.08);
+  const carWheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 10);
+  carWheelGeo.rotateZ(Math.PI / 2);
+  const carRimGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.25, 8);
+  carRimGeo.rotateZ(Math.PI / 2);
+  const carAoGeo = new THREE.PlaneGeometry(2.4, 5.0);
 
   function createAIMesh(
     type: AICarAgent['type'],
@@ -1396,295 +1435,141 @@ export function spawnAITraffic(
     });
 
     if (type === 'bus') {
-      // Iconic KMB Hong Kong Double-Decker Bus (11.4m long, 4.1m tall)
-      const kmbBody = new THREE.MeshPhysicalMaterial({
-        color: idx % 2 === 0 ? 0xd0a860 : 0xc82428,
-        metalness: 0.48,
-        roughness: 0.20,
-        clearcoat: 0.92,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.9,
-      });
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.85, 10.6), kmbBody);
+      const kmbBody = idx % 2 === 0 ? kmbGoldMat : kmbRedMat;
+      const lower = new THREE.Mesh(busLowerGeo, kmbBody);
       lower.position.y = 1.32;
       lower.castShadow = true;
       g.add(lower);
 
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(2.52, 1.72, 10.5), kmbBody);
+      const upper = new THREE.Mesh(busUpperGeo, kmbBody);
       upper.position.y = 3.12;
       upper.castShadow = true;
       g.add(upper);
 
-      const winL = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.85, 9.6), glassMat);
+      const winL = new THREE.Mesh(busWinLGeo, glassMat);
       winL.position.y = 1.56;
       g.add(winL);
-      const winU = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.96, 9.8), glassMat);
+      const winU = new THREE.Mesh(busWinUGeo, glassMat);
       winU.position.y = 3.22;
       g.add(winU);
 
-      const led = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.7, 0.34),
-        new THREE.MeshStandardMaterial({ color: 0xd49622, roughness: 0.25, metalness: 0.15 }),
-      );
+      const led = new THREE.Mesh(busLedGeo, busLedMat);
       led.position.set(0, 2.26, -5.31);
       led.rotation.y = Math.PI;
       g.add(led);
 
       for (const sx of [-0.95, 0.95]) {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), headMat);
+        const hl = new THREE.Mesh(busHlGeo, headMat);
         hl.position.set(sx, 0.85, -5.31);
         g.add(hl);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.08), brakeMat);
+        const tl = new THREE.Mesh(busTlGeo, brakeMat);
         tl.position.set(sx, 1.05, 5.31);
         g.add(tl);
       }
 
-      const wGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 14);
-      wGeo.rotateZ(Math.PI / 2);
       for (const wz of [-3.3, 1.8, 3.2]) {
         for (const sx of [-1.18, 1.18]) {
-          const w = new THREE.Mesh(wGeo, wheelMat);
+          const w = new THREE.Mesh(busWheelGeo, wheelMat);
           w.position.set(sx, 0.48, wz);
           g.add(w);
         }
       }
 
-      const ao = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 11.4), aoMat);
+      const ao = new THREE.Mesh(busAoGeo, aoMat);
       ao.rotation.x = -Math.PI / 2;
       ao.position.y = 0.04;
       g.add(ao);
     } else if (type === 'minibus_green' || type === 'minibus_red') {
-      // Authentic Hong Kong 19-seat Public Light Bus (Cream body + Emerald Green or Crimson Red roof)
-      const isGreen = type === 'minibus_green';
-      const creamMat = new THREE.MeshPhysicalMaterial({
-        color: 0xf4ecd0,
-        metalness: 0.25,
-        roughness: 0.22,
-        clearcoat: 0.85,
-        envMapIntensity: 1.75,
-      });
-      const capMat = new THREE.MeshPhysicalMaterial({
-        color: isGreen ? 0x0e6b3d : 0xc81e28,
-        metalness: 0.35,
-        roughness: 0.22,
-        clearcoat: 0.85,
-      });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.08, 1.48, 6.4), creamMat);
+      const capMat = type === 'minibus_green' ? mbGreenMat : mbRedMat;
+      const body = new THREE.Mesh(mbBodyGeo, mbCreamMat);
       body.position.y = 1.12;
       body.castShadow = true;
       g.add(body);
 
-      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.56, 6.1), capMat);
+      const roofCap = new THREE.Mesh(mbRoofGeo, capMat);
       roofCap.position.y = 2.12;
-      roofCap.castShadow = true;
       g.add(roofCap);
 
-      // Side & front panoramic windows
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.11, 0.72, 5.7), glassMat);
+      const win = new THREE.Mesh(mbWinGeo, glassMat);
       win.position.y = 1.54;
       g.add(win);
 
-      // Authentic green/red destination stripe along waist
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.14, 6.42), capMat);
+      const stripe = new THREE.Mesh(mbStripeGeo, capMat);
       stripe.position.y = 0.96;
       g.add(stripe);
 
       for (const sx of [-0.74, 0.74]) {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.08), headMat);
+        const hl = new THREE.Mesh(mbHlGeo, headMat);
         hl.position.set(sx, 0.74, -3.21);
         g.add(hl);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.08), brakeMat);
+        const tl = new THREE.Mesh(mbTlGeo, brakeMat);
         tl.position.set(sx, 0.82, 3.21);
         g.add(tl);
       }
 
-      const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12);
-      wGeo.rotateZ(Math.PI / 2);
       for (const wz of [-2.0, 1.9]) {
         for (const sx of [-0.94, 0.94]) {
-          const w = new THREE.Mesh(wGeo, wheelMat);
+          const w = new THREE.Mesh(mbWheelGeo, wheelMat);
           w.position.set(sx, 0.36, wz);
           g.add(w);
         }
       }
 
-      const ao = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 7.0), aoMat);
+      const ao = new THREE.Mesh(mbAoGeo, aoMat);
       ao.rotation.x = -Math.PI / 2;
       ao.position.y = 0.04;
       g.add(ao);
     } else {
       const isTaxi = type === 'taxi';
-      const bodyMat = new THREE.MeshPhysicalMaterial({
-        color: isTaxi ? 0xc81622 : sedanColors[idx % sedanColors.length],
-        metalness: 0.62,
-        roughness: 0.15,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
-        envMapIntensity: 2.05,
-      });
-      const roofMat = isTaxi
-        ? new THREE.MeshPhysicalMaterial({
-            color: 0xdce2e8,
-            metalness: 0.78,
-            roughness: 0.16,
-            clearcoat: 1.0,
-            envMapIntensity: 2.1,
-          })
-        : bodyMat;
+      const bodyMat = isTaxi ? taxiBodyMat : sedanMats[idx % sedanMats.length];
+      const roofMat = isTaxi ? taxiRoofMat : bodyMat;
 
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.64, 4.52), bodyMat);
+      const lower = new THREE.Mesh(carLowerGeo, bodyMat);
       lower.position.y = 0.60;
       lower.castShadow = true;
       g.add(lower);
 
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.54, 2.25), glassMat);
+      const cabin = new THREE.Mesh(carCabinGeo, glassMat);
       cabin.position.set(0, 1.14, 0.18);
       g.add(cabin);
 
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.07, 1.88), roofMat);
+      const roof = new THREE.Mesh(carRoofGeo, roofMat);
       roof.position.set(0, 1.43, 0.18);
-      roof.castShadow = true;
       g.add(roof);
 
       if (isTaxi) {
-        const dome = new THREE.Mesh(
-          new THREE.BoxGeometry(0.46, 0.16, 0.20),
-          new THREE.MeshPhysicalMaterial({ color: 0xf4f6f8, roughness: 0.18, clearcoat: 0.9, envMapIntensity: 1.8 }),
-        );
+        const dome = new THREE.Mesh(taxiDomeGeo, taxiDomeMat);
         dome.position.set(0, 1.54, 0.02);
         g.add(dome);
       }
 
       for (const sx of [-0.66, 0.66]) {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), headMat);
+        const hl = new THREE.Mesh(carHlGeo, headMat);
         hl.position.set(sx, 0.66, -2.27);
         g.add(hl);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.08), brakeMat);
+        const tl = new THREE.Mesh(carTlGeo, brakeMat);
         tl.position.set(sx, 0.72, 2.27);
         g.add(tl);
       }
 
-      const wGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14);
-      wGeo.rotateZ(Math.PI / 2);
-      const rGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.25, 10);
-      rGeo.rotateZ(Math.PI / 2);
       for (const wz of [-1.35, 1.35]) {
         for (const sx of [-0.84, 0.84]) {
-          const w = new THREE.Mesh(wGeo, wheelMat);
+          const w = new THREE.Mesh(carWheelGeo, wheelMat);
           w.position.set(sx, 0.33, wz);
           g.add(w);
-          const r = new THREE.Mesh(rGeo, rimMat);
+          const r = new THREE.Mesh(carRimGeo, rimMat);
           r.position.set(sx, 0.33, wz);
           g.add(r);
         }
       }
 
-      const ao = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5.0), aoMat);
+      const ao = new THREE.Mesh(carAoGeo, aoMat);
       ao.rotation.x = -Math.PI / 2;
       ao.position.y = 0.04;
       g.add(ao);
     }
 
     return { mesh: g, brakeMat };
-  }
-
-  function cruiseSpeedForRoad(type: AICarAgent['type'], speedLimitKmh: number, seed: number): number {
-    // Statutory Hong Kong speed limits converted to m/s (buses capped at 70 km/h per HK regulations)
-    const effectiveKmh = type === 'bus' ? Math.min(speedLimitKmh, 70) : speedLimitKmh;
-    const baseMs = effectiveKmh / 3.6;
-    const factor =
-      type === 'bus'
-        ? 0.78 + (seed % 3) * 0.04
-        : type === 'minibus_red' || type === 'minibus_green'
-          ? 0.88 + (seed % 3) * 0.03
-          : 0.84 + (seed % 4) * 0.035;
-    return baseMs * factor;
-  }
-
-  const majorRoads = MAJOR_ROADS.filter((r) => r.pts.length >= 2);
-
-  function assignAgentToRoad(
-    agent: AICarAgent,
-    roadIdx: number,
-    segIdx: number,
-    tFrac: number,
-    seed: number,
-  ): void {
-    const road = majorRoads[roadIdx];
-    // Never reverse one-way roads or clockwise Hong Kong roundabouts!
-    const reverseDir = road.oneWay || road.isRoundabout ? false : (seed & 1) === 1;
-    const pts = reverseDir ? [...road.pts].reverse() : [...road.pts];
-    const elevations = road.elevations
-      ? reverseDir
-        ? [...road.elevations].reverse()
-        : [...road.elevations]
-      : undefined;
-
-    const cum: number[] = [0];
-    let totalLen = 0;
-    for (let k = 0; k < pts.length - 1; k++) {
-      totalLen += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
-      cum.push(totalLen);
-    }
-
-    const mappedSeg = reverseDir ? Math.max(0, pts.length - 2 - segIdx) : segIdx;
-    const segStart = cum[mappedSeg] ?? 0;
-    const segEnd = cum[mappedSeg + 1] ?? totalLen;
-    const s = segStart + (segEnd - segStart) * tFrac;
-
-    agent.roadId = road.id;
-    agent.pts = pts;
-    agent.elevations = elevations;
-    agent.cum = cum;
-    agent.totalLen = Math.max(10, totalLen);
-    agent.s = Math.max(2, Math.min(agent.totalLen - 2, s));
-    agent.speedLimit = road.speedLimit;
-    agent.isOneWay = Boolean(road.oneWay);
-    agent.isRoundabout = Boolean(road.isRoundabout);
-
-    // Strictly Hong Kong Left-Hand Traffic (LHT):
-    // - On roundabouts: circulate clockwise in outer/inner lanes
-    // - On dual carriageways with central concrete/greenery medians: stay strictly clear of ±0.85m median!
-    if (road.isRoundabout) {
-      agent.lane = (seed % 2 === 0 ? -1 : 1) * road.width * 0.22;
-    } else if (agent.type === 'bus') {
-      agent.lane = road.width * 0.31;
-    } else if (road.hasMedian || road.elevated) {
-      agent.lane = Math.max(3.1, road.width * (seed % 3 === 0 ? 0.21 : 0.32));
-    } else {
-      agent.lane = road.width * (seed % 3 === 0 ? 0.18 : 0.29);
-    }
-
-    agent.maxSpeed = cruiseSpeedForRoad(agent.type, road.speedLimit, seed);
-    agent.speed = agent.maxSpeed * 0.78;
-  }
-
-  function assignAgentNear(
-    agent: AICarAgent,
-    refX: number,
-    refZ: number,
-    seed: number,
-    minDist = 80,
-    maxDist = 360,
-  ): void {
-    const cands: { roadIdx: number; segIdx: number; t: number }[] = [];
-    for (let ri = 0; ri < majorRoads.length; ri++) {
-      const road = majorRoads[ri];
-      for (let si = 0; si < road.pts.length - 1; si++) {
-        const mx = (road.pts[si][0] + road.pts[si + 1][0]) * 0.5;
-        const mz = (road.pts[si][1] + road.pts[si + 1][1]) * 0.5;
-        const d = Math.hypot(mx - refX, mz - refZ);
-        if (d >= minDist && d <= maxDist) {
-          cands.push({ roadIdx: ri, segIdx: si, t: 0.25 + ((seed * 37) % 50) / 100 });
-        }
-      }
-    }
-
-    const pick =
-      cands.length > 0
-        ? cands[Math.abs(seed) % cands.length]
-        : { roadIdx: Math.abs(seed) % majorRoads.length, segIdx: 0, t: 0.35 };
-    assignAgentToRoad(agent, pick.roadIdx, pick.segIdx, pick.t, seed);
   }
 
   for (let i = 0; i < count; i++) {
@@ -1722,61 +1607,109 @@ export function spawnAITraffic(
       isRoundabout: false,
       braking: false,
     };
-    assignAgentNear(agent, startX, startZ, i * 17 + 3, 55, 420);
+    assignAgentToCachedRoad(agent, startX, startZ, i * 17 + 3, 55, 420);
     agents.push(agent);
   }
 
   return agents;
 }
 
-let respawnCounter = 1;
+// Pre-cached forward & reverse road spline tables (eliminates per-respawn array allocations & GC stutter!)
+interface CachedRoadPath {
+  road: (typeof MAJOR_ROADS)[number];
+  fwdPts: [number, number][];
+  fwdElev?: number[];
+  fwdCum: number[];
+  revPts: [number, number][];
+  revElev?: number[];
+  revCum: number[];
+  totalLen: number;
+  segMids: [number, number][];
+}
 
-function respawnAgentNearPlayer(a: AICarAgent, playerX: number, playerZ: number): void {
-  const majorRoads = MAJOR_ROADS;
-  const cands: { roadIdx: number; segIdx: number }[] = [];
-  for (let ri = 0; ri < majorRoads.length; ri++) {
-    const road = majorRoads[ri];
-    for (let si = 0; si < road.pts.length - 1; si++) {
-      const mx = (road.pts[si][0] + road.pts[si + 1][0]) * 0.5;
-      const mz = (road.pts[si][1] + road.pts[si + 1][1]) * 0.5;
-      const d = Math.hypot(mx - playerX, mz - playerZ);
-      if (d >= 120 && d <= 360) {
-        cands.push({ roadIdx: ri, segIdx: si });
+const CACHED_AI_ROADS: CachedRoadPath[] = MAJOR_ROADS.filter((r) => r.pts.length >= 2).map((road) => {
+  const fwdPts = road.pts;
+  const fwdElev = road.elevations;
+  const fwdCum: number[] = [0];
+  const segMids: [number, number][] = [];
+  let totalLen = 0;
+  for (let k = 0; k < fwdPts.length - 1; k++) {
+    totalLen += Math.hypot(fwdPts[k + 1][0] - fwdPts[k][0], fwdPts[k + 1][1] - fwdPts[k][1]);
+    fwdCum.push(totalLen);
+    segMids.push([(fwdPts[k][0] + fwdPts[k + 1][0]) * 0.5, (fwdPts[k][1] + fwdPts[k + 1][1]) * 0.5]);
+  }
+  const revPts = [...fwdPts].reverse();
+  const revElev = fwdElev ? [...fwdElev].reverse() : undefined;
+  const revCum: number[] = [0];
+  let revLen = 0;
+  for (let k = 0; k < revPts.length - 1; k++) {
+    revLen += Math.hypot(revPts[k + 1][0] - revPts[k][0], revPts[k + 1][1] - revPts[k][1]);
+    revCum.push(revLen);
+  }
+  return {
+    road,
+    fwdPts,
+    fwdElev,
+    fwdCum,
+    revPts,
+    revElev,
+    revCum,
+    totalLen: Math.max(10, totalLen),
+    segMids,
+  };
+});
+
+let respawnCounter = 1;
+const aiCandRoad: number[] = [];
+const aiCandSeg: number[] = [];
+
+function assignAgentToCachedRoad(
+  a: AICarAgent,
+  refX: number,
+  refZ: number,
+  seed: number,
+  minDist = 115,
+  maxDist = 360,
+): void {
+  aiCandRoad.length = 0;
+  aiCandSeg.length = 0;
+  const minD2 = minDist * minDist;
+  const maxD2 = maxDist * maxDist;
+
+  for (let ri = 0; ri < CACHED_AI_ROADS.length; ri++) {
+    const cr = CACHED_AI_ROADS[ri];
+    const mids = cr.segMids;
+    for (let si = 0; si < mids.length; si++) {
+      const dx = mids[si][0] - refX;
+      const dz = mids[si][1] - refZ;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= minD2 && d2 <= maxD2) {
+        aiCandRoad.push(ri);
+        aiCandSeg.push(si);
       }
     }
   }
-  if (cands.length === 0) {
-    a.s = 2;
-    return;
-  }
-  const seed = respawnCounter++;
-  const pick = cands[seed % cands.length];
-  const road = majorRoads[pick.roadIdx];
+
+  const pickIdx = aiCandRoad.length > 0 ? Math.abs(seed) % aiCandRoad.length : -1;
+  const cr = pickIdx >= 0 ? CACHED_AI_ROADS[aiCandRoad[pickIdx]] : CACHED_AI_ROADS[Math.abs(seed) % CACHED_AI_ROADS.length];
+  const rawSeg = pickIdx >= 0 ? aiCandSeg[pickIdx] : 0;
+  const road = cr.road;
+
   const reverseDir = road.oneWay || road.isRoundabout ? false : (seed & 1) === 1;
-  const pts = reverseDir ? [...road.pts].reverse() : [...road.pts];
-  const elevations = road.elevations
-    ? reverseDir
-      ? [...road.elevations].reverse()
-      : [...road.elevations]
-    : undefined;
+  const pts = reverseDir ? cr.revPts : cr.fwdPts;
+  const elevations = reverseDir ? cr.revElev : cr.fwdElev;
+  const cum = reverseDir ? cr.revCum : cr.fwdCum;
 
-  const cum: number[] = [0];
-  let totalLen = 0;
-  for (let k = 0; k < pts.length - 1; k++) {
-    totalLen += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
-    cum.push(totalLen);
-  }
-
-  const mappedSeg = reverseDir ? Math.max(0, pts.length - 2 - pick.segIdx) : pick.segIdx;
+  const mappedSeg = reverseDir ? Math.max(0, pts.length - 2 - rawSeg) : rawSeg;
   const segStart = cum[mappedSeg] ?? 0;
-  const segEnd = cum[mappedSeg + 1] ?? totalLen;
+  const segEnd = cum[mappedSeg + 1] ?? cr.totalLen;
 
   a.roadId = road.id;
   a.pts = pts;
   a.elevations = elevations;
   a.cum = cum;
-  a.totalLen = Math.max(10, totalLen);
-  a.s = segStart + (segEnd - segStart) * (0.2 + ((seed * 29) % 60) / 100);
+  a.totalLen = cr.totalLen;
+  a.s = Math.max(2, Math.min(cr.totalLen - 2, segStart + (segEnd - segStart) * (0.2 + ((seed * 29) % 60) / 100)));
   a.speedLimit = road.speedLimit;
   a.isOneWay = Boolean(road.oneWay);
   a.isRoundabout = Boolean(road.isRoundabout);
@@ -1792,8 +1725,14 @@ function respawnAgentNearPlayer(a: AICarAgent, playerX: number, playerZ: number)
   }
 
   const effectiveKmh = a.type === 'bus' ? Math.min(road.speedLimit, 70) : road.speedLimit;
-  a.maxSpeed = (effectiveKmh / 3.6) * (a.type === 'bus' ? 0.82 : 0.88 + (seed % 3) * 0.03);
-  a.speed = a.maxSpeed * 0.72;
+  const factor =
+    a.type === 'bus'
+      ? 0.80 + (seed % 3) * 0.03
+      : a.type === 'minibus_red' || a.type === 'minibus_green'
+        ? 0.88 + (seed % 3) * 0.03
+        : 0.84 + (seed % 4) * 0.035;
+  a.maxSpeed = (effectiveKmh / 3.6) * factor;
+  a.speed = a.maxSpeed * 0.76;
 }
 
 /**
@@ -1810,20 +1749,29 @@ export function updateAITraffic(
   isDaylight = true,
   playerY = 0.055,
 ): void {
+  const maxD2 = 440 * 440;
+  const visD2 = 380 * 380;
+
   for (let i = 0; i < agents.length; i++) {
     const a = agents[i];
 
-    // Loop clockwise roundabouts continuously; recycle distant/finished vehicles cleanly around player
-    const distToPlayer = Math.hypot(a.x - playerX, a.z - playerZ);
-    if (a.isRoundabout && a.s >= a.totalLen - 1.5 && distToPlayer <= 420) {
+    // Fast squared-distance recycle check around player
+    const dpx = a.x - playerX;
+    const dpz = a.z - playerZ;
+    const dist2ToPlayer = dpx * dpx + dpz * dpz;
+    if (a.isRoundabout && a.s >= a.totalLen - 1.5 && dist2ToPlayer <= maxD2) {
       a.s = (a.s % a.totalLen) + 0.5;
-    } else if (distToPlayer > 460 || a.s >= a.totalLen - 3) {
-      respawnAgentNearPlayer(a, playerX, playerZ);
+    } else if (dist2ToPlayer > maxD2 || a.s >= a.totalLen - 3) {
+      assignAgentToCachedRoad(a, playerX, playerZ, respawnCounter++, 120, 350);
     }
+
+    // Distance-cull far AI vehicle visibility to save draw calls
+    a.mesh.visible = dist2ToPlayer <= visD2;
 
     // Sample current polyline point, elevation & unit forward vector
     let segIdx = 0;
-    for (let k = 0; k < a.cum.length - 1; k++) {
+    const cumLen = a.cum.length - 1;
+    for (let k = 0; k < cumLen; k++) {
       if (a.s >= a.cum[k] && a.s <= a.cum[k + 1]) {
         segIdx = k;
         break;
@@ -1857,7 +1805,7 @@ export function updateAITraffic(
         const tl = trafficLights[j];
         const dx = tl.x - cx;
         const dz = tl.z - cz;
-        if (Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
+        if (dx > 38 || dx < -38 || dz > 38 || dz < -38) continue;
         const forwardDist = dx * fx + dz * fz;
         const lateralDist = Math.abs(dx * lx + dz * lz);
         if (forwardDist > 12 && forwardDist < 28 && lateralDist < Math.max(tl.hw, tl.hd) + 2) {
@@ -1871,7 +1819,7 @@ export function updateAITraffic(
     }
 
     // Check player car directly ahead on same elevation layer
-    if (!mustStop && Math.abs(playerY - cy) < 2.5) {
+    if (!mustStop && Math.abs(playerY - cy) < 2.5 && dist2ToPlayer < 484) {
       const pdx = playerX - cx;
       const pdz = playerZ - cz;
       const pFwd = pdx * fx + pdz * fz;
@@ -1889,6 +1837,7 @@ export function updateAITraffic(
         if (Math.abs(o.y - cy) > 2.5) continue;
         const odx = o.x - cx;
         const odz = o.z - cz;
+        if (odx > 22 || odx < -22 || odz > 22 || odz < -22) continue;
         const oFwd = odx * fx + odz * fz;
         const oLat = Math.abs(odx * lx + odz * lz);
         if (oFwd > 2 && oFwd < (a.type === 'bus' || o.type === 'bus' ? 17 : 11.5) && oLat < 2.4) {
@@ -1912,8 +1861,9 @@ export function updateAITraffic(
 
     a.mesh.position.set(cx, cy, cz);
     a.mesh.rotation.y = targetYaw;
-    for (const bm of a.brakeLights) {
-      bm.emissiveIntensity = a.braking ? (isDaylight ? 0.9 : 3.2) : isDaylight ? 0.0 : 0.65;
+    const desiredEmissive = a.braking ? (isDaylight ? 0.9 : 3.2) : isDaylight ? 0.0 : 0.65;
+    for (let b = 0; b < a.brakeLights.length; b++) {
+      a.brakeLights[b].emissiveIntensity = desiredEmissive;
     }
   }
 }

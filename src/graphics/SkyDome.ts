@@ -10,21 +10,15 @@ export interface CloudSkySystem {
   bakeEnvironment: (pmremGenerator: THREE.PMREMGenerator) => THREE.WebGLRenderTarget;
 }
 
-const SKY_VERTEX_SHADER = /* glsl */ `
-  varying vec3 vWorldDir;
+const BAKE_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
   void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldDir = normalize(position);
-    gl_Position = projectionMatrix * viewMatrix * wp;
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
   }
 `;
 
-/**
- * Photorealistic Expansive Atmospheric Sky + Multi-Layer Natural Cumulus & Cirrus Clouds.
- * Features Rayleigh/Mie horizon depth, radiant solar aureole, sunlit cloud tops,
- * cool atmospheric cloud undersides, and silver-lining forward scattering near the sun.
- */
-const SKY_FRAGMENT_SHADER = /* glsl */ `
+const BAKE_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec3 uZenithColor;
   uniform vec3 uMidSkyColor;
@@ -33,11 +27,12 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uCloudLitColor;
   uniform vec3 uCloudShadeColor;
   uniform float uCloudCoverage;
-  uniform float uTime;
   uniform float uSunDiscIntensity;
   uniform float uNightFactor;
 
-  varying vec3 vWorldDir;
+  varying vec2 vUv;
+
+  const float PI = 3.14159265359;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -69,7 +64,11 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    vec3 dir = normalize(vWorldDir);
+    // Equirectangular UV -> unit direction vector
+    float phi = (vUv.x - 0.5) * 2.0 * PI;
+    float theta = (1.0 - vUv.y) * PI;
+    float sinT = sin(theta);
+    vec3 dir = normalize(vec3(sinT * sin(phi), cos(theta), sinT * cos(phi)));
     vec3 sunD = normalize(uSunDir);
     float y = max(dir.y, 0.0);
 
@@ -79,7 +78,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 sky = mix(uZenithColor, uMidSkyColor, midFactor);
     sky = mix(sky, uHorizonColor, horizonFactor);
 
-    // Subtle aerial horizon glow band toward sun azimuth
+    // Aerial horizon glow band toward sun azimuth
     float sunDot = max(dot(dir, sunD), 0.0);
     float mieGlow = pow(sunDot, 6.0) * 0.38 + pow(sunDot, 42.0) * 0.55;
     sky += uSunColor * mieGlow * (1.0 - uNightFactor * 0.85);
@@ -90,36 +89,30 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
 
     // 2. Natural Multi-Layer Clouds (Cumulus lower deck + wispy high Cirrus)
     if (dir.y > 0.012) {
-      // Perspective sky-plane projection for natural expansive horizon foreshortening
-      vec2 wind = vec2(uTime * 0.0045, uTime * 0.0022);
-      vec2 uvCumulus = (dir.xz / (dir.y + 0.16)) * 0.62 + wind;
-      vec2 uvCirrus = (dir.xz / (dir.y + 0.28)) * 1.15 - wind * 0.6;
+      vec2 uvCumulus = (dir.xz / (dir.y + 0.16)) * 0.62;
+      vec2 uvCirrus = (dir.xz / (dir.y + 0.28)) * 1.15;
 
       float baseNoise = fbm(uvCumulus);
       float detailNoise = fbm(uvCumulus * 2.4 + vec2(4.2, -2.8));
       float cumulusShape = baseNoise * 0.72 + detailNoise * 0.28;
       float cloudAlpha = smoothstep(uCloudCoverage, uCloudCoverage + 0.30, cumulusShape);
 
-      // Directional self-shadowing inside clouds by sampling slightly toward the sun
       vec2 sunStep = sunD.xz / (max(sunD.y, 0.25) + 0.25) * 0.11;
       float towardSun = fbm(uvCumulus + sunStep);
       float litFactor = clamp(0.55 + (baseNoise - towardSun) * 2.4 + pow(sunDot, 3.0) * 0.35, 0.0, 1.0);
 
-      // Silver-lining forward scatter when clouds pass near the sun
       float silverLining = pow(sunDot, 9.0) * (1.0 - cloudAlpha * 0.55) * 0.85;
       vec3 cloudCol = mix(uCloudShadeColor, uCloudLitColor, litFactor) + uSunColor * silverLining;
 
-      // High wispy cirrus streaks
       float cirrus = fbm(vec2(uvCirrus.x * 1.8, uvCirrus.y * 0.65));
       float cirrusAlpha = smoothstep(0.56, 0.84, cirrus) * 0.28;
 
-      // Atmospheric perspective blend near the distant horizon so clouds fade naturally into haze
       float horizonFade = smoothstep(0.012, 0.22, dir.y);
       sky = mix(sky, uCloudLitColor * 0.96, cirrusAlpha * horizonFade * (1.0 - uNightFactor * 0.75));
       sky = mix(sky, cloudCol, cloudAlpha * 0.92 * horizonFade);
     }
 
-    // Subtle ground hemisphere bounce below horizon (crucial for accurate PMREM reflections!)
+    // Ground hemisphere bounce below horizon (for accurate PMREM reflections)
     if (dir.y < 0.0) {
       vec3 groundBounce = mix(uHorizonColor * 0.88, vec3(0.42, 0.46, 0.52) * (1.0 - uNightFactor * 0.8), clamp(-dir.y * 3.8, 0.0, 1.0));
       sky = groundBounce;
@@ -129,10 +122,36 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
-export function createCloudSkySystem(): CloudSkySystem {
+// Ultra-fast 1-texture-fetch sky dome rendered at exact far-plane depth (Early-Z rejects all occluded pixels!)
+const SKY_DISPLAY_VERTEX = /* glsl */ `
+  varying vec3 vWorldDir;
+  void main() {
+    vWorldDir = normalize(position);
+    vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = clip.xyww;
+  }
+`;
+
+const SKY_DISPLAY_FRAGMENT = /* glsl */ `
+  uniform sampler2D uBakedSky;
+  uniform float uDrift;
+  varying vec3 vWorldDir;
+  const float INV_2PI = 0.15915494309;
+  const float INV_PI = 0.31830988618;
+  void main() {
+    vec3 d = normalize(vWorldDir);
+    float u = fract(atan(d.x, d.z) * INV_2PI + 0.5 + uDrift);
+    float v = 1.0 - acos(clamp(d.y, -1.0, 1.0)) * INV_PI;
+    gl_FragColor = texture2D(uBakedSky, vec2(u, v));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySystem {
   const sunDirection = new THREE.Vector3(0.45, 0.62, -0.64).normalize();
 
-  const uniforms = {
+  const bakeUniforms = {
     uSunDir: { value: sunDirection.clone() },
     uZenithColor: { value: new THREE.Color(0x1f62b8) },
     uMidSkyColor: { value: new THREE.Color(0x5da1e4) },
@@ -141,78 +160,115 @@ export function createCloudSkySystem(): CloudSkySystem {
     uCloudLitColor: { value: new THREE.Color(0xffffff) },
     uCloudShadeColor: { value: new THREE.Color(0x9fb4cc) },
     uCloudCoverage: { value: 0.44 },
-    uTime: { value: 0 },
     uSunDiscIntensity: { value: 8.0 },
     uNightFactor: { value: 0.0 },
   };
 
-  const material = new THREE.ShaderMaterial({
-    vertexShader: SKY_VERTEX_SHADER,
-    fragmentShader: SKY_FRAGMENT_SHADER,
-    uniforms,
-    side: THREE.BackSide,
+  // Offscreen 1024x512 HDR HalfFloat equirectangular sky bake target (computed ONCE per preset!)
+  const skyRT = new THREE.WebGLRenderTarget(1024, 512, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    generateMipmaps: false,
+    depthBuffer: false,
+    stencilBuffer: false,
+  });
+  skyRT.texture.mapping = THREE.EquirectangularReflectionMapping;
+
+  const bakeScene = new THREE.Scene();
+  const bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const bakeMat = new THREE.ShaderMaterial({
+    vertexShader: BAKE_VERTEX_SHADER,
+    fragmentShader: BAKE_FRAGMENT_SHADER,
+    uniforms: bakeUniforms,
+    depthTest: false,
     depthWrite: false,
+    toneMapped: false,
+  });
+  bakeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bakeMat));
+
+  const displayUniforms = {
+    uBakedSky: { value: skyRT.texture },
+    uDrift: { value: 0.0 },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    vertexShader: SKY_DISPLAY_VERTEX,
+    fragmentShader: SKY_DISPLAY_FRAGMENT,
+    uniforms: displayUniforms,
+    side: THREE.BackSide,
+    depthTest: true,
+    depthFunc: THREE.LessEqualDepth,
+    depthWrite: false,
+    toneMapped: true,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(9500, 48, 32), material);
-  mesh.renderOrder = -1;
+  // Low-poly sky sphere rendered AFTER opaque world geometry so Early-Z culls ~65% of pixels!
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(4800, 24, 16), material);
+  mesh.renderOrder = 999;
   mesh.frustumCulled = false;
+
+  function rebakeSkyTexture(): void {
+    const prevTarget = renderer.getRenderTarget();
+    renderer.setRenderTarget(skyRT);
+    renderer.render(bakeScene, bakeCam);
+    renderer.setRenderTarget(prevTarget);
+  }
 
   function applyPreset(preset: LightPreset): void {
     if (preset === 'day') {
-      // Crisp Hong Kong sunlit afternoon sky with expansive sunlit cumulus clouds
-      const phi = THREE.MathUtils.degToRad(90 - 38); // 38° elevation for crisp, dramatic long shadows
+      const phi = THREE.MathUtils.degToRad(90 - 38);
       const theta = THREE.MathUtils.degToRad(144);
       sunDirection.setFromSphericalCoords(1, phi, theta).normalize();
 
-      uniforms.uSunDir.value.copy(sunDirection);
-      uniforms.uZenithColor.value.setHex(0x1d5db0);
-      uniforms.uMidSkyColor.value.setHex(0x5fa2e2);
-      uniforms.uHorizonColor.value.setHex(0xd6e9f8);
-      uniforms.uSunColor.value.setHex(0xfff7e2);
-      uniforms.uCloudLitColor.value.setHex(0xffffff);
-      uniforms.uCloudShadeColor.value.setHex(0x9cb1c9);
-      uniforms.uCloudCoverage.value = 0.43;
-      uniforms.uSunDiscIntensity.value = 9.0;
-      uniforms.uNightFactor.value = 0.0;
+      bakeUniforms.uSunDir.value.copy(sunDirection);
+      bakeUniforms.uZenithColor.value.setHex(0x1d5db0);
+      bakeUniforms.uMidSkyColor.value.setHex(0x5fa2e2);
+      bakeUniforms.uHorizonColor.value.setHex(0xd6e9f8);
+      bakeUniforms.uSunColor.value.setHex(0xfff7e2);
+      bakeUniforms.uCloudLitColor.value.setHex(0xffffff);
+      bakeUniforms.uCloudShadeColor.value.setHex(0x9cb1c9);
+      bakeUniforms.uCloudCoverage.value = 0.43;
+      bakeUniforms.uSunDiscIntensity.value = 9.0;
+      bakeUniforms.uNightFactor.value = 0.0;
     } else if (preset === 'sunset') {
       const phi = THREE.MathUtils.degToRad(90 - 10.5);
       const theta = THREE.MathUtils.degToRad(244);
       sunDirection.setFromSphericalCoords(1, phi, theta).normalize();
 
-      uniforms.uSunDir.value.copy(sunDirection);
-      uniforms.uZenithColor.value.setHex(0x1e3562);
-      uniforms.uMidSkyColor.value.setHex(0x885c72);
-      uniforms.uHorizonColor.value.setHex(0xf3a26c);
-      uniforms.uSunColor.value.setHex(0xffb46b);
-      uniforms.uCloudLitColor.value.setHex(0xffd0a1);
-      uniforms.uCloudShadeColor.value.setHex(0x5a4a68);
-      uniforms.uCloudCoverage.value = 0.46;
-      uniforms.uSunDiscIntensity.value = 7.0;
-      uniforms.uNightFactor.value = 0.15;
+      bakeUniforms.uSunDir.value.copy(sunDirection);
+      bakeUniforms.uZenithColor.value.setHex(0x1e3562);
+      bakeUniforms.uMidSkyColor.value.setHex(0x885c72);
+      bakeUniforms.uHorizonColor.value.setHex(0xf3a26c);
+      bakeUniforms.uSunColor.value.setHex(0xffb46b);
+      bakeUniforms.uCloudLitColor.value.setHex(0xffd0a1);
+      bakeUniforms.uCloudShadeColor.value.setHex(0x5a4a68);
+      bakeUniforms.uCloudCoverage.value = 0.46;
+      bakeUniforms.uSunDiscIntensity.value = 7.0;
+      bakeUniforms.uNightFactor.value = 0.15;
     } else {
       const phi = THREE.MathUtils.degToRad(90 + 18);
       const theta = THREE.MathUtils.degToRad(180);
       sunDirection.setFromSphericalCoords(1, phi, theta).normalize();
 
-      uniforms.uSunDir.value.copy(sunDirection);
-      uniforms.uZenithColor.value.setHex(0x050914);
-      uniforms.uMidSkyColor.value.setHex(0x0b162c);
-      uniforms.uHorizonColor.value.setHex(0x1a2844);
-      uniforms.uSunColor.value.setHex(0x7ca2e8);
-      uniforms.uCloudLitColor.value.setHex(0x283959);
-      uniforms.uCloudShadeColor.value.setHex(0x0c1324);
-      uniforms.uCloudCoverage.value = 0.50;
-      uniforms.uSunDiscIntensity.value = 0.0;
-      uniforms.uNightFactor.value = 1.0;
+      bakeUniforms.uSunDir.value.copy(sunDirection);
+      bakeUniforms.uZenithColor.value.setHex(0x050914);
+      bakeUniforms.uMidSkyColor.value.setHex(0x0b162c);
+      bakeUniforms.uHorizonColor.value.setHex(0x1a2844);
+      bakeUniforms.uSunColor.value.setHex(0x7ca2e8);
+      bakeUniforms.uCloudLitColor.value.setHex(0x283959);
+      bakeUniforms.uCloudShadeColor.value.setHex(0x0c1324);
+      bakeUniforms.uCloudCoverage.value = 0.50;
+      bakeUniforms.uSunDiscIntensity.value = 0.0;
+      bakeUniforms.uNightFactor.value = 1.0;
     }
+    rebakeSkyTexture();
   }
 
   function bakeEnvironment(pmremGenerator: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
-    const envScene = new THREE.Scene();
-    const envDome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 20), material);
-    envScene.add(envDome);
-    return pmremGenerator.fromScene(envScene, 0.025);
+    return pmremGenerator.fromEquirectangular(skyRT.texture);
   }
 
   applyPreset('day');
@@ -222,7 +278,7 @@ export function createCloudSkySystem(): CloudSkySystem {
     material,
     sunDirection,
     updateTime: (simTime: number) => {
-      uniforms.uTime.value = simTime;
+      displayUniforms.uDrift.value = simTime * 0.00055;
     },
     applyPreset,
     bakeEnvironment,

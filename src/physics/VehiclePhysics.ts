@@ -405,20 +405,39 @@ export function stepVehiclePhysics(
       a.speed *= 0.4;
     }
   }
+}
+
+// Pre-project HK Speed Enforcement Cameras once at module load (zero per-frame lat/lon conversions!)
+const SPEED_CAMERA_WORLD = KOWLOON_SPEED_CAMERAS.map((sc) => {
+  const [x, z] = ll(sc.lat, sc.lon);
+  return { sc, x, z };
+});
+
+/**
+ * Runs statutory Hong Kong speed limit tracking, speed enforcement cameras, and red-light cameras
+ * once per frame (instead of 2-6x inside high-frequency physics substeps) to eliminate redundant CPU scans.
+ */
+export function stepRoadRulesAndEnforcement(
+  state: SimState,
+  trafficLights: TrafficLightController[],
+  callbacks: PhysicsCallbacks,
+): void {
+  const speed = Math.hypot(state.vx, state.vz);
+  const speedKmh = speed * 3.6;
+  const fx = -Math.sin(state.yaw);
+  const fz = -Math.cos(state.yaw);
 
   // Statutory Hong Kong Speed Limit Zone Tracking (50 / 70 / 80 km/h)
   const currentRoad = getNearestRoad(state.x, state.z, state.y);
   state.speedLimit = currentRoad.speedLimit;
-  const speedKmh = speed * 3.6;
   state.overspeeding = speedKmh > state.speedLimit + 5;
 
   // Hong Kong Speed Enforcement Cameras (fine when >15 km/h over statutory zone limit)
   if (speedKmh > state.speedLimit + 15) {
-    for (let i = 0; i < KOWLOON_SPEED_CAMERAS.length; i++) {
-      const sc = KOWLOON_SPEED_CAMERAS[i];
+    for (let i = 0; i < SPEED_CAMERA_WORLD.length; i++) {
+      const { sc, x: scx, z: scz } = SPEED_CAMERA_WORLD[i];
       if (state.simTime - sc.lastTriggeredAt < 10.0) continue;
       if (Math.abs(state.y - sc.baseY) > 2.8) continue;
-      const [scx, scz] = ll(sc.lat, sc.lon);
       const dx = state.x - scx;
       const dz = state.z - scz;
       if (dx * dx + dz * dz < 18 * 18 && speedKmh > sc.speedLimit + 15) {

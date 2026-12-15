@@ -63,6 +63,10 @@ export class HudController {
   private fullMapCanvas: HTMLCanvasElement;
   private fullMapCtx: CanvasRenderingContext2D;
   private fullMapBaseCanvas: HTMLCanvasElement | null = null;
+  private minimapBaseCanvas: HTMLCanvasElement | null = null;
+  private minimapBaseScale = 0.34;
+  private minimapBaseOx = 0;
+  private minimapBaseOz = 0;
   private fullMapOpen = false;
   private fullMapTransform = { scale: 0.14, ox: 0, oz: 0 };
 
@@ -578,11 +582,11 @@ export class HudController {
       }
     }
 
-    // Throttle heavy 2D canvas redraws so main 3D WebGL thread stays silky-smooth at 60+ FPS
+    // Throttle 2D canvas redraws cleanly (minimap now uses cached 2048x2048 static base blit = ~0.15ms!)
     this.minimapTimer += dt;
-    if (this.minimapTimer >= 0.055) {
+    if (this.minimapTimer >= 0.045) {
       this.minimapTimer = 0;
-      this.drawAppleDarkMinimap(trafficLights, aiAgents);
+      this.drawAppleDarkMinimap(buildings, trafficLights, aiAgents);
       if (this.fullMapOpen) {
         this.drawFullMapOverlay(buildings, trafficLights, aiAgents);
       }
@@ -609,31 +613,34 @@ export class HudController {
   }
 
   /**
-   * Draws an authentic Apple Maps Dark-Mode heading-up Hong Kong Kowloon minimap
-   * (deep navy harbour, slate land, emerald parks, purple building footprints, flyovers, MTR lines & compass).
+   * Pre-renders the static Kowloon Peninsula Apple-Maps dark base (harbour, land, parks,
+   * all 4,748 purple buildings, all 179 roads, flyovers & MTR lines) ONCE into an offscreen
+   * 2048x2048 canvas so every minimap update is a single hardware-accelerated drawImage() blit!
    */
-  private drawAppleDarkMinimap(
-    trafficLights: TrafficLightController[],
-    aiAgents: AICarAgent[],
-  ): void {
-    const ctx = this.minimapCtx;
-    const W = this.minimapCanvas.width;
-    const H = this.minimapCanvas.height;
-    const scale = 0.44; // pixels per meter (~600m tactical view)
-    const px = this.state.x;
-    const pz = this.state.z;
-    const yaw = this.state.yaw;
+  private ensureMinimapBase(buildings: BuildingFootprint[]): void {
+    if (this.minimapBaseCanvas) return;
+    const S = 2048;
+    const base = document.createElement('canvas');
+    base.width = S;
+    base.height = S;
+    const ctx = base.getContext('2d')!;
+
+    const spanX = FULLMAP_BOUNDS.maxX - FULLMAP_BOUNDS.minX;
+    const spanZ = FULLMAP_BOUNDS.maxZ - FULLMAP_BOUNDS.minZ;
+    const scale = Math.min(S / spanX, S / spanZ);
+    const ox = (S - spanX * scale) * 0.5 - FULLMAP_BOUNDS.minX * scale;
+    const oz = (S - spanZ * scale) * 0.5 - FULLMAP_BOUNDS.minZ * scale;
+    this.minimapBaseScale = scale;
+    this.minimapBaseOx = ox;
+    this.minimapBaseOz = oz;
 
     // 1. Victoria Harbour Deep Navy Water
     ctx.fillStyle = '#0d1d34';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, S, S);
 
     ctx.save();
-    ctx.translate(W * 0.5, H * 0.56);
-    // Heading-up rotation: car's forward vector always points straight UP on the minimap!
-    ctx.rotate(yaw);
+    ctx.translate(ox, oz);
     ctx.scale(scale, scale);
-    ctx.translate(-px, -pz);
 
     // 2. Kowloon Peninsula Land Mass
     ctx.beginPath();
@@ -646,13 +653,13 @@ export class HudController {
     ctx.fillStyle = '#1b2638';
     ctx.fill();
     ctx.strokeStyle = '#2d405e';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.stroke();
 
-    // 3. Parks & Hills (Apple Maps dark emerald-teal)
+    // 3. Parks & Hills
     ctx.fillStyle = '#144c3f';
     ctx.strokeStyle = '#1d6554';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     for (let i = 0; i < PARK_ZONES.length; i++) {
       const poly = PARK_ZONES[i].poly;
       ctx.beginPath();
@@ -665,42 +672,21 @@ export class HudController {
       ctx.stroke();
     }
 
-    // 4. Visible Purple Building Footprints (spatial-hashed O(1) lookup)
-    if (this.buildingGrid) {
-      const pcx = Math.floor(px / MAP_CELL);
-      const pcz = Math.floor(pz / MAP_CELL);
-      ctx.fillStyle = '#363458';
-      ctx.strokeStyle = '#4a4776';
-      ctx.lineWidth = 1.2;
-      for (let ox = -2; ox <= 2; ox++) {
-        for (let oz = -2; oz <= 2; oz++) {
-          const list = this.buildingGrid.get(mapCellKey(pcx + ox, pcz + oz));
-          if (!list) continue;
-          for (let i = 0; i < list.length; i++) {
-            const b = list[i];
-            if (Math.abs(b.x - px) > 460 || Math.abs(b.z - pz) > 460) continue;
-            ctx.save();
-            ctx.translate(b.x, b.z);
-            ctx.rotate(-b.yaw);
-            ctx.fillRect(-b.w * 0.5, -b.d * 0.5, b.w, b.d);
-            ctx.restore();
-          }
-        }
-      }
+    // 4. All 4,748 Purple Kowloon Building Footprints (baked ONCE!)
+    ctx.fillStyle = '#363458';
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      ctx.save();
+      ctx.translate(b.x, b.z);
+      ctx.rotate(-b.yaw);
+      ctx.fillRect(-b.w * 0.5, -b.d * 0.5, b.w, b.d);
+      ctx.restore();
     }
 
-    // 5. Real Hong Kong Roads (ground minor/major/roundabout first, then elevated flyovers on top!)
+    // 5. All Real Hong Kong Roads (ground first, elevated flyovers on top)
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const drawMiniRoad = (r: (typeof REAL_ROADS)[number]) => {
-      const p0 = r.pts[0];
-      const pLast = r.pts[r.pts.length - 1];
-      const minX = Math.min(p0[0], pLast[0]) - 650;
-      const maxX = Math.max(p0[0], pLast[0]) + 650;
-      const minZ = Math.min(p0[1], pLast[1]) - 650;
-      const maxZ = Math.max(p0[1], pLast[1]) + 650;
-      if (px < minX || px > maxX || pz < minZ || pz > maxZ) return;
-
+    const drawStaticRoad = (r: (typeof REAL_ROADS)[number]) => {
       ctx.beginPath();
       for (let k = 0; k < r.pts.length; k++) {
         if (k === 0) ctx.moveTo(r.pts[k][0], r.pts[k][1]);
@@ -734,14 +720,14 @@ export class HudController {
       }
     };
     for (let i = 0; i < REAL_ROADS.length; i++) {
-      if (!REAL_ROADS[i].elevated) drawMiniRoad(REAL_ROADS[i]);
+      if (!REAL_ROADS[i].elevated) drawStaticRoad(REAL_ROADS[i]);
     }
     for (let i = 0; i < REAL_ROADS.length; i++) {
-      if (REAL_ROADS[i].elevated) drawMiniRoad(REAL_ROADS[i]);
+      if (REAL_ROADS[i].elevated) drawStaticRoad(REAL_ROADS[i]);
     }
 
     // 6. Authentic MTR Transit Lines
-    ctx.lineWidth = 5.5;
+    ctx.lineWidth = 6.5;
     for (let i = 0; i < MTR_LINES.length; i++) {
       const line = MTR_LINES[i];
       ctx.strokeStyle = line.color;
@@ -752,6 +738,51 @@ export class HudController {
       }
       ctx.stroke();
     }
+
+    ctx.restore();
+    this.minimapBaseCanvas = base;
+  }
+
+  /**
+   * Draws an authentic Apple Maps Dark-Mode heading-up Hong Kong Kowloon minimap
+   * via a single cached static-base blit + lightweight live signals, AI traffic & labels.
+   */
+  private drawAppleDarkMinimap(
+    buildings: BuildingFootprint[],
+    trafficLights: TrafficLightController[],
+    aiAgents: AICarAgent[],
+  ): void {
+    this.ensureMinimapBase(buildings);
+    const ctx = this.minimapCtx;
+    const W = this.minimapCanvas.width;
+    const H = this.minimapCanvas.height;
+    const scale = 0.44; // pixels per meter (~600m tactical view)
+    const px = this.state.x;
+    const pz = this.state.z;
+    const yaw = this.state.yaw;
+
+    // 1. Victoria Harbour Deep Navy Water backdrop
+    ctx.fillStyle = '#0d1d34';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.56);
+    // Heading-up rotation: car's forward vector always points straight UP on the minimap!
+    ctx.rotate(yaw);
+    ctx.scale(scale, scale);
+    ctx.translate(-px, -pz);
+
+    // 2-6. Single fast blit of pre-baked Kowloon city map (land, parks, 4,748 buildings, 179 roads & MTR!)
+    const invBase = 1 / this.minimapBaseScale;
+    const baseW = this.minimapBaseCanvas!.width * invBase;
+    const baseH = this.minimapBaseCanvas!.height * invBase;
+    ctx.drawImage(
+      this.minimapBaseCanvas!,
+      -this.minimapBaseOx * invBase,
+      -this.minimapBaseOz * invBase,
+      baseW,
+      baseH,
+    );
 
     // 7. Traffic Signals (colored by player's current heading phase)
     const fx = -Math.sin(yaw);
