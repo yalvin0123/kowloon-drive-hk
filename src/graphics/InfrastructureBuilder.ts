@@ -3,12 +3,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { TreePlacement } from '../data/cityLayout';
 import {
   isPointOnGroundCarriageway,
+  KOWLOON_FOOTBRIDGES,
   KOWLOON_LAND_POLY,
   KOWLOON_ROAD_STENCILS,
   KOWLOON_SCHOOLS,
   KOWLOON_TRANSIT_PROPS,
   ll,
   nearestGroundRoadSegment,
+  nearestRoadSegmentAtElevation,
   obbClearanceFromRoads,
   PARK_ZONES,
   REAL_INTERSECTIONS,
@@ -786,13 +788,49 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
       gR.rotation.y = -Math.PI / 2;
       g.add(gR);
 
-      const northStand = buildCoveredGrandstand(108, 15, 15, true);
+      const northStand = buildCoveredGrandstand(108, 15, 14, true);
       northStand.position.set(0, 0, -43);
       g.add(northStand);
-      const southStand = buildCoveredGrandstand(108, 15, 15, true);
+      const southStand = buildCoveredGrandstand(108, 15, 14, true);
       southStand.position.set(0, 0, 43);
       southStand.rotation.y = Math.PI;
       g.add(southStand);
+
+      // Iconic Mong Kok Stadium Scalloped White Tension-Fabric Sail Canopy Modules (PE Photo 07!)
+      const sailMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf8fafc,
+        roughness: 0.36,
+        metalness: 0.08,
+        clearcoat: 0.25,
+        side: THREE.DoubleSide,
+      });
+      const sailCount = 8;
+      const sailSpan = 104 / sailCount;
+      for (const side of [-1, 1]) {
+        for (let si = 0; si < sailCount; si++) {
+          const sxPos = -52 + (si + 0.5) * sailSpan;
+          const sail = new THREE.Mesh(new THREE.ConeGeometry(sailSpan * 0.62, 5.2, 4), sailMat);
+          sail.scale.set(1.0, 1.0, 1.55);
+          sail.rotation.y = Math.PI * 0.25;
+          sail.position.set(sxPos, 17.6, side * 41.5);
+          g.add(sail);
+          const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 17.5, 6), whiteMetalMat);
+          strut.position.set(sxPos, 8.75, side * 48.2);
+          g.add(strut);
+        }
+      }
+      // Open curved concrete end terrace stands + LED scoreboard on west end
+      for (const ex of [-60, 60]) {
+        const endStand = new THREE.Mesh(new THREE.BoxGeometry(10, 7.2, 54), graniteMat);
+        endStand.position.set(ex, 3.6, 0);
+        g.add(endStand);
+      }
+      const mkScore = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 5.2, 11.5),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: new THREE.Color(0x1e3a5f), emissiveIntensity: 0.45, roughness: 0.3 }),
+      );
+      mkScore.position.set(-64.5, 11.2, 0);
+      g.add(mkScore);
 
       for (const [tx, tz, ry] of [
         [-58, -36, 0.7],
@@ -800,14 +838,14 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
         [-58, 36, Math.PI - 0.7],
         [58, 36, -Math.PI + 0.7],
       ]) {
-        const tower = buildFloodlightTower(30, 12);
+        const tower = buildFloodlightTower(32, 12);
         tower.position.set(tx, 0, tz);
         tower.rotation.y = ry;
         g.add(tower);
       }
 
       scene.add(g);
-      registerLandmarkFootprint(sx, sz - 43, 108, 15, 16, 0, 'highrise');
+      registerLandmarkFootprint(sx, sz - 43, 108, 15, 19, 0, 'highrise');
       registerLandmarkFootprint(sx, sz + 43, 108, 15, 16, 0, 'highrise');
     }
 
@@ -1322,43 +1360,40 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
   //    MEDIAN HIGHWAY LIGHTS, TREE PIT GRATES, HK ORANGE BINS & STREET PLAQUES
   // =========================================================================
 
-  // 4A. Central Pedestrian Refuge Islands at Wide Signalized Crossings (IMG_4842 Salisbury Rd & 204319 CSW Rd!)
+  // 4A. Central Pedestrian Refuge Islands at Wide Signalized Crossings (Strictly on verified median legs!)
   {
     const refugePlacements: { x: number; z: number; yaw: number }[] = [];
     for (const it of REAL_INTERSECTIONS) {
       if (!it.signalized) continue;
-      const emitRefuge = (ux: number, uz: number, roadW: number, distFromCenter: number) => {
-        if (roadW < 20) return;
-        const yaw = Math.atan2(-ux, -uz);
-        for (const dir of [-1, 1]) {
-          refugePlacements.push({
-            x: it.x + ux * distFromCenter * dir,
-            z: it.z + uz * distFromCenter * dir,
-            yaw,
-          });
-        }
-      };
-      emitRefuge(it.ax, it.az, it.wA, it.wB * 0.5 + 3.2);
-      emitRefuge(it.bx, it.bz, it.wB, it.wA * 0.5 + 3.2);
+      for (const leg of it.legs) {
+        if (!leg.hasMedian || leg.width < 20) continue;
+        const rx = it.x + leg.dx * leg.clearDist;
+        const rz = it.z + leg.dz * leg.clearDist;
+        refugePlacements.push({
+          x: rx,
+          z: rz,
+          yaw: Math.atan2(-leg.dx, -leg.dz),
+        });
+      }
     }
 
     if (refugePlacements.length > 0) {
       const curbParts: THREE.BufferGeometry[] = [];
-      const curbTop = new THREE.BoxGeometry(1.5, 0.18, 4.4).toNonIndexed();
+      const curbTop = new THREE.BoxGeometry(1.45, 0.18, 4.2).toNonIndexed();
       curbTop.translate(0, 0.14, 0);
       curbParts.push(curbTop);
       const curbInst = new THREE.InstancedMesh(mergeGeometries(curbParts, false), graniteMat, refugePlacements.length);
 
       const bolParts: THREE.BufferGeometry[] = [];
       const b1 = new THREE.CylinderGeometry(0.14, 0.17, 0.92, 8).toNonIndexed();
-      b1.translate(0, 0.64, -1.75);
+      b1.translate(0, 0.64, -1.65);
       const b2 = new THREE.CylinderGeometry(0.14, 0.17, 0.92, 8).toNonIndexed();
-      b2.translate(0, 0.64, 1.75);
+      b2.translate(0, 0.64, 1.65);
       bolParts.push(b1, b2);
       const bolMat = new THREE.MeshStandardMaterial({ color: 0xf4c618, roughness: 0.34, metalness: 0.12 });
       const bolInst = new THREE.InstancedMesh(mergeGeometries(bolParts, false), bolMat, refugePlacements.length);
 
-      const tacGeo = new THREE.PlaneGeometry(1.2, 2.4);
+      const tacGeo = new THREE.PlaneGeometry(1.15, 2.2);
       tacGeo.rotateX(-Math.PI / 2);
       tacGeo.translate(0, 0.24, 0);
       const tacMat = new THREE.MeshStandardMaterial({ map: tactileTex, roughness: 0.68 });
@@ -1382,43 +1417,37 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
     }
   }
 
-  // 4B. Painted White Lane Directional Arrows ahead of Signalized Intersections (Batched!)
+  // 4B. Painted White Lane Directional Arrows ahead of Signalized Intersections (Strictly per verified LHT leg!)
   {
     const straightBuf = makeBuf();
     const straightLeftBuf = makeBuf();
     for (const it of REAL_INTERSECTIONS) {
       if (!it.signalized) continue;
-      const emitApproachArrows = (ux: number, uz: number, roadW: number, otherW: number) => {
-        if (roadW < 17) return;
-        const rx = -uz;
-        const rz = ux;
-        const distBack = otherW * 0.5 + 11.5;
-        for (const dir of [-1, 1]) {
-          // Approaching traffic travels in direction (-ux*dir, -uz*dir) -> LHT left lane is on (+rx*dir) side!
-          const fx = -ux * dir;
-          const fz = -uz * dir;
-          const leftX = fz;
-          const leftZ = -fx;
-          const baseX = it.x + ux * distBack * dir;
-          const baseZ = it.z + uz * distBack * dir;
+      for (const leg of it.legs) {
+        if (leg.width < 16) continue;
+        // Approaching LHT traffic travels INWARD along (-leg.dx, -leg.dz)
+        const fx = -leg.dx;
+        const fz = -leg.dz;
+        const leftX = fz;
+        const leftZ = -fx;
+        const distBack = leg.clearDist + 10.5;
+        const baseX = it.x + leg.dx * distBack;
+        const baseZ = it.z + leg.dz * distBack;
 
-          // Kerbside left lane: straight+left arrow
-          const lane1X = baseX + leftX * (roadW * 0.34);
-          const lane1Z = baseZ + leftZ * (roadW * 0.34);
-          appendDecalQuad(straightLeftBuf, lane1X, lane1Z, 1.8, 4.4, 0.086, fx, fz);
+        // Kerbside LHT lane center (well clear of double yellow & dashed divider!)
+        const lane1Off = leg.width * 0.36;
+        const lane1X = baseX + leftX * lane1Off;
+        const lane1Z = baseZ + leftZ * lane1Off;
+        appendDecalQuad(straightLeftBuf, lane1X, lane1Z, 1.75, 4.4, 0.086, fx, fz);
 
-          // Inner fast lane: straight arrow
-          if (roadW >= 20) {
-            const lane2X = baseX + leftX * (roadW * 0.14);
-            const lane2Z = baseZ + leftZ * (roadW * 0.14);
-            appendDecalQuad(straightBuf, lane2X, lane2Z, 1.6, 4.4, 0.086, fx, fz);
-          }
-          void rx;
-          void rz;
+        // Inner fast lane center (strictly clear of 0.85m raised central median & dashed lane divider!)
+        if (leg.width >= 20) {
+          const lane2Off = Math.max(leg.hasMedian ? 3.5 : 2.5, leg.width * 0.19);
+          const lane2X = baseX + leftX * lane2Off;
+          const lane2Z = baseZ + leftZ * lane2Off;
+          appendDecalQuad(straightBuf, lane2X, lane2Z, 1.6, 4.4, 0.086, fx, fz);
         }
-      };
-      emitApproachArrows(it.ax, it.az, it.wA, it.wB);
-      emitApproachArrows(it.bx, it.bz, it.wB, it.wA);
+      }
     }
 
     const mkDecalMat = (tex: THREE.CanvasTexture) =>
@@ -1440,7 +1469,7 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
     }
   }
 
-  // 4C. Painted Speed Limit Numerals (50 / 70 / 80), Chevron Gore Zones & Bus Stop Bay Boxes
+  // 4C. Painted Speed Limit Numerals (50 / 70 / 80), Chevron Gore Zones & Right-Side-Up Bus Stop Bay Boxes
   {
     const stencilMats: Record<string, THREE.MeshStandardMaterial> = {
       speed_50: new THREE.MeshStandardMaterial({
@@ -1471,18 +1500,33 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
     };
 
     for (const st of KOWLOON_ROAD_STENCILS) {
-      const [sx, sz] = ll(st.lat, st.lon);
+      const [rawX, rawZ] = ll(st.lat, st.lon);
+      const targetY = st.baseY ?? 0.055;
+      const near = nearestRoadSegmentAtElevation(rawX, rawZ, targetY);
       const w = st.width ?? 3.2;
       const l = st.length ?? 5.4;
       const geo = new THREE.PlaneGeometry(w, l);
       geo.rotateX(-Math.PI / 2);
       const m = new THREE.Mesh(geo, stencilMats[st.kind]);
-      m.position.set(sx, (st.baseY ?? 0.055) + 0.042, sz);
-      m.rotation.y = st.yaw;
+
+      if (near.seg && near.dist < near.seg.hw + 14) {
+        const seg = near.seg;
+        // Align speed numerals cleanly inside the LHT forward lane (left of seg.u) facing +seg.u!
+        const isSpeed = st.kind.startsWith('speed_');
+        const laneOff = isSpeed ? (seg.road.oneWay ? 0 : Math.max(seg.road.hasMedian ? 3.8 : 2.6, seg.road.width * 0.27)) : 0;
+        const leftX = seg.uz;
+        const leftZ = -seg.ux;
+        m.position.set(near.projX + leftX * laneOff, near.projY + 0.044, near.projZ + leftZ * laneOff);
+        m.rotation.y = Math.atan2(-seg.ux, -seg.uz);
+      } else {
+        m.position.set(rawX, targetY + 0.044, rawZ);
+        m.rotation.y = st.yaw;
+      }
       scene.add(m);
     }
 
-    // Localized Yellow "巴士站 BUS STOP" kerbside bay boxes at KMB stops (zero bus lanes!)
+    // Localized Yellow "巴士站 BUS STOP" kerbside bay boxes at KMB stops — strictly RIGHT-SIDE-UP in LHT travel direction!
+    const fbPts = KOWLOON_FOOTBRIDGES.map((fb) => ll(fb.lat, fb.lon));
     const busBoxBuf = makeBuf();
     for (const tp of KOWLOON_TRANSIT_PROPS) {
       if (tp.kind !== 'kmb_stop') continue;
@@ -1493,10 +1537,24 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
       const rightX = -seg.uz;
       const rightZ = seg.ux;
       const side = (rx - near.projX) * rightX + (rz - near.projZ) * rightZ >= 0 ? 1 : -1;
-      const laneCenterOff = Math.max(2.2, seg.hw - 2.1);
-      const bx = near.projX + rightX * side * laneCenterOff;
-      const bz = near.projZ + rightZ * side * laneCenterOff;
-      appendDecalQuad(busBoxBuf, bx, bz, 3.1, 11.5, 0.084, seg.ux * side, seg.uz * side);
+
+      // Match WorldBuilder KMB shelter longitudinal shift away from nearby footbridge columns
+      let px = near.projX;
+      let pz = near.projZ;
+      for (const [fx, fz] of fbPts) {
+        if (Math.hypot(px - fx, pz - fz) < 15.0) {
+          px += seg.ux * 18.0;
+          pz += seg.uz * 18.0;
+          break;
+        }
+      }
+
+      const laneCenterOff = Math.max(2.6, seg.hw - 2.15);
+      const bx = px + rightX * side * laneCenterOff;
+      const bz = pz + rightZ * side * laneCenterOff;
+      // CRITICAL LHT FIX: On left side (side = -1), traffic travels in +seg.u; on right side (side = +1), traffic travels in -seg.u!
+      // Therefore travelDir = (-seg.ux * side, -seg.uz * side) so "巴士站 BUS STOP" ALWAYS reads right-side-up to approaching drivers!
+      appendDecalQuad(busBoxBuf, bx, bz, 3.0, 11.2, 0.084, -seg.ux * side, -seg.uz * side);
     }
     if (busBoxBuf.pos.length > 0) {
       const busBoxMat = new THREE.MeshStandardMaterial({
@@ -1513,7 +1571,6 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
   }
 
   // 4D. Expressway Acoustic Noise Barriers (透明隔音屏障) & Double-Arm Central Highway Streetlights
-  //     (IMG_4845, IMG_4846, IMG_4851, Screenshot 204451!)
   {
     const barrierPanelBuf = makeBuf();
     const barrierPostList: { x: number; y: number; z: number; yaw: number }[] = [];
@@ -1538,7 +1595,6 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
         const rz = ux;
         const yaw = Math.atan2(-uz, ux);
 
-        // Acoustic polycarbonate noise barriers mounted atop outer parapets of elevated flyovers
         if (isFlyover && ay > 4.2 && by > 4.2) {
           const bH = 2.6;
           for (const side of [-1, 1]) {
@@ -1570,7 +1626,6 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
           }
         }
 
-        // Double-arm central median highway streetlights along expressways & elevated viaducts
         const lampStep = isSoftwareGPU ? 56 : 36;
         for (let s = 18; s < len - 16; s += lampStep) {
           const t = s / len;
@@ -1645,12 +1700,11 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
     }
   }
 
-  // 4E. Sidewalk Tree Pit Grates (around roadside street trees) & Iconic HK Orange Public Rubbish Bins
+  // 4E. Sidewalk Tree Pit Grates, Yau Tsim Mong Cast-Iron Bollards, HK Orange Rubbish Bins & District Street Plaques
   {
     const pitPositions: { x: number; z: number; yaw: number }[] = [];
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i];
-      // Only street trees near roads get granite/cast-iron sidewalk tree pit frames
       const near = nearestGroundRoadSegment(t.x, t.z);
       if (near.seg && near.dist < near.seg.hw + 4.8) {
         pitPositions.push({ x: t.x, z: t.z, yaw: Math.atan2(-near.seg.uz, near.seg.ux) });
@@ -1674,12 +1728,60 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
       scene.add(pitInst);
     }
 
-    // Iconic Hong Kong Orange Public Rubbish Bins (橙色垃圾桶) placed near KMB stops, MTR exits & major crossings!
+    // Authentic Yau Tsim Mong District Council Cast-Iron Bollards (油尖旺區議會標柱) along Nathan Rd corridor!
+    const ytmBollardPts: [number, number][] = [];
+    const nathanRoad = REAL_ROADS.find((r) => r.id === 'nathan');
+    if (nathanRoad) {
+      const hw = nathanRoad.width * 0.5;
+      for (let i = 0; i < nathanRoad.pts.length - 1; i++) {
+        const [ax, az] = nathanRoad.pts[i];
+        const [bx, bz] = nathanRoad.pts[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 20) continue;
+        const ux = (bx - ax) / len;
+        const uz = (bz - az) / len;
+        const rx = -uz;
+        const rz = ux;
+        for (let s = 14; s < len - 14; s += 16) {
+          for (const side of [-1, 1]) {
+            const px = ax + ux * s + rx * side * (hw + 1.05);
+            const pz = az + uz * s + rz * side * (hw + 1.05);
+            if (!isPointOnGroundCarriageway(px, pz, 0.65, false)) {
+              ytmBollardPts.push([px, pz]);
+            }
+          }
+        }
+      }
+    }
+    if (ytmBollardPts.length > 0) {
+      const ybParts: THREE.BufferGeometry[] = [];
+      const shaft = new THREE.CylinderGeometry(0.08, 0.11, 0.88, 8).toNonIndexed();
+      shaft.translate(0, 0.44, 0);
+      const cap = new THREE.SphereGeometry(0.10, 8, 6).toNonIndexed();
+      cap.translate(0, 0.90, 0);
+      const ring = new THREE.CylinderGeometry(0.105, 0.105, 0.08, 8).toNonIndexed();
+      ring.translate(0, 0.72, 0);
+      ybParts.push(shaft, cap, ring);
+      const ytmMat = new THREE.MeshStandardMaterial({ color: 0x1b3b2c, roughness: 0.36, metalness: 0.76 });
+      const ytmInst = new THREE.InstancedMesh(mergeGeometries(ybParts, false), ytmMat, ytmBollardPts.length);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < ytmBollardPts.length; i++) {
+        dummy.position.set(ytmBollardPts[i][0], 0.12, ytmBollardPts[i][1]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        ytmInst.setMatrixAt(i, dummy.matrix);
+      }
+      ytmInst.instanceMatrix.needsUpdate = true;
+      scene.add(ytmInst);
+    }
+
+    // Iconic Hong Kong Orange Public Rubbish Bins (橙色垃圾桶) placed near KMB stops & MTR exits
     const binPts: [number, number][] = [];
     for (const tp of KOWLOON_TRANSIT_PROPS) {
       const [rawX, rawZ] = ll(tp.lat, tp.lon);
-      const [bx, bz] = snapPropToSidewalk(rawX + 3.2, rawZ + 1.8, 2.2, 0.055);
-      if (!isPointOnGroundCarriageway(bx, bz, 0.5, false)) {
+      const [bx, bz] = snapPropToSidewalk(rawX + 4.0, rawZ + 2.0, 2.3, 0.055);
+      if (!isPointOnGroundCarriageway(bx, bz, 0.6, false)) {
         binPts.push([bx, bz]);
       }
     }
@@ -1704,23 +1806,31 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
       scene.add(binInst);
     }
 
-    // Flagship Hong Kong White-and-Black Bilingual Street Name Plaques (白底黑字街名牌)
-    const streetPlaques: [number, number, number, string, string][] = [
-      [22.2954, 114.1720, 0.05, '梳士巴利道', 'Salisbury Rd'],
-      [22.2986, 114.1723, 0.05, '彌敦道', 'Nathan Rd'],
-      [22.3191, 114.1696, 0.14, '亞皆老街', 'Argyle St'],
-      [22.3350, 114.1575, 0.72, '長沙灣道', 'Cheung Sha Wan Rd'],
-      [22.3369, 114.1544, 0.72, '興華街', 'Hing Wah St'],
-      [22.3365, 114.1426, 1.48, '荔枝角道', 'Lai Chi Kok Rd'],
-      [22.3363, 114.1396, 1.48, '百老匯街', 'Broadway'],
-      [22.3378, 114.1407, 0.82, '美荔道', 'Mei Lai Rd'],
+    // Flagship Hong Kong White-and-Black Bilingual Street Name Plaques across ALL Kowloon districts!
+    const streetPlaques: [number, number, string, string][] = [
+      [22.2954, 114.1720, '梳士巴利道', 'Salisbury Rd'],
+      [22.2986, 114.1723, '彌敦道', 'Nathan Rd'],
+      [22.3052, 114.1714, '佐敦道', 'Jordan Rd'],
+      [22.3110, 114.1706, '眾坊街', 'Public Square St'],
+      [22.3128, 114.1704, '窩打老道', 'Waterloo Rd'],
+      [22.3191, 114.1696, '亞皆老街', 'Argyle St'],
+      [22.3245, 114.1684, '太子道西', 'Prince Edward Rd W'],
+      [22.3268, 114.1675, '界限街', 'Boundary St'],
+      [22.3309, 114.1621, '大埔道', 'Tai Po Rd'],
+      [22.3350, 114.1575, '長沙灣道', 'Cheung Sha Wan Rd'],
+      [22.3369, 114.1544, '興華街', 'Hing Wah St'],
+      [22.3365, 114.1426, '荔枝角道', 'Lai Chi Kok Rd'],
+      [22.3363, 114.1396, '百老匯街', 'Broadway'],
+      [22.3378, 114.1407, '美荔道', 'Mei Lai Rd'],
     ];
-    for (const [lat, lon, yaw, zh, en] of streetPlaques) {
+    for (const [lat, lon, zh, en] of streetPlaques) {
       const [rawX, rawZ] = ll(lat, lon);
-      const [px, pz] = snapPropToSidewalk(rawX, rawZ, 1.9, 0.055);
+      const near = nearestGroundRoadSegment(rawX, rawZ);
+      const [px, pz] = snapPropToSidewalk(rawX, rawZ, 2.0, 0.055);
+      if (isPointOnGroundCarriageway(px, pz, 0.6, false)) continue;
       const g = new THREE.Group();
       g.position.set(px, 0.08, pz);
-      g.rotation.y = yaw;
+      g.rotation.y = near.seg ? Math.atan2(-near.seg.ux, -near.seg.uz) : 0;
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 2.6, 6), poleMat);
       post.position.y = 1.3;
       g.add(post);
@@ -1728,7 +1838,7 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
         map: createStreetNamePlaqueTexture(zh, en),
         roughness: 0.35,
       });
-      const plaque = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.08), plaqueMat);
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.58, 0.08), plaqueMat);
       plaque.position.set(0, 2.72, 0);
       g.add(plaque);
       scene.add(g);
@@ -1793,17 +1903,27 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
       scene.add(grateInst);
     }
 
-    // Authentic Hong Kong Bilingual Road Surface Destination Stencils (matching IMG_4854 & IMG_4857!)
-    const destStencils: [number, number, number, number, string, string, string][] = [
-      [22.33655, 114.14245, 1.48, 0.055, '美 孚', 'MEI FOO', ''],
-      [22.33735, 114.1462, 1.45, 0.055, '青山道', 'CASTLE', 'PEAK RD'],
-      [22.3350, 114.1569, 0.72, 0.055, '長沙灣', 'CHEUNG', 'SHA WAN'],
-      [22.3176, 114.1697, 0.14, 0.055, '旺 角', 'MONG KOK', ''],
-      [22.2966, 114.1721, 0.05, 0.055, '尖沙咀', 'TSIM SHA', 'TSUI'],
-      [22.3371, 114.1394, 1.48, 7.6, '葵 涌', 'KWAI', 'CHUNG'],
+    // Authentic Hong Kong Bilingual Road Surface Destination Stencils — Snapped to exact LHT travel lane & RIGHT-SIDE-UP!
+    const destStencils: [number, number, number, string, string, string][] = [
+      [22.33655, 114.14245, 0.055, '美 孚', 'MEI FOO', ''],
+      [22.33735, 114.1462, 0.055, '青山道', 'CASTLE', 'PEAK RD'],
+      [22.3350, 114.1569, 0.055, '長沙灣', 'CHEUNG', 'SHA WAN'],
+      [22.3238, 114.1684, 0.055, '太 子', 'PRINCE', 'EDWARD'],
+      [22.3176, 114.1697, 0.055, '旺 角', 'MONG KOK', ''],
+      [22.3105, 114.1709, 0.055, '油麻地', 'YAU MA', 'TEI'],
+      [22.2966, 114.1721, 0.055, '尖沙咀', 'TSIM SHA', 'TSUI'],
+      [22.3371, 114.1394, 7.8, '葵 涌', 'KWAI', 'CHUNG'],
+      [22.3365, 114.1308, 11.2, '青 衣', 'TSING YI', 'AIRPORT'],
     ];
-    for (const [lat, lon, yaw, baseY, zh, en1, en2] of destStencils) {
-      const [dx, dz] = ll(lat, lon);
+    for (const [lat, lon, baseY, zh, en1, en2] of destStencils) {
+      const [rawX, rawZ] = ll(lat, lon);
+      const near = nearestRoadSegmentAtElevation(rawX, rawZ, baseY);
+      if (!near.seg) continue;
+      const seg = near.seg;
+      const leftX = seg.uz;
+      const leftZ = -seg.ux;
+      // Place squarely inside the forward LHT travel lane & align yaw strictly to forward direction (+seg.u)!
+      const laneOff = seg.road.oneWay ? 0 : Math.max(seg.road.hasMedian ? 4.0 : 2.6, seg.road.width * 0.28);
       const tex = createRoadDestinationStencilTexture(zh, en1, en2);
       const mat = new THREE.MeshStandardMaterial({
         map: tex,
@@ -1814,11 +1934,11 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
         polygonOffsetFactor: -6,
         polygonOffsetUnits: -6,
       });
-      const geo = new THREE.PlaneGeometry(3.2, 6.4);
+      const geo = new THREE.PlaneGeometry(3.1, 6.2);
       geo.rotateX(-Math.PI / 2);
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(dx, baseY + 0.044, dz);
-      mesh.rotation.y = yaw;
+      mesh.position.set(near.projX + leftX * laneOff, near.projY + 0.044, near.projZ + leftZ * laneOff);
+      mesh.rotation.y = Math.atan2(-seg.ux, -seg.uz);
       scene.add(mesh);
     }
 
@@ -1829,20 +1949,37 @@ export function buildDetailedInfrastructure(ctx: InfrastructureBuildContext): In
 
     for (let i = 0; i < REAL_INTERSECTIONS.length; i++) {
       const it = REAL_INTERSECTIONS[i];
-      if (!it.signalized) continue;
-      const [cx, cz] = snapPropToSidewalk(it.x + it.ax * (it.wB * 0.5 + 4.2) + it.az * (it.wA * 0.5 + 2.5), it.z + it.az * (it.wB * 0.5 + 4.2) - it.ax * (it.wA * 0.5 + 2.5), 2.3, 0.055);
-      if (!isPointOnGroundCarriageway(cx, cz, 0.7, false)) {
-        cabinetPts.push({ x: cx, z: cz, yaw: Math.atan2(-it.ax, -it.az) });
+      if (!it.signalized || it.legs.length < 2) continue;
+      const leg0 = it.legs[0];
+      const [cx, cz] = snapPropToSidewalk(
+        it.x + leg0.dx * (leg0.clearDist + 5.2) + leg0.dz * (leg0.width * 0.5 + 2.4),
+        it.z + leg0.dz * (leg0.clearDist + 5.2) - leg0.dx * (leg0.width * 0.5 + 2.4),
+        2.3,
+        0.055,
+      );
+      if (!isPointOnGroundCarriageway(cx, cz, 0.75, false)) {
+        cabinetPts.push({ x: cx, z: cz, yaw: Math.atan2(-leg0.dx, -leg0.dz) });
       }
-      if (i % 2 === 0) {
-        const [hx, hz] = snapPropToSidewalk(it.x - it.ax * (it.wB * 0.5 + 5.0) - it.az * (it.wA * 0.5 + 2.0), it.z - it.az * (it.wB * 0.5 + 5.0) + it.ax * (it.wA * 0.5 + 2.0), 1.8, 0.055);
-        if (!isPointOnGroundCarriageway(hx, hz, 0.5, false)) {
+      if (i % 2 === 0 && it.legs.length >= 2) {
+        const leg1 = it.legs[1];
+        const [hx, hz] = snapPropToSidewalk(
+          it.x + leg1.dx * (leg1.clearDist + 6.0) + leg1.dz * (leg1.width * 0.5 + 2.0),
+          it.z + leg1.dz * (leg1.clearDist + 6.0) - leg1.dx * (leg1.width * 0.5 + 2.0),
+          1.9,
+          0.055,
+        );
+        if (!isPointOnGroundCarriageway(hx, hz, 0.55, false)) {
           hydrantPts.push([hx, hz]);
         }
       }
       if (i % 4 === 0) {
-        const [px, pz] = snapPropToSidewalk(it.x + it.bx * (it.wA * 0.5 + 6.5) + it.bz * (it.wB * 0.5 + 2.6), it.z + it.bz * (it.wA * 0.5 + 6.5) - it.bx * (it.wB * 0.5 + 2.6), 2.4, 0.055);
-        if (!isPointOnGroundCarriageway(px, pz, 0.6, false)) {
+        const [px, pz] = snapPropToSidewalk(
+          it.x + leg0.dx * (leg0.clearDist + 8.5) - leg0.dz * (leg0.width * 0.5 + 2.6),
+          it.z + leg0.dz * (leg0.clearDist + 8.5) + leg0.dx * (leg0.width * 0.5 + 2.6),
+          2.4,
+          0.055,
+        );
+        if (!isPointOnGroundCarriageway(px, pz, 0.65, false)) {
           postboxPts.push([px, pz]);
         }
       }

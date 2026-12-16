@@ -16,7 +16,7 @@ import {
   ll,
   MEIFOO_RBT_ENTRIES,
   nearestGroundRoadSegment,
-  obbClearanceFromRoads,
+  nearestRoadSegmentAtElevation,
   PARK_ZONES,
   pointToSegDist,
   REAL_INTERSECTIONS,
@@ -36,9 +36,12 @@ import type {
   TrafficLightController,
   TrafficSignalLensSlot,
 } from '../types';
+import { buildArchitecturalKowloonCity } from './BuildingArchitect';
+import { buildKowloonHeroLandmarks } from './HeroLandmarks';
 import { buildDetailedInfrastructure } from './InfrastructureBuilder';
 import {
   createAsphaltTextures,
+  createBusLaneAsphaltTextures,
   createChevronBoardTexture,
   createExpresswayAsphaltTextures,
   createFacadeTextureSet,
@@ -46,7 +49,6 @@ import {
   createGlowHaloTexture,
   createGraniteKerbTextures,
   createGrassTexture,
-  createHelipadTexture,
   createHKSignboardTexture,
   createJunctionAsphaltTextures,
   createLeafTexture,
@@ -660,8 +662,9 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   const gantrySignMats: THREE.MeshStandardMaterial[] = [];
   let activePreset: LightPreset = 'day';
 
-  // Shared PBR texture sets (authentic HK Transport Department surfaces & markings — ZERO bus lanes!)
+  // Shared PBR texture sets (authentic HK Transport Department surfaces, bus lanes & markings)
   const asphalt = createAsphaltTextures();
+  const busLaneAsphalt = createBusLaneAsphaltTextures();
   const expresswayAsphalt = createExpresswayAsphaltTextures();
   const roundaboutAsphalt = createRoundaboutAsphaltTextures();
   const minorAsphaltDouble = createMinorRoadTextures(false);
@@ -850,10 +853,11 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   }
 
   // =========================================================================
-  // 2. CONTINUOUS MULTI-SURFACE HK ROAD NETWORK, CENTRAL GREENERY MEDIANS,
-  //    OBSTRUCTION-FREE FLYOVERS, ROUNDABOUTS & MARKINGS (ZERO BUS LANES!)
+  // 2. CONTINUOUS MULTI-SURFACE HK ROAD NETWORK, DEDICATED KERBSIDE BUS LANES,
+  //    CENTRAL GREENERY MEDIANS, OBSTRUCTION-FREE FLYOVERS, ROUNDABOUTS & MARKINGS
   // =========================================================================
   const majorRoadBuf = makeRawBuffers();
+  const busLaneRoadBuf = makeRawBuffers();
   const expressRoadBuf = makeRawBuffers();
   const roundaboutRoadBuf = makeRawBuffers();
   const minorDoubleBuf = makeRawBuffers();
@@ -866,6 +870,8 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       appendRoadRibbon(roundaboutRoadBuf, null, null, road, 0.056, 15);
     } else if (road.kind === 'flyover' || road.kind === 'highway') {
       appendRoadRibbon(expressRoadBuf, null, road.elevated ? viaductBuf : null, road, 0.056, 20);
+    } else if (road.major && road.hasBusLane && !road.elevated) {
+      appendRoadRibbon(busLaneRoadBuf, curbBuf, null, road, 0.053, 18);
     } else if (road.major) {
       appendRoadRibbon(majorRoadBuf, curbBuf, null, road, 0.052, 16);
     } else if (road.curbRestriction === 'single_yellow') {
@@ -938,6 +944,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   };
 
   addRoadLayer(majorRoadBuf, asphalt, -2);
+  addRoadLayer(busLaneRoadBuf, busLaneAsphalt, -2);
   addRoadLayer(expressRoadBuf, expresswayAsphalt, -2);
   addRoadLayer(roundaboutRoadBuf, roundaboutAsphalt, -3);
   addRoadLayer(minorDoubleBuf, minorAsphaltDouble, -1);
@@ -1472,40 +1479,40 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       appendRotatedPatch(yellowBoxBuf, it.x, it.z, it.wA * 0.88, it.wB * 0.88, 0.082, it.ax, it.az);
 
       // Authentic Hong Kong Yellow-Striped Signalized Pedestrian Crossings + White Stop Lines + LOOK RIGHT/LEFT + Yellow Tactile Ramps
-      const emitCrossingAndTactile = (ux: number, uz: number, roadW: number, distFromCenter: number) => {
+      // Emitted strictly along verified outgoing legs (eliminates phantom T-junction / skewed crossings!)
+      for (const leg of it.legs) {
+        const ux = leg.dx;
+        const uz = leg.dz;
         const rx = -uz;
         const rz = ux;
-        for (const dir of [-1, 1]) {
-          const cx = it.x + ux * distFromCenter * dir;
-          const cz = it.z + uz * distFromCenter * dir;
-          appendRotatedPatch(yellowSignalCrossBuf, cx, cz, roadW * 0.88, 3.8, 0.090, ux, uz);
+        const cx = it.x + ux * leg.clearDist;
+        const cz = it.z + uz * leg.clearDist;
+        appendRotatedPatch(yellowSignalCrossBuf, cx, cz, leg.width * 0.88, 3.8, 0.090, ux, uz);
 
-          // Crisp HK solid white stop line set back 2.8m ahead of the yellow crossing on the LHT approaching half!
-          const fx = -ux * dir;
-          const fz = -uz * dir;
-          const leftX = fz;
-          const leftZ = -fx;
-          const stopDist = distFromCenter + 2.85;
-          const slX = it.x + ux * stopDist * dir + leftX * (roadW * 0.24);
-          const slZ = it.z + uz * stopDist * dir + leftZ * (roadW * 0.24);
-          appendRotatedPatch(stopLineBuf, slX, slZ, roadW * 0.44, 0.85, 0.091, fx, fz);
+        // Crisp HK solid white stop line set back 2.85m ahead of the yellow crossing on the LHT approaching half!
+        const fx = -ux;
+        const fz = -uz;
+        const leftX = fz;
+        const leftZ = -fx;
+        const stopDist = leg.clearDist + 2.85;
+        const slX = it.x + ux * stopDist + leftX * (leg.width * 0.24);
+        const slZ = it.z + uz * stopDist + leftZ * (leg.width * 0.24);
+        appendRotatedPatch(stopLineBuf, slX, slZ, leg.width * 0.44, 0.85, 0.091, fx, fz);
 
-          // Yellow blister tactile paving on both sidewalk curb ramps + LOOK RIGHT / LOOK LEFT markings on kerbside asphalt
-          for (const side of [-1, 1]) {
-            const tx = cx + rx * side * (roadW * 0.5 + 0.9);
-            const tz = cz + rz * side * (roadW * 0.5 + 0.9);
+        // Yellow blister tactile paving on both sidewalk curb ramps + LOOK RIGHT / LOOK LEFT markings on kerbside asphalt
+        for (const side of [-1, 1]) {
+          const tx = cx + rx * side * (leg.width * 0.5 + 0.9);
+          const tz = cz + rz * side * (leg.width * 0.5 + 0.9);
+          if (!isPointOnGroundCarriageway(tx, tz, 0.15, false)) {
             appendRotatedPatch(tactileBuf, tx, tz, 1.35, 3.8, 0.095, ux, uz);
-            // Painted HK "望右 LOOK RIGHT" / "望左 LOOK LEFT" warning just inside the crossing kerb
-            const lx = cx + rx * side * (roadW * 0.5 - 1.15);
-            const lz = cz + rz * side * (roadW * 0.5 - 1.15);
-            const lookBuf = side * dir > 0 ? lookRightBuf : lookLeftBuf;
-            appendRotatedPatch(lookBuf, lx, lz, 2.2, 1.15, 0.093, -rx * side, -rz * side);
           }
+          // Painted HK "望右 LOOK RIGHT" / "望左 LOOK LEFT" warning just inside the crossing kerb
+          const lx = cx + rx * side * (leg.width * 0.5 - 1.15);
+          const lz = cz + rz * side * (leg.width * 0.5 - 1.15);
+          const lookBuf = side > 0 ? lookRightBuf : lookLeftBuf;
+          appendRotatedPatch(lookBuf, lx, lz, 2.2, 1.15, 0.093, -rx * side, -rz * side);
         }
-      };
-
-      emitCrossingAndTactile(it.ax, it.az, it.wA, it.wB * 0.5 + 3.2);
-      emitCrossingAndTactile(it.bx, it.bz, it.wB, it.wA * 0.5 + 3.2);
+      }
     }
   }
 
@@ -1720,10 +1727,35 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     slowGeo.rotateX(-Math.PI / 2);
 
     for (const sm of KOWLOON_SLOW_MARKINGS) {
-      const [sx, sz] = ll(sm.lat, sm.lon);
+      const [rawX, rawZ] = ll(sm.lat, sm.lon);
+      const targetY = sm.baseY ?? 0.055;
+      const near = nearestRoadSegmentAtElevation(rawX, rawZ, targetY);
+      let sx = rawX;
+      let sz = rawZ;
+      let sy = targetY + 0.045;
+      let yaw = sm.yaw;
+      if (near.seg && near.dist < 30) {
+        const seg = near.seg;
+        // Preserve intended travel direction (forward vs reverse along segment)
+        const wantX = -Math.sin(sm.yaw);
+        const wantZ = -Math.cos(sm.yaw);
+        const dirSign = wantX * seg.ux + wantZ * seg.uz >= 0 ? 1 : -1;
+        const ux = seg.ux * dirSign;
+        const uz = seg.uz * dirSign;
+        // Left-Hand Traffic lane center: left perpendicular of (ux, uz) is (uz, -ux)
+        const leftX = uz;
+        const leftZ = -ux;
+        const laneOff = seg.road.hasMedian
+          ? Math.max(3.6, seg.road.width * 0.25)
+          : seg.road.width * 0.24;
+        sx = near.projX + leftX * laneOff;
+        sz = near.projZ + leftZ * laneOff;
+        sy = (sm.baseY ?? near.projY) + 0.045;
+        yaw = Math.atan2(-ux, -uz);
+      }
       const mesh = new THREE.Mesh(slowGeo, sm.color === 'yellow' ? slowYellowMat : slowWhiteMat);
-      mesh.position.set(sx, (sm.baseY ?? 0.055) + 0.045, sz);
-      mesh.rotation.y = sm.yaw;
+      mesh.position.set(sx, sy, sz);
+      mesh.rotation.y = yaw;
       scene.add(mesh);
     }
   }
@@ -1793,8 +1825,59 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   });
 
   const sigSignalized = REAL_INTERSECTIONS.filter((it) => it.signalized);
-  const totalApproaches = sigSignalized.length * 4;
-  const totalFilterApproaches = sigSignalized.filter((it) => it.hasFilterArrow).length * 4;
+  const resolvedSignalApproaches: {
+    itIdx: number;
+    axis: 'A' | 'B';
+    px: number;
+    pz: number;
+    yaw: number;
+    hasFilter: boolean;
+  }[][] = [];
+  let totalApproaches = 0;
+  let totalFilterApproaches = 0;
+
+  for (let i = 0; i < sigSignalized.length; i++) {
+    const it = sigSignalized[i];
+    const list: {
+      itIdx: number;
+      axis: 'A' | 'B';
+      px: number;
+      pz: number;
+      yaw: number;
+      hasFilter: boolean;
+    }[] = [];
+    for (const leg of it.legs) {
+      // Approaching LHT traffic moves inward from the leg toward intersection center: (fx, fz) = (-leg.dx, -leg.dz)
+      const fx = -leg.dx;
+      const fz = -leg.dz;
+      // Near-left sidewalk vector for approaching traffic: (fz, -fx)
+      const lx = fz;
+      const lz = -fx;
+      const yaw = Math.atan2(-fx, -fz);
+
+      let found = false;
+      let px = 0;
+      let pz = 0;
+      for (const extraBack of [2.2, 4.2, 6.5, 9.0, 12.0, 15.0]) {
+        for (const extraLat of [1.55, 2.2, 2.9]) {
+          const cx = it.x + leg.dx * (leg.clearDist + extraBack) + lx * (leg.width * 0.5 + extraLat);
+          const cz = it.z + leg.dz * (leg.clearDist + extraBack) + lz * (leg.width * 0.5 + extraLat);
+          if (!isPointOnGroundCarriageway(cx, cz, 0.55, false)) {
+            px = cx;
+            pz = cz;
+            found = true;
+            break;
+          }
+        }
+        if (found) break;
+      }
+      if (!found) continue;
+      list.push({ itIdx: i, axis: leg.axis, px, pz, yaw, hasFilter: it.hasFilterArrow });
+      totalApproaches++;
+      if (it.hasFilterArrow) totalFilterApproaches++;
+    }
+    resolvedSignalApproaches.push(list);
+  }
 
   // Pole+arm instanced mesh, housing+pedestrian-head instanced mesh, & yellow push-button box instanced mesh
   const sigPoleParts: THREE.BufferGeometry[] = [];
@@ -1876,21 +1959,9 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     const it = sigSignalized[i];
     const slots: TrafficSignalLensSlot[] = [];
 
-    const approaches: { dx: number; dz: number; wThis: number; wOther: number; axis: 'A' | 'B' }[] = [
-      { dx: it.ax, dz: it.az, wThis: it.wA, wOther: it.wB, axis: 'A' },
-      { dx: -it.ax, dz: -it.az, wThis: it.wA, wOther: it.wB, axis: 'A' },
-      { dx: it.bx, dz: it.bz, wThis: it.wB, wOther: it.wA, axis: 'B' },
-      { dx: -it.bx, dz: -it.bz, wThis: it.wB, wOther: it.wA, axis: 'B' },
-    ];
-
-    for (const ap of approaches) {
-      // Near-left corner for LHT approaching traffic moving in (dx, dz)
-      const lx = ap.dz;
-      const lz = -ap.dx;
-      const px = it.x - ap.dx * (ap.wOther * 0.5 + 1.8) + lx * (ap.wThis * 0.5 + 1.4);
-      const pz = it.z - ap.dz * (ap.wOther * 0.5 + 1.8) + lz * (ap.wThis * 0.5 + 1.4);
-      // yaw = atan2(-dx, -dz): local +X overhangs toward road, local +Z faces oncoming traffic!
-      const yaw = Math.atan2(-ap.dx, -ap.dz);
+    for (const ap of resolvedSignalApproaches[i]) {
+      const { px, pz, yaw } = ap;
+      const leg = { axis: ap.axis };
 
       dummy.position.set(px, 0, pz);
       dummy.rotation.set(0, yaw, 0);
@@ -1957,7 +2028,7 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       redHaloPositions[appIdx * 3 + 2] = tempVec.z;
 
       slots.push({
-        axis: ap.axis,
+        axis: leg.axis,
         redIdx,
         amberIdx,
         greenIdx,
@@ -2106,198 +2177,20 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   }
 
   // =========================================================================
-  // 5. MERGED & CHUNKED KOWLOON BUILDINGS WITH PODIUM RAIN CANOPIES, ARCHITECTURAL
-  //    SETBACKS, CRUCIFORM TOWERS, PARAPETS & ROOFTOP EQUIPMENT (420m CHUNKS!)
+  // 5. HIGH-DETAIL 3D ARCHITECTURAL KOWLOON BUILDINGS WITH RECESSED WINDOW REVEALS,
+  //    TONG LAU VERANDAS, BALCONIES, AC CONDENSERS, ROOFTOP EQUIPMENT & MULTI-TIER LODs
   // =========================================================================
-  const CHUNK_SIZE = 420;
-  const chunkWalls = new Map<string, { style: FacadeStyleName; cx: number; cz: number; buf: RawBuffers }>();
-  const chunkRoofs = new Map<string, { cx: number; cz: number; buf: RawBuffers }>();
-  const chunkTrims = new Map<string, { cx: number; cz: number; buf: RawBuffers }>();
-  const chunkCullList: { mesh: THREE.Mesh; wx: number; wz: number; isWall: boolean }[] = [];
-  const clutterPlacements: { x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number }[] = [];
-  const waterTankPlacements: { x: number; y: number; z: number; s: number }[] = [];
-  const hvacPlacements: { x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number }[] = [];
+  const buildingArch = buildArchitecturalKowloonCity(
+    scene,
+    city.buildings,
+    collisionWorld,
+    chunkFacadeMats,
+    medianConcrete,
+    roofTex,
+    isSoftwareGPU,
+  );
 
-  for (let i = 0; i < city.buildings.length; i++) {
-    const b = city.buildings[i];
-    collisionWorld.addBox(b.x, b.z, b.w * 0.5, b.d * 0.5, b.yaw);
-
-    const cx = Math.floor(b.x / CHUNK_SIZE);
-    const cz = Math.floor(b.z / CHUNK_SIZE);
-    const roofKey = `${cx}_${cz}`;
-    let roofEntry = chunkRoofs.get(roofKey);
-    if (!roofEntry) {
-      roofEntry = { cx, cz, buf: makeRawBuffers() };
-      chunkRoofs.set(roofKey, roofEntry);
-    }
-    let trimEntry = chunkTrims.get(roofKey);
-    if (!trimEntry) {
-      trimEntry = { cx, cz, buf: makeRawBuffers() };
-      chunkTrims.set(roofKey, trimEntry);
-    }
-
-    const getWallBuf = (style: FacadeStyleName): RawBuffers => {
-      const k = `${cx}_${cz}_${style}`;
-      let entry = chunkWalls.get(k);
-      if (!entry) {
-        entry = { style, cx, cz, buf: makeRawBuffers() };
-        chunkWalls.set(k, entry);
-      }
-      return entry.buf;
-    };
-
-    const arch = b.archetype ?? (b.hasPodium ? 'podium_tower' : 'tonglau_arcade');
-    const cosB = Math.cos(b.yaw);
-    const sinB = Math.sin(b.yaw);
-    const canopyTint = arch === 'tonglau_arcade' ? 0xd2ccc0 : arch === 'industrial_block' ? 0xbec2c6 : 0xc8cdd4;
-    let topW = b.w;
-    let topD = b.d;
-
-    if (arch === 'tonglau_arcade') {
-      // Classic Kowloon Tong Lau: ground-floor bilingual shopfronts + cantilevered sidewalk rain canopy
-      // + weathered pastel composite upper residential block + concrete roof parapet lip (IMG_4860!)
-      const podH = 4.6;
-      appendBuildingBox(getWallBuf('podium'), roofEntry.buf, b.x, b.z, b.w, b.d, 0, podH, b.yaw, 0xffffff, 18, 5.2, true);
-      // Cantilevered Hong Kong sidewalk rain canopy awning at y = 4.15..4.60m (strictly inside sidewalk setback)
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 1.15, b.d + 1.15, 4.18, 4.62, b.yaw, canopyTint, 12, 4, false);
-      // Upper Tong Lau block slightly overhangs shopfront recessed arcade (騎樓 character)
-      appendBuildingBox(getWallBuf('tonglau'), roofEntry.buf, b.x, b.z, b.w + 0.25, b.d + 0.25, podH, b.h, b.yaw, b.tint, 14, 18, false);
-      // Concrete roof parapet rim
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 0.45, b.d + 0.45, b.h - 0.1, b.h + 0.85, b.yaw, b.tint, 14, 4, false);
-      topW = b.w;
-      topD = b.d;
-    } else if (arch === 'industrial_block') {
-      // Lai Chi Kok / Cheung Sha Wan Flatted Factory Block (IMG_4853 & IMG_4856):
-      // Heavy commercial/loading podium + wide horizontal ribbon-window block + setback roof mechanical room
-      const podH = 6.2;
-      appendBuildingBox(getWallBuf('podium'), roofEntry.buf, b.x, b.z, b.w + 0.4, b.d + 0.4, 0, podH, b.yaw, 0xf2f0eb, 20, 6.8, true);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 1.25, b.d + 1.25, 4.45, 4.92, b.yaw, canopyTint, 12, 4, false);
-      const mainH = b.h * 0.90;
-      appendBuildingBox(getWallBuf('industrial'), roofEntry.buf, b.x, b.z, b.w * 0.96, b.d * 0.96, podH, mainH, b.yaw, b.tint, 18, 22, false);
-      // Stepped concrete mechanical crown tier
-      appendBuildingBox(getWallBuf('industrial'), roofEntry.buf, b.x, b.z, b.w * 0.72, b.d * 0.70, mainH, b.h, b.yaw, 0xd8d6d0, 18, 22, false);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w * 0.98, b.d * 0.98, mainH - 0.1, mainH + 0.9, b.yaw, 0xcac8c2, 14, 4, false);
-      topW = b.w * 0.72;
-      topD = b.d * 0.70;
-    } else if (arch === 'cruciform') {
-      // Iconic HK Cruciform / Harmony Residential Tower (Mei Foo / Un Chau Estate — IMG_4857 & 204530!)
-      const podH = 7.4;
-      appendBuildingBox(getWallBuf('podium'), roofEntry.buf, b.x, b.z, b.w + 0.5, b.d + 0.5, 0, podH, b.yaw, 0xffffff, 20, 7.6, true);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 1.3, b.d + 1.3, 4.5, 4.95, b.yaw, canopyTint, 12, 4, false);
-      // Intersecting '+' cruciform wings rising cleanly above the commercial podium
-      appendBuildingBox(getWallBuf(b.style), roofEntry.buf, b.x, b.z, b.w * 0.94, b.d * 0.52, podH, b.h, b.yaw, b.tint, 14, 22, false);
-      appendBuildingBox(getWallBuf(b.style), roofEntry.buf, b.x, b.z, b.w * 0.52, b.d * 0.94, podH, b.h, b.yaw, b.tint, 14, 22, false);
-      topW = b.w * 0.52;
-      topD = b.d * 0.52;
-    } else if (arch === 'stepped_tower' && b.hasPodium) {
-      // Multi-tier Kowloon Commercial / Residential High-Rise with podium, rain canopy, recessed shaft & upper crown setback
-      const podH = 8.2;
-      const midH = b.h * 0.84;
-      appendBuildingBox(getWallBuf('podium'), roofEntry.buf, b.x, b.z, b.w + 0.5, b.d + 0.5, 0, podH, b.yaw, 0xffffff, 20, 8.2, true);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 1.3, b.d + 1.3, 4.4, 4.88, b.yaw, canopyTint, 12, 4, false);
-      // Podium cornice coping band
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 0.75, b.d + 0.75, podH - 0.15, podH + 0.55, b.yaw, 0xd4d2cc, 12, 4, false);
-      // Recessed main shaft
-      appendBuildingBox(getWallBuf(b.style), roofEntry.buf, b.x, b.z, b.w * 0.88, b.d * 0.88, podH, midH, b.yaw, b.tint, 15, 22, false);
-      // Upper architectural setback crown tier
-      appendBuildingBox(getWallBuf(b.style), roofEntry.buf, b.x, b.z, b.w * 0.72, b.d * 0.72, midH, b.h, b.yaw, b.tint, 15, 22, false);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w * 0.74, b.d * 0.74, b.h - 0.1, b.h + 0.85, b.yaw, 0xc8ccd0, 14, 4, false);
-      topW = b.w * 0.72;
-      topD = b.d * 0.72;
-    } else if (b.hasPodium) {
-      const podH = 7.0;
-      appendBuildingBox(getWallBuf('podium'), roofEntry.buf, b.x, b.z, b.w + 0.4, b.d + 0.4, 0, podH, b.yaw, 0xffffff, 18, 7.2, true);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 1.15, b.d + 1.15, 4.35, 4.80, b.yaw, canopyTint, 12, 4, false);
-      appendBuildingBox(getWallBuf(b.style), roofEntry.buf, b.x, b.z, b.w * 0.90, b.d * 0.90, podH, b.h, b.yaw, b.tint, 15, 22, false);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w * 0.92, b.d * 0.92, b.h - 0.1, b.h + 0.75, b.yaw, 0xd0cec8, 14, 4, false);
-      topW = b.w * 0.90;
-      topD = b.d * 0.90;
-    } else {
-      appendBuildingBox(getWallBuf(b.style), roofEntry.buf, b.x, b.z, b.w, b.d, 0, b.h, b.yaw, b.tint, 15, 22, true);
-      appendBuildingBox(trimEntry.buf, roofEntry.buf, b.x, b.z, b.w + 0.25, b.d + 0.25, b.h - 0.1, b.h + 0.75, b.yaw, 0xd0cec8, 14, 4, false);
-    }
-
-    // Authentic Hong Kong Rooftop Equipment Ensembles (staircase penthouses, stainless water tanks, HVAC chillers)
-    if (!isSoftwareGPU) {
-      if (i % 2 === 0) {
-        const pw = Math.max(3.6, topW * 0.34);
-        const pd = Math.max(3.6, topD * 0.32);
-        const ph = 2.6 + (i % 4) * 1.05;
-        const ox = topW * 0.14 * (i % 4 === 0 ? 1 : -1);
-        const oz = topD * 0.12 * (i % 6 < 3 ? 1 : -1);
-        clutterPlacements.push({
-          x: b.x + ox * cosB + oz * sinB,
-          y: b.h + ph * 0.5,
-          z: b.z - ox * sinB + oz * cosB,
-          sx: pw,
-          sy: ph,
-          sz: pd,
-          yaw: b.yaw,
-        });
-      }
-      if (i % 3 === 0 && topW > 11) {
-        const tx = -topW * 0.22;
-        const tz = topD * 0.18;
-        waterTankPlacements.push({
-          x: b.x + tx * cosB + tz * sinB,
-          y: b.h + 1.1,
-          z: b.z - tx * sinB + tz * cosB,
-          s: 0.85 + (i % 3) * 0.28,
-        });
-      }
-      if (i % 3 === 1 && topW > 13 && topD > 11) {
-        const hx = topW * 0.18;
-        const hz = -topD * 0.18;
-        hvacPlacements.push({
-          x: b.x + hx * cosB + hz * sinB,
-          y: b.h + 0.95,
-          z: b.z - hx * sinB + hz * cosB,
-          sx: Math.min(6.4, topW * 0.28),
-          sy: 1.85,
-          sz: Math.min(3.8, topD * 0.22),
-          yaw: b.yaw,
-        });
-      }
-    }
-  }
-
-  for (const entry of chunkWalls.values()) {
-    if (entry.buf.pos.length === 0) continue;
-    const mesh = new THREE.Mesh(buffersToGeometry(entry.buf, true), chunkFacadeMats[entry.style]);
-    mesh.castShadow = false; // Enabled dynamically only within ±340m of player car!
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    chunkCullList.push({
-      mesh,
-      wx: (entry.cx + 0.5) * CHUNK_SIZE,
-      wz: (entry.cz + 0.5) * CHUNK_SIZE,
-      isWall: true,
-    });
-  }
-
-  // Merged Concrete Podium Canopies & Rooftop Parapet Coping Trims (1 draw call per chunk!)
-  const trimConcreteMat = new THREE.MeshStandardMaterial({
-    map: medianConcrete.map,
-    normalMap: medianConcrete.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.82,
-    metalness: 0.08,
-    vertexColors: true,
-  });
-  for (const entry of chunkTrims.values()) {
-    if (entry.buf.pos.length === 0) continue;
-    const mesh = new THREE.Mesh(buffersToGeometry(entry.buf, true), trimConcreteMat);
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    chunkCullList.push({
-      mesh,
-      wx: (entry.cx + 0.5) * CHUNK_SIZE,
-      wz: (entry.cz + 0.5) * CHUNK_SIZE,
-      isWall: false,
-    });
-  }
-
+  // Shared roof material also used by the distant Hong Kong Island skyline in Section 9B
   const roofMat = new THREE.MeshStandardMaterial({
     map: roofTex.map,
     normalMap: roofTex.normalMap,
@@ -2306,66 +2199,6 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     metalness: 0.08,
     vertexColors: true,
   });
-  for (const entry of chunkRoofs.values()) {
-    if (entry.buf.pos.length === 0) continue;
-    const mesh = new THREE.Mesh(buffersToGeometry(entry.buf, true), roofMat);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    chunkCullList.push({
-      mesh,
-      wx: (entry.cx + 0.5) * CHUNK_SIZE,
-      wz: (entry.cz + 0.5) * CHUNK_SIZE,
-      isWall: false,
-    });
-  }
-
-  if (clutterPlacements.length > 0) {
-    const clutterMat = new THREE.MeshStandardMaterial({ color: 0xa4a6a8, roughness: 0.78, metalness: 0.12 });
-    const clutterGeo = new THREE.BoxGeometry(1, 1, 1);
-    const clutterInst = new THREE.InstancedMesh(clutterGeo, clutterMat, clutterPlacements.length);
-    for (let i = 0; i < clutterPlacements.length; i++) {
-      const c = clutterPlacements[i];
-      dummy.position.set(c.x, c.y, c.z);
-      dummy.rotation.set(0, c.yaw, 0);
-      dummy.scale.set(c.sx, c.sy, c.sz);
-      dummy.updateMatrix();
-      clutterInst.setMatrixAt(i, dummy.matrix);
-    }
-    clutterInst.instanceMatrix.needsUpdate = true;
-    scene.add(clutterInst);
-  }
-
-  if (waterTankPlacements.length > 0) {
-    const tankMat = new THREE.MeshStandardMaterial({ color: 0xcbd2da, roughness: 0.32, metalness: 0.76, envMapIntensity: 1.5 });
-    const tankGeo = new THREE.CylinderGeometry(1.15, 1.15, 2.2, 10);
-    const tankInst = new THREE.InstancedMesh(tankGeo, tankMat, waterTankPlacements.length);
-    for (let i = 0; i < waterTankPlacements.length; i++) {
-      const t = waterTankPlacements[i];
-      dummy.position.set(t.x, t.y, t.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(t.s);
-      dummy.updateMatrix();
-      tankInst.setMatrixAt(i, dummy.matrix);
-    }
-    tankInst.instanceMatrix.needsUpdate = true;
-    scene.add(tankInst);
-  }
-
-  if (hvacPlacements.length > 0) {
-    const hvacMat = new THREE.MeshStandardMaterial({ color: 0x626a74, roughness: 0.56, metalness: 0.45 });
-    const hvacGeo = new THREE.BoxGeometry(1, 1, 1);
-    const hvacInst = new THREE.InstancedMesh(hvacGeo, hvacMat, hvacPlacements.length);
-    for (let i = 0; i < hvacPlacements.length; i++) {
-      const h = hvacPlacements[i];
-      dummy.position.set(h.x, h.y, h.z);
-      dummy.rotation.set(0, h.yaw, 0);
-      dummy.scale.set(h.sx, h.sy, h.sz);
-      dummy.updateMatrix();
-      hvacInst.setMatrixAt(i, dummy.matrix);
-    }
-    hvacInst.instanceMatrix.needsUpdate = true;
-    scene.add(hvacInst);
-  }
 
   // =========================================================================
   // 6. INSTANCED HONG KONG BANYAN TREES (OPTIMIZED SHADOW PASS!)
@@ -2456,512 +2289,19 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     buildings.push({ x, z, w, d, h, yaw, style, tint: 0xffffff, isLandmark: true });
   };
 
-  // 7A. TST Clock Tower (1915 Red Brick Landmark)
-  {
-    const [x, z] = ll(22.2935, 114.1694);
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(10.5, 42, 10.5), getLandmarkFacadeMat('clockbrick', 1, 2));
-    tower.position.y = 21;
-    tower.castShadow = true;
-    tower.receiveShadow = true;
-    g.add(tower);
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.4, 5.2, 11, 8),
-      new THREE.MeshStandardMaterial({ color: 0x3b6052, metalness: 0.6, roughness: 0.35 }),
-    );
-    cap.position.y = 47.5;
-    g.add(cap);
-    scene.add(g);
-    registerLandmarkFootprint(x, z, 11, 11, 44, 0, 'clockbrick');
-  }
+  // Bespoke 3D Hero Landmarks across all 10 Kowloon corridors (TST Waterfront -> Yau Ma Tei -> Mong Kok -> Prince Edward -> NW Kowloon & Highway)
+  buildKowloonHeroLandmarks({
+    scene,
+    isSoftwareGPU,
+    poleMat,
+    concretePierMat,
+    getLandmarkFacadeMat,
+    registerLandmarkFootprint,
+    neonMats,
+  });
 
-  // 7B. Hong Kong Cultural Centre (Iconic Sweeping Sloped Roof)
-  {
-    const [x, z] = ll(22.2937, 114.1705);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xcabfb0, roughness: 0.78, metalness: 0.06 });
-    const shape = new THREE.Shape();
-    shape.moveTo(-26, 0);
-    shape.lineTo(26, 0);
-    shape.lineTo(22, 22);
-    shape.quadraticCurveTo(0, 11, -22, 24);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 24, bevelEnabled: false });
-    geo.translate(0, 0, -12);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    registerLandmarkFootprint(x, z, 52, 24, 24, 0, 'peninsula');
-  }
-
-  // 7C. Hong Kong Space Museum (Iconic White Geodesic Egg Dome)
-  {
-    const [x, z] = ll(22.2942, 114.1719);
-    const domeMat = new THREE.MeshPhysicalMaterial({
-      color: 0xeae5db,
-      roughness: 0.38,
-      metalness: 0.1,
-      clearcoat: 0.45,
-      envMapIntensity: 1.5,
-    });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(15.5, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), domeMat);
-    dome.scale.set(1.22, 0.88, 1.0);
-    dome.position.set(x, 2.5, z);
-    dome.castShadow = true;
-    dome.receiveShadow = true;
-    scene.add(dome);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(36, 4.2, 26), new THREE.MeshStandardMaterial({ color: 0xc8c2b6, roughness: 0.8 }));
-    base.position.set(x, 2.1, z);
-    scene.add(base);
-    registerLandmarkFootprint(x, z, 36, 26, 16, 0, 'peninsula');
-  }
-
-  // 7D. The Peninsula Hong Kong (1928 Colonial Facade + Turquoise Canopy + Forecourt Fountain + Twin Helipads — IMG_4842/4843!)
-  {
-    const [x, z] = ll(22.2955, 114.1711);
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    const penMat = getLandmarkFacadeMat('peninsula', 3, 2);
-    const main = new THREE.Mesh(new THREE.BoxGeometry(46, 24, 20), penMat);
-    main.position.y = 12;
-    main.castShadow = true;
-    main.receiveShadow = true;
-    g.add(main);
-    // Iconic Peninsula turquoise-green forecourt canopy & fountain (IMG_4842!)
-    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2b8c7c, roughness: 0.42, metalness: 0.25 });
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(28, 1.1, 6.2), canopyMat);
-    canopy.position.set(0, 5.4, 12.6);
-    g.add(canopy);
-    const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.65, 18), new THREE.MeshStandardMaterial({ color: 0xe5e0d4, roughness: 0.65 }));
-    fountainBase.position.set(0, 0.32, 13.8);
-    g.add(fountainBase);
-    const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 0.72, 18), new THREE.MeshStandardMaterial({ color: 0x32a8c8, roughness: 0.12, metalness: 0.25 }));
-    fountainWater.position.set(0, 0.34, 13.8);
-    g.add(fountainWater);
-
-    const rearTower = new THREE.Mesh(new THREE.BoxGeometry(30, 92, 14), getLandmarkFacadeMat('peninsula', 2, 5));
-    rearTower.position.set(0, 46, -6);
-    rearTower.castShadow = true;
-    g.add(rearTower);
-
-    // Iconic Twin Green Circular Rooftop Helipads ("H") on The Peninsula Tower (IMG_4843!)
-    const heliMat = new THREE.MeshStandardMaterial({ map: createHelipadTexture(), transparent: true, roughness: 0.6 });
-    for (const hx of [-7.2, 7.2]) {
-      const pad = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), heliMat);
-      pad.rotation.x = -Math.PI / 2;
-      pad.position.set(hx, 92.25, -6);
-      g.add(pad);
-    }
-    scene.add(g);
-    registerLandmarkFootprint(x, z, 46, 22, 92, 0, 'peninsula');
-  }
-
-  // 7E. K11 MUSEA & Victoria Dockside (Rosewood 255m Tower)
-  {
-    const [kx, kz] = ll(22.2948, 114.1745);
-    const musea = new THREE.Mesh(new THREE.BoxGeometry(54, 34, 38), getLandmarkFacadeMat('goldglass', 3, 2));
-    musea.position.set(kx, 17, kz);
-    musea.castShadow = true;
-    musea.receiveShadow = true;
-    scene.add(musea);
-    registerLandmarkFootprint(kx, kz, 54, 38, 34, 0, 'goldglass');
-
-    const [vx, vz] = ll(22.2952, 114.1753);
-    const dockside = new THREE.Mesh(new THREE.BoxGeometry(36, 255, 34), getLandmarkFacadeMat('glass', 3, 12));
-    dockside.position.set(vx, 127.5, vz);
-    dockside.castShadow = true;
-    scene.add(dockside);
-    registerLandmarkFootprint(vx, vz, 36, 34, 255, 0, 'glass');
-  }
-
-  // 7F. Harbour City & China Hong Kong City (Golden Twin Towers)
-  {
-    const [hx, hz] = ll(22.2970, 114.1678);
-    const hc = new THREE.Mesh(new THREE.BoxGeometry(32, 30, 120), getLandmarkFacadeMat('podium', 6, 2));
-    hc.position.set(hx, 15, hz);
-    hc.castShadow = true;
-    hc.receiveShadow = true;
-    scene.add(hc);
-    registerLandmarkFootprint(hx, hz, 32, 120, 30, 0, 'podium');
-
-    const [cx, cz] = ll(22.2995, 114.1680);
-    const goldMat = getLandmarkFacadeMat('goldglass', 2, 5);
-    for (const dz of [-18, 18]) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(24, 78, 22), goldMat);
-      t.position.set(cx, 39, cz + dz);
-      t.castShadow = true;
-      scene.add(t);
-    }
-    registerLandmarkFootprint(cx, cz, 26, 60, 78, 0, 'goldglass');
-  }
-
-  // 7G. Kowloon Mosque (White Marble Dome + 4 Minarets)
-  {
-    const [mx, mz] = ll(22.2992, 114.1714);
-    const marbleMat = new THREE.MeshPhysicalMaterial({
-      color: 0xf4f1ea,
-      roughness: 0.34,
-      clearcoat: 0.35,
-      envMapIntensity: 1.4,
-    });
-    const g = new THREE.Group();
-    g.position.set(mx, 0, mz);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(26, 13, 24), marbleMat);
-    body.position.y = 6.5;
-    body.castShadow = true;
-    g.add(body);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(7.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), marbleMat);
-    dome.position.y = 13;
-    g.add(dome);
-    for (const [sx, sz] of [[-12, -11], [12, -11], [-12, 11], [12, 11]]) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 22, 10), marbleMat);
-      m.position.set(sx, 11, sz);
-      g.add(m);
-    }
-    scene.add(g);
-    registerLandmarkFootprint(mx, mz, 28, 26, 22, 0, 'peninsula');
-  }
-
-  // 7H. ICC (International Commerce Centre, 484m — Hong Kong's Tallest Skyscraper!)
-  {
-    const [ix, iz] = ll(22.3025, 114.1608);
-    const g = new THREE.Group();
-    g.position.set(ix, 0, iz);
-    const iccMat = getLandmarkFacadeMat('glass', 4, 22);
-    // Iconic tapered main monolith (flared skirt at base -> tapered crown at 484m)
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(26, 36, 464, 4), iccMat);
-    shaft.rotation.y = Math.PI * 0.25;
-    shaft.position.y = 232;
-    shaft.castShadow = true;
-    g.add(shaft);
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(36, 46, 34, 4), iccMat);
-    skirt.rotation.y = Math.PI * 0.25;
-    skirt.position.y = 17;
-    g.add(skirt);
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(36, 22, 36), getLandmarkFacadeMat('glass', 3, 2));
-    crown.position.y = 473;
-    g.add(crown);
-    scene.add(g);
-    registerLandmarkFootprint(ix, iz, 66, 66, 484, 0, 'glass');
-  }
-
-  // 7I. M+ Museum (Iconic Inverted-T Waterfront Monolith)
-  {
-    const [mx, mz] = ll(22.3003, 114.1600);
-    const g = new THREE.Group();
-    g.position.set(mx, 0, mz);
-    const podiumMat = new THREE.MeshStandardMaterial({ color: 0xc2c5c8, roughness: 0.72, metalness: 0.12 });
-    const ledSlabMat = getLandmarkFacadeMat('glass', 5, 4);
-    const horiz = new THREE.Mesh(new THREE.BoxGeometry(118, 16, 46), podiumMat);
-    horiz.position.y = 8;
-    horiz.castShadow = true;
-    horiz.receiveShadow = true;
-    g.add(horiz);
-    const vert = new THREE.Mesh(new THREE.BoxGeometry(72, 68, 14), ledSlabMat);
-    vert.position.y = 44;
-    vert.castShadow = true;
-    g.add(vert);
-    scene.add(g);
-    registerLandmarkFootprint(mx, mz, 118, 46, 78, 0, 'glass');
-  }
-
-  // 7J. Hong Kong Palace Museum (Golden Cantilevered Trapezoidal Pavilion)
-  {
-    const [px, pz] = ll(22.3014, 114.1570);
-    const goldStoneMat = new THREE.MeshPhysicalMaterial({
-      color: 0xc9b489,
-      metalness: 0.42,
-      roughness: 0.36,
-      clearcoat: 0.4,
-      envMapIntensity: 1.5,
-    });
-    const pm = new THREE.Mesh(new THREE.CylinderGeometry(32, 24, 30, 4), goldStoneMat);
-    pm.rotation.y = Math.PI * 0.25;
-    pm.position.set(px, 15, pz);
-    pm.castShadow = true;
-    pm.receiveShadow = true;
-    scene.add(pm);
-    registerLandmarkFootprint(px, pz, 46, 46, 30, 0, 'goldglass');
-  }
-
-  // 7K. Langham Place (255m Mong Kok Landmark Tower)
-  {
-    const [lx, lz] = ll(22.3182, 114.1688);
-    const lp = new THREE.Mesh(new THREE.BoxGeometry(34, 255, 34), getLandmarkFacadeMat('glass', 3, 12));
-    lp.position.set(lx, 127.5, lz);
-    lp.castShadow = true;
-    scene.add(lp);
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(24, 28, 4), getLandmarkFacadeMat('goldglass', 2, 2));
-    crown.rotation.y = Math.PI * 0.25;
-    crown.position.set(lx, 268, lz);
-    scene.add(crown);
-    registerLandmarkFootprint(lx, lz, 36, 36, 255, 0, 'glass');
-  }
-
-  // 7L. Mong Kok Stadium is built in ultra-high detail inside InfrastructureBuilder.ts!
-
-  // 7M. Hong Kong Coliseum (Iconic Hung Hom Inverted Pyramid Arena)
-  {
-    const [cx, cz] = ll(22.3020, 114.1816);
-    const colMat = new THREE.MeshPhysicalMaterial({
-      color: 0xd0d4dc,
-      roughness: 0.42,
-      metalness: 0.25,
-      clearcoat: 0.35,
-      envMapIntensity: 1.4,
-    });
-    const arena = new THREE.Mesh(new THREE.CylinderGeometry(42, 26, 30, 4), colMat);
-    arena.rotation.y = Math.PI * 0.25;
-    arena.position.set(cx, 15, cz);
-    arena.castShadow = true;
-    arena.receiveShadow = true;
-    scene.add(arena);
-    registerLandmarkFootprint(cx, cz, 56, 56, 30, 0, 'highrise');
-  }
-
-  // 7N. Hong Kong Polytechnic University (PolyU Red-Brick Stepped Blocks)
-  {
-    const [px, pz] = ll(22.3042, 114.1795);
-    const brickMat = getLandmarkFacadeMat('brick', 3, 2);
-    const offsets: [number, number, number, number, number][] = [
-      [-28, -20, 32, 24, 34],
-      [24, -18, 34, 24, 42],
-      [0, 22, 46, 22, 30],
-    ];
-    for (const [ox, oz, w, d, h] of offsets) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brickMat);
-      b.position.set(px + ox, h * 0.5, pz + oz);
-      b.castShadow = true;
-      b.receiveShadow = true;
-      scene.add(b);
-      registerLandmarkFootprint(px + ox, pz + oz, w, d, h, 0, 'brick');
-    }
-  }
-
-  // Helper guaranteeing NO landmark ever overlaps a ground road, roundabout, or elevated flyover
-  const isLandmarkClear = (x: number, z: number, w: number, d: number, yaw: number): boolean => {
-    const clr = obbClearanceFromRoads(x, z, w, d, yaw, true);
-    return clr.minClear >= 1.5 && clr.minElevatedClear >= 3.0;
-  };
-
-  // 7O. Mei Foo Sun Chuen (美孚新邨 — Iconic Cruciform 20-Storey Residential Tower Clusters matching 1985 Map!)
-  {
-    const mfWallMat = getLandmarkFacadeMat('highrise', 2, 4);
-    const mfGreenRoofMat = new THREE.MeshStandardMaterial({ color: 0x4f7a4c, roughness: 0.85 });
-    const mfGreyRoofMat = new THREE.MeshStandardMaterial({ color: 0x7a8088, roughness: 0.88 });
-    const mfPodiumMat = getLandmarkFacadeMat('podium', 2, 1);
-
-    const buildCruciformTower = (lat: number, lon: number, h: number, yaw: number, greenRoof: boolean) => {
-      const [tx, tz] = ll(lat, lon);
-      if (!isLandmarkClear(tx, tz, 24, 24, yaw)) return;
-      const grp = new THREE.Group();
-      grp.position.set(tx, 0, tz);
-      grp.rotation.y = yaw;
-
-      // Ground-level commercial podium
-      const pod = new THREE.Mesh(new THREE.BoxGeometry(24, 6.2, 24), mfPodiumMat);
-      pod.position.y = 3.1;
-      pod.castShadow = !isSoftwareGPU;
-      pod.receiveShadow = true;
-      grp.add(pod);
-
-      // Authentic Mei Foo '+' Cruciform Tower Wings
-      const armA = new THREE.Mesh(new THREE.BoxGeometry(24, h - 6.2, 10.5), mfWallMat);
-      armA.position.y = 6.2 + (h - 6.2) * 0.5;
-      armA.castShadow = !isSoftwareGPU;
-      armA.receiveShadow = true;
-      grp.add(armA);
-
-      const armB = new THREE.Mesh(new THREE.BoxGeometry(10.5, h - 6.2, 24), mfWallMat);
-      armB.position.y = 6.2 + (h - 6.2) * 0.5;
-      armB.castShadow = !isSoftwareGPU;
-      armB.receiveShadow = true;
-      grp.add(armB);
-
-      // Iconic green/grey cruciform rooftop cap
-      const rMat = greenRoof ? mfGreenRoofMat : mfGreyRoofMat;
-      const capA = new THREE.Mesh(new THREE.BoxGeometry(23.6, 0.7, 10.1), rMat);
-      capA.position.y = h + 0.35;
-      const capB = new THREE.Mesh(new THREE.BoxGeometry(10.1, 0.7, 23.6), rMat);
-      capB.position.y = h + 0.35;
-      grp.add(capA, capB);
-
-      scene.add(grp);
-      registerLandmarkFootprint(tx, tz, 24, 24, h, yaw, 'highrise');
-    };
-
-    const mfTowers: [number, number, number, number, boolean][] = [
-      // South of Broadway (Stages 1 to 4, matching 1985 Mei Foo Sun Chuen layout)
-      [22.3357, 114.1407, 60, 0.08, false],
-      [22.3356, 114.1398, 62, 0.08, true],
-      [22.3356, 114.1389, 60, 0.10, false],
-      [22.3355, 114.1380, 64, 0.12, true],
-      [22.3352, 114.1393, 60, 0.10, false],
-      [22.3352, 114.1383, 62, 0.12, true],
-      [22.3354, 114.1370, 58, 0.16, true],
-      [22.3360, 114.1365, 60, 0.15, false],
-      // Between Broadway & Kwai Chung Rd Flyover (Glee Path block)
-      [22.3366, 114.1388, 60, 0.08, false],
-      [22.3367, 114.1378, 62, 0.10, true],
-      // North of Lai Wan Rd / Nassau St / Mount Sterling Mall (Stages 5 to 8)
-      [22.3380, 114.1400, 62, 0.10, false],
-      [22.3388, 114.1391, 60, 0.12, true],
-      [22.3393, 114.1386, 64, 0.14, false],
-      [22.3389, 114.1381, 60, 0.10, true],
-      [22.3378, 114.1375, 62, 0.12, false],
-      [22.3391, 114.1378, 58, 0.14, true],
-    ];
-    for (const [lat, lon, h, yaw, gr] of mfTowers) {
-      buildCruciformTower(lat, lon, h, yaw, gr);
-    }
-  }
-
-  // 7P. Mei Foo Bus Terminus (美孚巴士總站 underneath Kwai Chung Rd Flyover!)
-  {
-    const [bx, bz] = ll(22.3368, 114.1400);
-    const termGrp = new THREE.Group();
-    termGrp.position.set(bx, 0, bz);
-    termGrp.rotation.y = 0.08;
-
-    const kmbRedMat = new THREE.MeshPhysicalMaterial({ color: 0xc82026, roughness: 0.25, clearcoat: 0.75 });
-    const kmbGoldMat = new THREE.MeshPhysicalMaterial({ color: 0xd0a860, roughness: 0.25, clearcoat: 0.75 });
-    const busGlass = new THREE.MeshPhysicalMaterial({ color: 0x162430, roughness: 0.1, metalness: 0.45 });
-    const bayRoofMat = new THREE.MeshStandardMaterial({ color: 0xd6dbe2, roughness: 0.45, metalness: 0.4 });
-
-    // Concrete bus bay slab + boarding island shelters
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(34, 0.16, 22), new THREE.MeshStandardMaterial({ color: 0x353942, roughness: 0.85 }));
-    apron.position.y = 0.08;
-    termGrp.add(apron);
-
-    for (const rz of [-6.5, 0, 6.5]) {
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(24, 0.18, 1.8), bayRoofMat);
-      canopy.position.set(0, 2.85, rz);
-      termGrp.add(canopy);
-      for (const px of [-9, 0, 9]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.8, 6), poleMat);
-        post.position.set(px, 1.4, rz);
-        termGrp.add(post);
-      }
-    }
-
-    // Parked KMB double-decker buses lined up in the Mei Foo Bus Terminus bays
-    const parkedSpecs: [number, number, boolean][] = [
-      [-6, -3.4, true],
-      [6, -3.4, false],
-      [-5, 3.4, false],
-      [7, 3.4, true],
-    ];
-    for (const [px, pz, isRed] of parkedSpecs) {
-      const b = new THREE.Group();
-      b.position.set(px, 0.18, pz);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(10.4, 3.6, 2.5), isRed ? kmbRedMat : kmbGoldMat);
-      body.position.y = 2.05;
-      body.castShadow = !isSoftwareGPU;
-      b.add(body);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.7, 2.55), busGlass);
-      win.position.y = 2.6;
-      b.add(win);
-      termGrp.add(b);
-    }
-    scene.add(termGrp);
-  }
-
-  // 7Q. KMB Headquarters (九巴總部), KMB Lai Chi Kok Bus Depot (九巴車廠) & PCCW Centre
-  {
-    // KMB Headquarters (distinctive modern office block at Po Lun St × Lai Chi Kok Rd)
-    const [hqX, hqZ] = ll(22.3356, 114.1418);
-    if (isLandmarkClear(hqX, hqZ, 34, 26, 0)) {
-      const kmbHq = new THREE.Mesh(new THREE.BoxGeometry(34, 48, 26), getLandmarkFacadeMat('highrise', 3, 3));
-      kmbHq.position.set(hqX, 24, hqZ);
-      kmbHq.castShadow = !isSoftwareGPU;
-      kmbHq.receiveShadow = true;
-      scene.add(kmbHq);
-      const kmbStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(34.6, 2.4, 26.6),
-        new THREE.MeshStandardMaterial({ color: 0xc81d25, roughness: 0.35 }),
-      );
-      kmbStrip.position.set(hqX, 46.5, hqZ);
-      scene.add(kmbStrip);
-      registerLandmarkFootprint(hqX, hqZ, 34, 26, 48, 0, 'highrise');
-    }
-
-    // KMB Lai Chi Kok Bus Depot (wide multi-deck white/grey concrete bus depot)
-    const [dpX, dpZ] = ll(22.3352, 114.1432);
-    if (isLandmarkClear(dpX, dpZ, 54, 38, 0)) {
-      const depot = new THREE.Mesh(new THREE.BoxGeometry(54, 22, 38), new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: 0.78 }));
-      depot.position.set(dpX, 11, dpZ);
-      depot.castShadow = !isSoftwareGPU;
-      depot.receiveShadow = true;
-      scene.add(depot);
-      const depotRedBand = new THREE.Mesh(
-        new THREE.BoxGeometry(54.4, 1.8, 38.4),
-        new THREE.MeshStandardMaterial({ color: 0xc81d25, roughness: 0.4 }),
-      );
-      depotRedBand.position.set(dpX, 20.5, dpZ);
-      scene.add(depotRedBand);
-      registerLandmarkFootprint(dpX, dpZ, 54, 38, 22, 0, 'highrise');
-    }
-
-    // PCCW Lai Chi Kok Engineering Centre (cleanly west of Route 8 viaduct!)
-    const [pcX, pcZ] = ll(22.3349, 114.1441);
-    if (isLandmarkClear(pcX, pcZ, 30, 28, 0)) {
-      const pccw = new THREE.Mesh(new THREE.BoxGeometry(30, 36, 28), getLandmarkFacadeMat('highrise', 2, 2));
-      pccw.position.set(pcX, 18, pcZ);
-      pccw.castShadow = !isSoftwareGPU;
-      scene.add(pccw);
-      registerLandmarkFootprint(pcX, pcZ, 30, 28, 36, 0, 'highrise');
-    }
-
-    // Mei Foo Government Complex & Lai Chi Kok Ambulance Depot (north of Mei Foo Roundabout)
-    const [mgX, mgZ] = ll(22.3375, 114.1419);
-    if (isLandmarkClear(mgX, mgZ, 30, 22, 0.35)) {
-      const mfGovt = new THREE.Mesh(new THREE.BoxGeometry(30, 26, 22), getLandmarkFacadeMat('peninsula', 2, 2));
-      mfGovt.position.set(mgX, 13, mgZ);
-      mfGovt.rotation.y = 0.35;
-      mfGovt.castShadow = !isSoftwareGPU;
-      scene.add(mfGovt);
-      registerLandmarkFootprint(mgX, mgZ, 30, 22, 26, 0.35, 'peninsula');
-    }
-
-    // Lai Chi Kok Reception Centre
-    const [rcX, rcZ] = ll(22.3377, 114.1436);
-    if (isLandmarkClear(rcX, rcZ, 38, 26, 0)) {
-      const rcBldg = new THREE.Mesh(new THREE.BoxGeometry(38, 22, 26), getLandmarkFacadeMat('highrise', 2, 2));
-      rcBldg.position.set(rcX, 11, rcZ);
-      scene.add(rcBldg);
-      registerLandmarkFootprint(rcX, rcZ, 38, 26, 22, 0, 'highrise');
-    }
-  }
-
-  // 7R. Lai Chi Kok Commercial & Industrial Skyline (100% clear of West Kowloon Corridor & Route 8!)
-  {
-    const lckTowers: [number, number, number, number, number, number, FacadeStyleName][] = [
-      [22.3383, 114.1476, 44, 30, 54, 0.14, 'industrial'], // Hong Kong Industrial Centre (IMG_4853!)
-      [22.3367, 114.1486, 32, 26, 48, 0.14, 'industrial'], // Cheung Kong Factory Building
-      [22.3367, 114.1456, 26, 26, 96, 0.08, 'glass'],      // Grandion Plaza (興迅廣場)
-      [22.3372, 114.1505, 28, 26, 108, 0.22, 'goldglass'], // Billion Plaza 2 (億京廣場2期)
-      // Liberté Towers (昇悅居 — positioned cleanly south of West Kowloon Corridor flyover!)
-      [22.3333, 114.1473, 24, 24, 146, 0.10, 'glass'],     // Liberté Tower 1
-      [22.3333, 114.1480, 24, 24, 148, 0.10, 'glass'],     // Liberté Tower 2
-      [22.3333, 114.1487, 24, 24, 144, 0.10, 'glass'],     // Liberté Tower 3
-    ];
-    for (const [lat, lon, w, d, h, yaw, style] of lckTowers) {
-      const [x, z] = ll(lat, lon);
-      if (!isLandmarkClear(x, z, w, d, yaw)) continue;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), getLandmarkFacadeMat(style, 2, Math.max(2, Math.round(h / 20))));
-      m.position.set(x, h * 0.5, z);
-      m.rotation.y = yaw;
-      m.castShadow = !isSoftwareGPU;
-      m.receiveShadow = true;
-      scene.add(m);
-      registerLandmarkFootprint(x, z, w, d, h, yaw, style);
-    }
-  }
-
-  // 7S. High-Detail Schools, Sports Grounds (Sham Shui Po 400m Track, Mong Kok Stadium, LCK Park, Hing Wah & CSW Playgrounds,
-  //     Kowloon Park Pool), Lush Parks & Terracotta Footpaths, Refuge Islands, Road Stencils & Acoustic Barriers
+  // High-Detail Schools, Sports Grounds (Mong Kok Stadium scalloped sail canopies, Sham Shui Po Track, LCK Park,
+  // Hing Wah & CSW Playgrounds, Kowloon Park Pool), Parks, Refuge Islands, Road Stencils, YTM Bollards & Acoustic Barriers
   const infraHandles = buildDetailedInfrastructure({
     scene,
     isSoftwareGPU,
@@ -2974,34 +2314,6 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     getLandmarkFacadeMat,
     registerLandmarkFootprint,
   });
-
-  // 7T. Cheung Sha Wan Estates & Civic Landmarks (Un Chau Estate, CSW Estate, CSW Sports Centre & Govt Offices)
-  {
-    const cswBlocks: [number, number, number, number, number, number, FacadeStyleName][] = [
-      // Un Chau Estate Harmony/Cruciform Public Housing Towers (between Cheung Sha Wan Rd, Un Chau St & Hing Wah St)
-      [22.3368, 114.1558, 26, 26, 88, 0.68, 'highrise'],
-      [22.3376, 114.1566, 26, 26, 92, 0.68, 'highrise'],
-      [22.3360, 114.1571, 26, 26, 86, 0.68, 'highrise'],
-      // Cheung Sha Wan Estate (south of Cheung Sha Wan Rd)
-      [22.3337, 114.1565, 28, 24, 94, 0.68, 'highrise'],
-      [22.3333, 114.1571, 28, 24, 90, 0.68, 'highrise'],
-      // Cheung Sha Wan Sports Centre (between Cheung Sha Wan Rd & Un Chau St)
-      [22.3376, 114.1546, 26, 22, 18, 0.68, 'podium'],
-      // Cheung Sha Wan Government Offices (長沙灣政府合署)
-      [22.3315, 114.1604, 34, 26, 62, 0.68, 'glass'],
-    ];
-    for (const [lat, lon, w, d, h, yaw, style] of cswBlocks) {
-      const [x, z] = ll(lat, lon);
-      if (!isLandmarkClear(x, z, w, d, yaw)) continue;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), getLandmarkFacadeMat(style, 2, Math.max(2, Math.round(h / 20))));
-      m.position.set(x, h * 0.5, z);
-      m.rotation.y = yaw;
-      m.castShadow = !isSoftwareGPU;
-      m.receiveShadow = true;
-      scene.add(m);
-      registerLandmarkFootprint(x, z, w, d, h, yaw, style);
-    }
-  }
 
   // =========================================================================
   // 8. AUTHENTIC HONG KONG BILINGUAL SIGNAGE, CHEVRONS, SPEED CAMERAS,
@@ -3048,37 +2360,62 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   };
 
   // 8A. Overhead Bilingual Gantries (BLUE = Kowloon district routes | GREEN = Strategic Expressways + Route Shields)
+  const gantryLegPts: [number, number][] = [];
   for (const gs of KOWLOON_GANTRY_SIGNS) {
-    const [gx, gz] = ll(gs.lat, gs.lon);
-    const baseY = gs.baseY ?? 0;
-    const cosY = Math.cos(gs.yaw);
-    const sinY = Math.sin(gs.yaw);
+    const [rawX, rawZ] = ll(gs.lat, gs.lon);
+    const targetY = gs.baseY ?? 0.055;
+    const near = nearestRoadSegmentAtElevation(rawX, rawZ, targetY);
+    let gx = near.seg && near.dist < 40 ? near.projX : rawX;
+    let gz = near.seg && near.dist < 40 ? near.projZ : rawZ;
+    let baseY = gs.baseY ?? (near.seg ? Math.max(0, near.projY - 0.055) : 0);
+    const gantryYaw = near.seg && near.dist < 40 ? Math.atan2(-near.seg.ux, -near.seg.uz) : gs.yaw;
 
-    // Ensure ground gantry support legs ALWAYS stand cleanly outside the road curbs
-    let spanW = gs.spanW;
+    // Keep ground-level gantries strictly clear of intersections (shift along host road tangent!)
+    if (baseY < 1.0 && near.seg) {
+      for (const it of REAL_INTERSECTIONS) {
+        const dIt = Math.hypot(gx - it.x, gz - it.z);
+        const minClear = Math.max(it.wA, it.wB) * 0.5 + 14.0;
+        if (dIt < minClear) {
+          const awayDot = (gx - it.x) * near.seg.ux + (gz - it.z) * near.seg.uz;
+          const pushSign = awayDot >= 0 ? 1 : -1;
+          const shift = minClear - dIt + 3.0;
+          gx += near.seg.ux * pushSign * shift;
+          gz += near.seg.uz * pushSign * shift;
+          break;
+        }
+      }
+    }
+
+    const cosY = Math.cos(gantryYaw);
+    const sinY = Math.sin(gantryYaw);
+
+    // Ensure gantry span covers the full carriageway width and legs stand cleanly outside road curbs
+    let spanW = near.seg ? Math.max(gs.spanW, near.seg.road.width + 3.8) : gs.spanW;
     if (baseY < 1.0) {
-      for (let expand = 0; expand < 4; expand++) {
+      for (let expand = 0; expand < 6; expand++) {
         const half = spanW * 0.5;
         const lx = gx - cosY * half;
         const lz = gz + sinY * half;
         const rx = gx + cosY * half;
         const rz = gz - sinY * half;
         if (
-          !isPointOnGroundCarriageway(lx, lz, 0.5, false) &&
-          !isPointOnGroundCarriageway(rx, rz, 0.5, false)
+          !isPointOnGroundCarriageway(lx, lz, 0.7, false) &&
+          !isPointOnGroundCarriageway(rx, rz, 0.7, false)
         ) {
           break;
         }
-        spanW += 3.0;
+        spanW += 2.8;
       }
     }
 
+    const hw = spanW * 0.5;
+    gantryLegPts.push([gx - cosY * hw, gz + sinY * hw], [gx + cosY * hw, gz - sinY * hw]);
+
     const g = new THREE.Group();
     g.position.set(gx, baseY, gz);
-    g.rotation.y = gs.yaw;
+    g.rotation.y = gantryYaw;
 
     // Gantry geometry dimensions (strictly non-overlapping: boardTop = 8.40m < beamBottom = 8.74m, clearance = 5.30m)
-    const hw = spanW * 0.5;
     const colH = 9.15;
     const beamY = 8.95;
     const beamH = 0.42;
@@ -3156,14 +2493,58 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     scene.add(g);
   }
 
-  // 8B. Roadside Circular Red-Bordered Speed Limit (50 / 70 / 80) & Turn Prohibition Signs (snapped to curb, non-mirrored!)
+  // 8B. Roadside Circular Red-Bordered Speed Limit (50 / 70 / 80) & Turn Prohibition Signs (snapped to curb, clear of poles!)
+  const isNearPoleOrGantry = (x: number, z: number): boolean => {
+    for (let i = 0; i < gantryLegPts.length; i++) {
+      if (Math.hypot(x - gantryLegPts[i][0], z - gantryLegPts[i][1]) < 4.5) return true;
+    }
+    for (let i = 0; i < city.lamps.length; i++) {
+      const sl = city.lamps[i];
+      if (Math.hypot(x - sl.x, z - sl.z) < 4.2) return true;
+    }
+    return false;
+  };
+
   for (const rs of KOWLOON_ROADSIDE_SIGNS) {
     const [rawX, rawZ] = ll(rs.lat, rs.lon);
-    const baseY = rs.baseY ?? 0.055;
-    const [rx, rz] = snapPropToSidewalk(rawX, rawZ, 1.5, baseY);
+    const targetY = rs.baseY ?? 0.055;
+    const near = nearestRoadSegmentAtElevation(rawX, rawZ, targetY);
+
+    let rx: number;
+    let rz: number;
+    let signYaw = rs.yaw;
+    let baseY = targetY;
+
+    if (near.seg && near.dist < 38) {
+      const seg = near.seg;
+      const rightX = -seg.uz;
+      const rightZ = seg.ux;
+      const sideSign = (rawX - near.projX) * rightX + (rawZ - near.projZ) * rightZ >= 0 ? 1 : -1;
+      const offsetOut = seg.hw + (seg.road.elevated ? 0.55 : 1.55);
+      rx = near.projX + rightX * sideSign * offsetOut;
+      rz = near.projZ + rightZ * sideSign * offsetOut;
+      baseY = rs.baseY ?? near.projY;
+      signYaw = Math.atan2(-seg.ux, -seg.uz);
+
+      // Shift along road if overlapping a streetlight pole or gantry column
+      if (isNearPoleOrGantry(rx, rz)) {
+        for (const shift of [6.5, -6.5, 11.0, -11.0]) {
+          const cx = rx + seg.ux * shift;
+          const cz = rz + seg.uz * shift;
+          if (!isNearPoleOrGantry(cx, cz) && (baseY > 1.5 || !isPointOnGroundCarriageway(cx, cz, 0.5, false))) {
+            rx = cx;
+            rz = cz;
+            break;
+          }
+        }
+      }
+    } else {
+      [rx, rz] = snapPropToSidewalk(rawX, rawZ, 1.5, targetY);
+    }
+
     const g = new THREE.Group();
     g.position.set(rx, baseY, rz);
-    g.rotation.y = rs.yaw;
+    g.rotation.y = signYaw;
 
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.42, 6), poleMat);
     post.position.y = 1.21;
@@ -3256,14 +2637,50 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
     });
     const mtrCanopyMat = new THREE.MeshStandardMaterial({ color: 0x222a38, roughness: 0.4, metalness: 0.65 });
     const kmbRoofMat = new THREE.MeshStandardMaterial({ color: 0xc81d25, roughness: 0.35, metalness: 0.3 });
+    const footbridgePts = KOWLOON_FOOTBRIDGES.map((fb) => ll(fb.lat, fb.lon));
 
     for (const tp of KOWLOON_TRANSIT_PROPS) {
       const [rawX, rawZ] = ll(tp.lat, tp.lon);
-      const setback = tp.kind === 'mtr_exit' ? 3.8 : tp.kind === 'kmb_stop' ? 2.4 : 1.7;
-      const [tx, tz] = snapPropToSidewalk(rawX, rawZ, setback, 0.055);
+      const setback = tp.kind === 'mtr_exit' ? 4.2 : tp.kind === 'kmb_stop' ? 2.55 : 1.75;
+      const near = nearestGroundRoadSegment(rawX, rawZ);
+
+      let tx = rawX;
+      let tz = rawZ;
+      let yaw = tp.yaw;
+
+      if (near.seg) {
+        const seg = near.seg;
+        const rx = -seg.uz;
+        const rz = seg.ux;
+        const sideSign = (rawX - near.projX) * rx + (rawZ - near.projZ) * rz >= 0 ? 1 : -1;
+        const outX = rx * sideSign;
+        const outZ = rz * sideSign;
+
+        // If within 15.5m of any footbridge landing/stairs, shift +18m along the host road (matches BUS STOP road box!)
+        let shiftS = 0;
+        for (let f = 0; f < footbridgePts.length; f++) {
+          if (Math.hypot(near.projX - footbridgePts[f][0], near.projZ - footbridgePts[f][1]) < 15.5) {
+            shiftS = 18.0;
+            break;
+          }
+        }
+        tx = near.projX + seg.ux * shiftS + outX * (seg.hw + setback);
+        tz = near.projZ + seg.uz * shiftS + outZ * (seg.hw + setback);
+
+        // Nudge further onto sidewalk if corner/branch road touches prop
+        if (isPointOnGroundCarriageway(tx, tz, tp.kind === 'mtr_exit' ? 2.0 : 1.0, false)) {
+          tx += outX * 2.2;
+          tz += outZ * 2.2;
+        }
+        // Local +Z faces inward toward carriageway (-outX, -outZ), local X runs parallel to curb!
+        yaw = Math.atan2(-outX, -outZ);
+      } else {
+        [tx, tz] = snapPropToSidewalk(rawX, rawZ, setback, 0.055);
+      }
+
       const g = new THREE.Group();
-      g.position.set(tx, 0.12, tz);
-      g.rotation.y = tp.yaw;
+      g.position.set(tx, 0.14, tz);
+      g.rotation.y = yaw;
 
       const signTex = createTransitSignTexture(tp.kind, tp.labelZh, tp.labelEn, tp.exitCode ?? 'A');
       const signMat = new THREE.MeshStandardMaterial({
@@ -3293,9 +2710,9 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
         const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.2, 0.08), glassPanelMat);
         sideGlass.position.set(0, 1.1, -1.85);
         g.add(sideGlass);
-        collisionWorld.addBox(tx, tz, 3.4, 2.1, tp.yaw, 4.2);
+        collisionWorld.addBox(tx, tz, 3.4, 2.1, yaw, 4.2);
       } else if (tp.kind === 'kmb_stop') {
-        // KMB Bus Shelter (Red/Silver canopy + glass back + clean front-mounted route board)
+        // KMB Bus Shelter (Red/Silver canopy + glass back + stainless bench + route board + KMB stop totem)
         const roof = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 1.8), kmbRoofMat);
         roof.position.set(0, 2.72, 0);
         g.add(roof);
@@ -3307,9 +2724,22 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
           col.position.set(px, 1.35, -0.78);
           g.add(col);
         }
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 0.42), poleMat);
+        bench.position.set(0, 0.48, -0.46);
+        g.add(bench);
         const board = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.96, 0.10), signMat);
         board.position.set(0, 2.18, -0.60);
         g.add(board);
+        // Classic KMB cylindrical timetable totem pole standing beside the shelter
+        const totemPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 2.55, 6), poleMat);
+        totemPole.position.set(3.25, 1.275, 0.35);
+        g.add(totemPole);
+        const totemDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.72, 10), kmbRoofMat);
+        totemDrum.position.set(3.25, 1.65, 0.35);
+        g.add(totemDrum);
+        const totemCap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.12), kmbRoofMat);
+        totemCap.position.set(3.25, 2.65, 0.35);
+        g.add(totemCap);
       } else {
         // Minibus Stand / Urban Taxi Stand Pole terminating cleanly underneath the bilingual header board
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.34, 6), poleMat);
@@ -3489,25 +2919,32 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
   // 8G. Iconic Kowloon Overhanging Tong Lau Shopfront & Neon Signboards (OFF in daylight, glowing at Sunset/Night)
   const neonSpecs: [number, number, number, string, string, string, string, string][] = [
     [22.2957, 114.1729, 28.0, '中國建設銀行', 'CHINA CONSTRUCTION BANK', '#38bdf8', '#0c2340', '#ffffff'],
-    [22.2976, 114.1721, 14.5, '周大福珠寶', 'CHOW TAI FOOK', '#ff3b5c', '#2a0814', '#ffe17d'],
-    [22.2998, 114.1719, 13.0, '重慶大廈', 'CHUNGKING MANSIONS', '#22d3ee', '#071b2e', '#ffffff'],
-    [22.3068, 114.1714, 15.0, '澳洲牛奶公司', 'JORDAN · NATHAN RD', '#facc15', '#1d1205', '#fef08a'],
-    [22.3182, 114.1696, 15.5, '旺角中心', 'MONG KOK PLAZA', '#ff4d94', '#26071c', '#ffffff'],
+    [22.2976, 114.1721, 13.5, '周大福珠寶', 'CHOW TAI FOOK', '#ff3b5c', '#2a0814', '#ffe17d'],
+    [22.2998, 114.1719, 12.5, '重慶大廈', 'CHUNGKING MANSIONS', '#22d3ee', '#071b2e', '#ffffff'],
+    [22.3046, 114.1716, 12.0, '莊士倫敦廣場', 'LONDON PLAZA · JORDAN', '#fb7185', '#2a0b16', '#fef08a'],
+    [22.3068, 114.1714, 14.0, '澳洲牛奶公司', 'JORDAN · NATHAN RD', '#facc15', '#1d1205', '#fef08a'],
+    [22.3106, 114.1709, 11.5, '廟街夜市', 'TEMPLE ST NIGHT MARKET', '#ef4444', '#240709', '#fde047'],
+    [22.3134, 114.1706, 12.5, '油麻地戲院', 'YAU MA TEI · WATERLOO', '#38bdf8', '#091c2f', '#ffffff'],
+    [22.3168, 114.1700, 14.5, '瓊華中心', 'KING WAH CENTRE · MK', '#ec4899', '#2b071b', '#ffffff'],
+    [22.3182, 114.1696, 15.0, '旺角中心', 'MONG KOK PLAZA', '#ff4d94', '#26071c', '#ffffff'],
     [22.3198, 114.1693, 14.0, '朗豪坊', 'LANGHAM PLACE', '#38bdf8', '#081a2c', '#e0f2fe'],
-    [22.3306, 114.1625, 13.5, '黃金電腦商場', 'GOLDEN COMPUTER', '#fb923c', '#261105', '#ffedd5'],
+    [22.3238, 114.1686, 12.0, '金都中心', 'GOLDEN PLAZA · PE', '#facc15', '#231604', '#ffffff'],
+    [22.3256, 114.1683, 12.8, '始創中心', 'PIONEER CENTRE · PE', '#22d3ee', '#071d2c', '#e0f2fe'],
+    [22.3306, 114.1625, 13.0, '黃金電腦商場', 'GOLDEN COMPUTER', '#fb923c', '#261105', '#ffedd5'],
     // Cheung Sha Wan / Sham Shui Po / Lai Chi Kok / Mei Foo Shopfront Signboards
     [22.3340, 114.1586, 10.5, '龍門茶樓', 'LUNG MUN DIM SUM', '#ef4444', '#24080a', '#fde047'],
     [22.3353, 114.1566, 11.2, '長沙灣大押', 'CSW PAWN SHOP', '#f59e0b', '#1e1206', '#ffffff'],
     [22.3364, 114.1552, 10.0, '保濟堂藥行', 'PO CHAI HERBAL', '#22c55e', '#062013', '#fef08a'],
-    [22.3375, 114.1486, 12.0, '荔枝角冰室', 'LAI CHI KOK CAFE', '#38bdf8', '#081829', '#ffffff'],
-    [22.3373, 114.1465, 11.0, '永康電器行', 'WING HONG ELECTRIC', '#fb923c', '#241208', '#fef08a'],
+    [22.3375, 114.1486, 11.5, '荔枝角冰室', 'LAI CHI KOK CAFE', '#38bdf8', '#081829', '#ffffff'],
+    [22.3373, 114.1465, 10.8, '永康電器行', 'WING HONG ELECTRIC', '#fb923c', '#241208', '#fef08a'],
     [22.3366, 114.1430, 10.5, '荔枝角海鮮坊', 'LCK SEAFOOD REST.', '#ef4444', '#26090c', '#fde047'],
     [22.3366, 114.1388, 10.5, '美孚百老匯', 'MEI FOO BROADWAY', '#fb7185', '#270914', '#fef9c3'],
   ];
   for (let i = 0; i < neonSpecs.length; i++) {
     const [lat, lon, hY, zh, en, border, bg, txt] = neonSpecs[i];
-    const [nx, nz] = ll(lat, lon);
+    const [rawX, rawZ] = ll(lat, lon);
     const side = i % 2 === 0 ? 1 : -1;
+    const near = nearestGroundRoadSegment(rawX, rawZ);
     const tex = createNeonSignTexture(zh, en, border, bg, txt);
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
@@ -3518,14 +2955,25 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
       metalness: 0.2,
     });
     neonMats.push(mat);
+
     const sg = new THREE.Group();
-    sg.position.set(nx + side * 13.4, hY, nz);
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.7, 0.35), mat);
+    const safeY = Math.max(7.4, hY);
+    if (near.seg && near.dist < 42) {
+      // Snap cleanly to outer curb edge, projecting perpendicular across the sidewalk with struts into building wall
+      const rx = -near.seg.uz;
+      const rz = near.seg.ux;
+      const distOut = near.seg.hw + 2.6;
+      sg.position.set(near.projX + rx * side * distOut, safeY, near.projZ + rz * side * distOut);
+      sg.rotation.y = Math.atan2(-near.seg.ux, -near.seg.uz);
+    } else {
+      sg.position.set(rawX + side * 13.4, safeY, rawZ);
+    }
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.5, 0.36), mat);
     sg.add(sign);
-    // Steel wall-mount truss struts anchoring the signboard back toward building wall
-    for (const by of [-0.95, 0.95]) {
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.10, 0.10), poleMat);
-      strut.position.set(side * 4.7, by, 0);
+    // Steel wall-mount truss struts anchoring the signboard back toward the adjacent building facade
+    for (const by of [-0.9, 0.9]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.10, 0.10), poleMat);
+      strut.position.set(side * 4.8, by, 0);
       sg.add(strut);
     }
     scene.add(sg);
@@ -3679,8 +3127,6 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
 
   let lastSignalUpdateSim = -999;
   let lastLampUpdateSim = -999;
-  let lastChunkCullX = 1e9;
-  let lastChunkCullZ = 1e9;
 
   function updateWorld(simTime: number, playerX: number, playerZ: number): void {
     // 1. Animate Victoria Harbour surface ripples smoothly every frame
@@ -3688,26 +3134,8 @@ export function buildKowloonWorld(scene: THREE.Scene, isSoftwareGPU: boolean): K
 
     const isDay = activePreset === 'day';
 
-    // 1B. Dynamic Building Chunk Visibility (<1650m) & Shadow (<280m) Culling (updates every ~24m moved!)
-    // Eliminates ~75% of scene draw calls & ~90% of distant shadow-pass draw calls with ZERO visual change!
-    const cdx = playerX - lastChunkCullX;
-    const cdz = playerZ - lastChunkCullZ;
-    if (cdx * cdx + cdz * cdz > 24 * 24) {
-      lastChunkCullX = playerX;
-      lastChunkCullZ = playerZ;
-      const visD2 = 1650 * 1650;
-      const shadD2 = 340 * 340;
-      for (let i = 0; i < chunkCullList.length; i++) {
-        const c = chunkCullList[i];
-        const dx = c.wx - playerX;
-        const dz = c.wz - playerZ;
-        const d2 = dx * dx + dz * dz;
-        c.mesh.visible = d2 <= visD2;
-        if (c.isWall) {
-          c.mesh.castShadow = !isSoftwareGPU && d2 <= shadD2;
-        }
-      }
-    }
+    // 1B. Multi-tier Architectural Building LOD & Shadow Culling (LOD0 facade reveals <480m, LOD1 chunks <1550m)
+    buildingArch.updateLOD(playerX, playerZ, isSoftwareGPU);
 
     // 2. Update Belisha beacons & signalized intersections at ~10 Hz (eliminates 60Hz GPU buffer upload stalls!)
     if (Math.abs(simTime - lastSignalUpdateSim) >= 0.095) {

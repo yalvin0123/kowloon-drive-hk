@@ -7,12 +7,15 @@ export type DistrictSpot =
   | 'nathan'
   | 'harbour'
   | 'canton'
+  | 'yaumatei'
   | 'mongkok'
+  | 'princeedward'
   | 'ssp'
   | 'csw'
   | 'lck'
   | 'meifoo'
-  | 'westkowloon';
+  | 'westkowloon'
+  | 'highway';
 export type SignalPhase = 'green' | 'amber' | 'red' | 'red_amber';
 export type PedestrianSignalState = 'red_stand' | 'green_walk' | 'green_flash';
 export type FilterArrowState = 'off' | 'left' | 'right';
@@ -68,6 +71,8 @@ export interface RoadDef {
   speedLimit: SpeedLimitKmh;
   /** Raised concrete central median border & Hong Kong greenery planter between opposing directions */
   hasMedian?: boolean;
+  /** Dedicated kerbside Hong Kong LHT BUS LANE / 巴士線 markings (e.g. Nathan Rd, KMB Depot approaches) */
+  hasBusLane?: boolean;
   /** HK curb stopping restriction: 24-hour double yellow, restricted-hour single yellow, or expressway none */
   curbRestriction?: CurbRestriction;
   /** Hong Kong Strategic Route shield number (Route 1, 3, 5, 7, 8) */
@@ -222,6 +227,21 @@ export interface IntersectionRoadRef {
   speedLimit: SpeedLimitKmh;
 }
 
+/** A verified real outgoing carriageway leg departing from an intersection center */
+export interface IntersectionLeg {
+  /** Outward unit direction vector away from intersection center */
+  dx: number;
+  dz: number;
+  width: number;
+  hasMedian: boolean;
+  hasBusLane: boolean;
+  major: boolean;
+  roadId: string;
+  axis: 'A' | 'B';
+  /** Safe setback distance from intersection center to clear crossing carriageways (accounting for skew) */
+  clearDist: number;
+}
+
 export interface IntersectionDef {
   id: number;
   x: number;
@@ -241,6 +261,8 @@ export interface IntersectionDef {
   /** Multi-lane Kowloon junctions include protected left/right green filter arrows */
   hasFilterArrow: boolean;
   roads: IntersectionRoadRef[];
+  /** Verified outgoing ground road legs (prevents phantom crosswalks/signals/refuges on T-junctions & skews) */
+  legs: IntersectionLeg[];
 }
 
 export interface ColliderBox {
@@ -288,6 +310,7 @@ export interface BuildingFootprint {
   hasPodium?: boolean;
   archetype?: BuildingArchetype;
   isLandmark?: boolean;
+  district?: string;
 }
 
 export interface TrafficSignalLensSlot {

@@ -4,9 +4,12 @@ import {
   BUILDING_HEIGHT_ZONES,
   clearanceFromRoads,
   isPointInNoBuild,
+  isPointOnGroundCarriageway,
   KOWLOON_BELISHA_CROSSINGS,
+  KOWLOON_FOOTBRIDGES,
   KOWLOON_LANDMARKS,
   KOWLOON_ROUNDABOUTS,
+  KOWLOON_TRANSIT_PROPS,
   ll,
   obbClearanceFromRoads,
   PARK_ZONES,
@@ -360,11 +363,34 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
   const guardrailStep = isSoftwareGPU ? 10.5 : 8.1;
 
   const belishaPts = KOWLOON_BELISHA_CROSSINGS.map((b) => ll(b.lat, b.lon));
+  const transitPts = KOWLOON_TRANSIT_PROPS.map((tp) => {
+    const [tx, tz] = ll(tp.lat, tp.lon);
+    return { x: tx, z: tz, pad: tp.kind === 'kmb_stop' ? 11.5 : tp.kind === 'mtr_exit' ? 9.5 : 5.5 };
+  });
+  const footbridgePts = KOWLOON_FOOTBRIDGES.map((fb) => ll(fb.lat, fb.lon));
+
   function nearBelisha(x: number, z: number, pad = 11): boolean {
     for (let i = 0; i < belishaPts.length; i++) {
       const dx = x - belishaPts[i][0];
       const dz = z - belishaPts[i][1];
       if (dx * dx + dz * dz < pad * pad) return true;
+    }
+    return false;
+  }
+
+  function nearTransitOrFootbridge(x: number, z: number, extra = 0): boolean {
+    for (let i = 0; i < transitPts.length; i++) {
+      const tp = transitPts[i];
+      const r = tp.pad + extra;
+      const dx = x - tp.x;
+      const dz = z - tp.z;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    for (let i = 0; i < footbridgePts.length; i++) {
+      const r = 13.5 + extra;
+      const dx = x - footbridgePts[i][0];
+      const dz = z - footbridgePts[i][1];
+      if (dx * dx + dz * dz < r * r) return true;
     }
     return false;
   }
@@ -395,17 +421,19 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
       const hw = road.width * 0.5;
       const segYaw = Math.atan2(-uz, ux);
 
-      // Trees along major urban avenues (skip express highways)
+      // Trees along major urban avenues (strictly clear of transit shelters, footbridges & intersections!)
       if (road.major && road.kind !== 'highway') {
         for (let s = 18; s < len - 18; s += treeStep) {
           for (const side of [-1, 1]) {
-            const tx = ax + ux * s + rx * side * (hw + 2.7);
-            const tz = az + uz * s + rz * side * (hw + 2.7);
+            const tx = ax + ux * s + rx * side * (hw + 2.8);
+            const tz = az + uz * s + rz * side * (hw + 2.8);
             if (!pointInLand(tx, tz)) continue;
-            if (clearanceFromRoads(tx, tz) < 1.9) continue;
-            if (nearIntersection(tx, tz, 11)) continue;
-            if (nearRoundabout(tx, tz, 12)) continue;
-            if (nearLandmark(tx, tz, 4)) continue;
+            if (isPointOnGroundCarriageway(tx, tz, 1.8, false)) continue;
+            if (clearanceFromRoads(tx, tz) < 2.1) continue;
+            if (nearIntersection(tx, tz, 14)) continue;
+            if (nearRoundabout(tx, tz, 13)) continue;
+            if (nearLandmark(tx, tz, 4.5)) continue;
+            if (nearTransitOrFootbridge(tx, tz, 1.5)) continue;
             trees.push({
               x: tx,
               z: tz,
@@ -416,32 +444,42 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
         }
 
         // Authentic continuous Hong Kong silver-grey metal pedestrian guardrails along sidewalks
+        // Strictly gapped at ALL intersections, cross-streets, Belisha crossings, bus stops & footbridges!
         const panelHalf = 3.85;
-        for (let s = 14; s < len - 14; s += guardrailStep) {
+        for (let s = 16; s < len - 16; s += guardrailStep) {
           for (const side of [-1, 1]) {
-            const gx = ax + ux * s + rx * side * (hw + 0.58);
-            const gz = az + uz * s + rz * side * (hw + 0.58);
+            const gx = ax + ux * s + rx * side * (hw + 0.65);
+            const gz = az + uz * s + rz * side * (hw + 0.65);
             const gx0 = gx - ux * panelHalf;
             const gz0 = gz - uz * panelHalf;
             const gx1 = gx + ux * panelHalf;
             const gz1 = gz + uz * panelHalf;
             if (!pointInLand(gx, gz)) continue;
+            // Verify entire 7.7m railing bar stays strictly outside ALL ground carriageways!
             if (
-              clearanceFromRoads(gx, gz) < 0.35 ||
-              clearanceFromRoads(gx0, gz0) < 0.35 ||
-              clearanceFromRoads(gx1, gz1) < 0.35
+              isPointOnGroundCarriageway(gx, gz, 0.45, false) ||
+              isPointOnGroundCarriageway(gx0, gz0, 0.45, false) ||
+              isPointOnGroundCarriageway(gx1, gz1, 0.45, false)
             ) {
               continue;
             }
             if (
-              nearIntersection(gx, gz, 11.5) ||
-              nearIntersection(gx0, gz0, 9.5) ||
-              nearIntersection(gx1, gz1, 9.5)
+              clearanceFromRoads(gx, gz) < 0.48 ||
+              clearanceFromRoads(gx0, gz0) < 0.48 ||
+              clearanceFromRoads(gx1, gz1) < 0.48
             ) {
               continue;
             }
-            if (nearRoundabout(gx, gz, 11)) continue;
-            if (nearBelisha(gx, gz, 13)) continue;
+            if (
+              nearIntersection(gx, gz, 15.5) ||
+              nearIntersection(gx0, gz0, 13.5) ||
+              nearIntersection(gx1, gz1, 13.5)
+            ) {
+              continue;
+            }
+            if (nearRoundabout(gx, gz, 13)) continue;
+            if (nearBelisha(gx, gz, 14)) continue;
+            if (nearTransitOrFootbridge(gx, gz, 0.5)) continue;
             guardrails.push({ x: gx, z: gz, yaw: segYaw });
           }
         }
@@ -450,13 +488,15 @@ export function generateCityLayout(isSoftwareGPU: boolean): CityLayout {
       // Streetlamps: major roads on both sides, minor roads on one side
       const lStep = road.major ? lampMajorStep : lampMinorStep;
       const sides = road.major ? [-1, 1] : [1];
-      for (let s = 16; s < len - 16; s += lStep) {
+      for (let s = 18; s < len - 18; s += lStep) {
         for (const side of sides) {
-          const lx = ax + ux * s + rx * side * (hw + 1.15);
-          const lz = az + uz * s + rz * side * (hw + 1.15);
+          const lx = ax + ux * s + rx * side * (hw + 1.25);
+          const lz = az + uz * s + rz * side * (hw + 1.25);
           if (!pointInLand(lx, lz)) continue;
-          if (clearanceFromRoads(lx, lz) < 0.7) continue;
-          if (nearIntersection(lx, lz, 7)) continue;
+          if (isPointOnGroundCarriageway(lx, lz, 0.75, false)) continue;
+          if (clearanceFromRoads(lx, lz) < 0.85) continue;
+          if (nearIntersection(lx, lz, 11)) continue;
+          if (nearTransitOrFootbridge(lx, lz, -2.5)) continue;
 
           // Arm points inward toward road center: direction = (-rx * side, -rz * side)
           const armDirX = -rx * side;

@@ -8,6 +8,7 @@ import type {
   FootbridgeDef,
   GantrySignDef,
   IntersectionDef,
+  IntersectionLeg,
   IntersectionRoadRef,
   RoadDef,
   RoadsideSignDef,
@@ -110,7 +111,7 @@ function rbtRingPt(cx: number, cz: number, radius: number, bearingDeg: number): 
   return [cx + Math.sin(rad) * radius, cz - Math.cos(rad) * radius];
 }
 
-// Real Kowloon Peninsula coastline & land polygon (approx 5.7 km × 5.8 km)
+// Real Kowloon Peninsula + Kwai Chung / Tsing Kwai Hwy approach coastline polygon (approx 6.8 km × 6.2 km)
 export const KOWLOON_LAND_POLY: [number, number][] = polyLL([
   [22.2925, 114.1682], // Star Ferry Pier south
   [22.2926, 114.1700], // Cultural Centre waterfront
@@ -122,8 +123,9 @@ export const KOWLOON_LAND_POLY: [number, number][] = polyLL([
   [22.3020, 114.1855], // Whampoa south
   [22.3050, 114.1880], // Whampoa east
   [22.3070, 114.1900], // Hung Hom Bay north
-  [22.3450, 114.1900], // NE Kowloon Tong / Lion Rock foothills
-  [22.3450, 114.1325], // NW Mei Foo / Lai King
+  [22.3460, 114.1900], // NE Kowloon Tong / Lion Rock foothills
+  [22.3480, 114.1240], // NW Kwai Chung / Lai King / Tsing Kwai Hwy corridor
+  [22.3345, 114.1240], // Kwai Chung Container Terminal apron west
   [22.3338, 114.1325], // Mei Foo west waterfront
   [22.3325, 114.1390], // Cheung Sha Wan / Lai Chi Kok waterfront
   [22.3305, 114.1445], // Nam Cheong west coast
@@ -161,7 +163,7 @@ function rectLL(latMin: number, latMax: number, lonMin: number, lonMax: number):
   ];
 }
 
-// Authentic Hong Kong parks, sports grounds, hills, and landmark plazas
+// Authentic Hong Kong parks, sports grounds, hills, and landmark plazas across all 10 Drive corridors
 export const KOWLOON_ZONES: ZoneDef[] = [
   { id: 'kowloon_park', name: 'Kowloon Park · 九龍公園', kind: 'park', noRoad: true, poly: rectLL(22.2990, 22.3030, 114.1701, 114.1716) },
   { id: 'king_george_v', name: 'King George V Memorial Park', kind: 'park', noRoad: true, poly: rectLL(22.3062, 22.3075, 114.1683, 114.1698) },
@@ -169,24 +171,41 @@ export const KOWLOON_ZONES: ZoneDef[] = [
   // Mei Foo / Lai Chi Kok Park (Stage III & Sports Ground — matching 3D aerial view!)
   { id: 'lck_park_west', name: 'Lai Chi Kok Park · 荔枝角公園', kind: 'park', noRoad: true, poly: rectLL(22.3348, 22.3385, 114.1334, 114.1359) },
   { id: 'lck_park_sports', name: 'Lai Chi Kok Park Sports Ground · 荔枝角公園運動場', kind: 'stadium', noRoad: true, poly: rectLL(22.3405, 22.3420, 114.1368, 114.1394) },
-  // Cheung Sha Wan Sports Ground & Playgrounds (exact from 3D aerial screenshots!)
+  // Cheung Sha Wan Sports Ground & Playgrounds (exact from CSW read me!)
   { id: 'ssp_sports_ground', name: 'Sham Shui Po Sports Ground · 深水埗運動場', kind: 'stadium', noRoad: true, poly: rectLL(22.3358, 22.3375, 114.1512, 114.1536) },
   { id: 'csw_playground', name: 'Cheung Sha Wan Playground · 長沙灣遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3341, 22.3350, 114.1551, 114.1563) },
   { id: 'hing_wah_playground', name: 'Hing Wah Street Playground · 興華街遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3368, 22.3376, 114.1546, 114.1556) },
+  { id: 'hing_wah_w_playground', name: 'Hing Wah St West Playground · 興華街西遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3320, 22.3333, 114.1489, 114.1506) },
+  // Sham Shui Po Maple Street Playground
+  { id: 'maple_st_playground', name: 'Maple Street Playground · 楓樹街遊樂場', kind: 'park', noRoad: true, poly: rectLL(22.3272, 22.3284, 114.1631, 114.1646) },
+  // Prince Edward: Mong Kok Stadium, Fa Hui Park & Yuen Po Street Bird Garden
   { id: 'mk_stadium', name: 'Mong Kok Stadium · 旺角大球場', kind: 'stadium', noRoad: true, poly: rectLL(22.3254, 22.3268, 114.1715, 114.1737) },
+  { id: 'fa_hui_park', name: 'Fa Hui Park · 花墟公園', kind: 'park', noRoad: true, poly: rectLL(22.3270, 22.3283, 114.1704, 114.1732) },
+  { id: 'bird_garden_zone', name: 'Yuen Po St Bird Garden · 園圃街雀鳥公園', kind: 'park', noRoad: true, poly: rectLL(22.3252, 22.3263, 114.1738, 114.1753) },
+  // Mong Kok: Hamilton Street Rest Garden
+  { id: 'hamilton_garden', name: 'Hamilton St Rest Garden · 咸美頓街休憩花園', kind: 'park', noRoad: true, poly: rectLL(22.3144, 22.3151, 114.1691, 114.1699) },
+  // Yau Ma Tei: Tin Hau Temple, Public Square Rest Garden, Kowloon Methodist Church, Ambulance Depot
+  { id: 'tin_hau_zone', name: 'Yaumatei Tin Hau Temple & Rest Garden · 油麻地天后廟', kind: 'landmark', noRoad: true, poly: rectLL(22.3097, 22.3110, 114.1698, 114.1712) },
+  { id: 'methodist_zone', name: 'Kowloon Methodist Church & College · 九龍循道衛理堂', kind: 'landmark', noRoad: true, poly: rectLL(22.3071, 22.3084, 114.1720, 114.1736) },
+  { id: 'ymt_ambulance_zone', name: 'Yaumatei Ambulance Depot · 油麻地救護車站', kind: 'landmark', noRoad: true, poly: rectLL(22.3131, 22.3139, 114.1708, 114.1718) },
+  // Hills & Parks
   { id: 'garden_hill', name: 'Garden Hill · 嘉頓山', kind: 'hill', noRoad: true, poly: rectLL(22.3320, 22.3365, 114.1632, 114.1666) },
   { id: 'kings_park', name: "King's Park · 京士柏", kind: 'hill', noRoad: true, poly: rectLL(22.3088, 22.3140, 114.1722, 114.1765) },
-  { id: 'signal_hill', name: 'Signal Hill Garden', kind: 'park', noRoad: true, poly: rectLL(22.2958, 22.2970, 114.1734, 114.1748) },
+  { id: 'signal_hill', name: 'Signal Hill Garden · 訊號山花園', kind: 'park', noRoad: true, poly: rectLL(22.2958, 22.2970, 114.1734, 114.1748) },
+  { id: 'centenary_garden', name: 'Urban Council Centenary Garden · 百週年紀念花園', kind: 'park', noRoad: true, poly: rectLL(22.2988, 22.3005, 114.1770, 114.1788) },
   { id: 'nam_cheong_park', name: 'Nam Cheong Park · 南昌公園', kind: 'park', noRoad: true, poly: rectLL(22.3250, 22.3282, 114.1542, 114.1566) },
   { id: 'ssp_park', name: 'Sham Shui Po Park · 深水埗公園', kind: 'park', noRoad: true, poly: rectLL(22.3316, 22.3332, 114.1542, 114.1558) },
+  // Flagship Landmark Plazas
   { id: 'tst_plaza', name: 'TST Waterfront Cultural Plaza', kind: 'landmark', noRoad: true, poly: rectLL(22.2927, 22.2943, 114.1684, 114.1730) },
+  { id: 'heritage_1881_zone', name: '1881 Heritage', kind: 'landmark', noRoad: true, poly: rectLL(22.2949, 22.2957, 114.1691, 114.1701) },
   { id: 'coliseum_zone', name: 'Hong Kong Coliseum', kind: 'landmark', noRoad: true, poly: rectLL(22.3007, 22.3025, 114.1810, 114.1832) },
   { id: 'polyu_zone', name: 'HK PolyU · 香港理工大學', kind: 'landmark', noRoad: true, poly: rectLL(22.3037, 22.3048, 114.1788, 114.1803) },
-  { id: 'tin_hau_zone', name: 'Yau Ma Tei Tin Hau Temple', kind: 'landmark', noRoad: true, poly: rectLL(22.3100, 22.3111, 114.1695, 114.1707) },
   { id: 'csw_estate_zone', name: 'Cheung Sha Wan Estate · 長沙灣邨', kind: 'landmark', noRoad: true, poly: rectLL(22.3328, 22.3343, 114.1558, 114.1578) },
   { id: 'hk_ind_zone', name: 'HK Industrial Centre · 香港工業中心', kind: 'landmark', noRoad: true, poly: rectLL(22.3378, 22.3390, 114.1468, 114.1484) },
   { id: 'peninsula_zone', name: 'The Peninsula HK · 半島酒店', kind: 'landmark', noRoad: true, poly: rectLL(22.2951, 22.2959, 114.1706, 114.1716) },
   { id: 'csw_govt_zone', name: 'CSW Govt Offices · 長沙灣政府合署', kind: 'landmark', noRoad: true, poly: rectLL(22.3311, 22.3319, 114.1599, 114.1609) },
+  { id: 'hoi_lai_zone', name: 'Hoi Lai Estate · 海麗邨', kind: 'landmark', noRoad: true, poly: rectLL(22.3326, 22.3340, 114.1456, 114.1476) },
+  { id: 'royal_plaza_zone', name: 'Royal Plaza Hotel · 帝京酒店', kind: 'landmark', noRoad: true, poly: rectLL(22.3235, 22.3247, 114.1722, 114.1736) },
   // Authentic Hong Kong School Campus Zones (matched to Drive upscaled aerial references)
   { id: 'school_keifook', name: 'SKH Kei Fook Primary School · 聖公會基福小學', kind: 'landmark', noRoad: true, poly: rectLL(22.3354, 22.3362, 114.1536, 114.1546) },
   { id: 'school_csw_catholic', name: 'CSW Catholic Secondary · 長沙灣天主教英文中學', kind: 'landmark', noRoad: true, poly: rectLL(22.3329, 22.3337, 114.1578, 114.1588) },
@@ -249,18 +268,20 @@ export const MEIFOO_RBT_ENTRIES: { bearingDeg: number; width: number }[] = [
 const MAJOR_ROADS_RAW: RoadDef[] = [
   // --- Urban 50 km/h Kowloon Avenues ---
   {
-    id: 'nathan', nameZh: '彌敦道', nameEn: 'Nathan Rd', district: 'Golden Mile · 尖沙咀 / 旺角',
-    width: 26, major: true, kind: 'major', speedLimit: 50, hasMedian: true, curbRestriction: 'double_yellow',
+    id: 'nathan', nameZh: '彌敦道', nameEn: 'Nathan Rd', district: 'Golden Mile · 尖沙咀 / 油麻地 / 旺角 / 太子',
+    width: 26, major: true, kind: 'major', speedLimit: 50, hasMedian: true, hasBusLane: true, curbRestriction: 'double_yellow',
     pts: polyLL([
       [22.2953, 114.1722], [22.2985, 114.1721], [22.3035, 114.1717], [22.3050, 114.1716],
-      [22.3128, 114.1706], [22.3193, 114.1694], [22.3245, 114.1683], [22.3268, 114.1673],
+      [22.3095, 114.1710], [22.3110, 114.1708], [22.3128, 114.1706], [22.3155, 114.1701],
+      [22.3174, 114.1698], [22.3193, 114.1694], [22.3220, 114.1688], [22.3245, 114.1683],
+      [22.3268, 114.1673],
     ]),
   },
   {
     id: 'shanghai', nameZh: '上海街', nameEn: 'Shanghai St', district: 'Jordan / YMT / MK · 上海街',
     width: 16, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
     pts: polyLL([
-      [22.3049, 114.1703], [22.3088, 114.1698], [22.3129, 114.1692],
+      [22.3049, 114.1703], [22.3088, 114.1698], [22.3110, 114.1695], [22.3129, 114.1692],
       [22.3192, 114.1681], [22.3243, 114.1670],
     ]),
   },
@@ -270,6 +291,35 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
     pts: polyLL([
       [22.2945, 114.1688], [22.2946, 114.1703], [22.2953, 114.1722], [22.2957, 114.1745],
       [22.2963, 114.1766], [22.2975, 114.1790], [22.2995, 114.1810], [22.3025, 114.1835],
+    ]),
+  },
+  {
+    id: 'hung_hom_bypass', nameZh: '紅磡繞道天橋', nameEn: 'Hung Hom Bypass', district: 'TST East · 尖東 / 紅磡繞道',
+    width: 17, major: true, kind: 'flyover', speedLimit: 70, elevated: true, curbRestriction: 'none',
+    pts: polyLL([
+      [22.2968, 114.1778], [22.2978, 114.1798], [22.2998, 114.1818], [22.3024, 114.1836], [22.3050, 114.1852],
+    ]),
+    elevations: [0.055, 6.8, 7.2, 6.8, 0.055],
+  },
+  {
+    id: 'middle_rd', nameZh: '中間道', nameEn: 'Middle Rd', district: 'Tsim Sha Tsui · 尖沙咀',
+    width: 15, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'double_yellow',
+    pts: polyLL([
+      [22.2956, 114.1701], [22.2959, 114.1722], [22.2964, 114.1745], [22.2968, 114.1766],
+    ]),
+  },
+  {
+    id: 'science_museum_rd', nameZh: '科學館道', nameEn: 'Science Museum Rd', district: 'TST East · 尖東',
+    width: 16, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'double_yellow',
+    pts: polyLL([
+      [22.2975, 114.1790], [22.2992, 114.1792], [22.3010, 114.1790], [22.3032, 114.1786],
+    ]),
+  },
+  {
+    id: 'granville_rd', nameZh: '加連威老道', nameEn: 'Granville Rd', district: 'TST East · 尖東',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.2998, 114.1720], [22.3002, 114.1745], [22.3008, 114.1764], [22.3010, 114.1790],
     ]),
   },
   {
@@ -355,7 +405,22 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       [22.3049, 114.1682], [22.3053, 114.1704], [22.3064, 114.1736],
       [22.3074, 114.1770], [22.3072, 114.1795], [22.3088, 114.1820],
     ]),
-    elevations: [0.055, 6.8, 6.8, 6.8, 6.8, 0.055],
+    elevations: [0.055, 7.6, 8.2, 8.2, 7.8, 0.055],
+  },
+  // Yau Ma Tei Civic & Heritage Connectors (Public Square St & Kansu St)
+  {
+    id: 'kansu', nameZh: '甘肅街', nameEn: 'Kansu St', district: 'Yau Ma Tei · 油麻地',
+    width: 15, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'double_yellow',
+    pts: polyLL([
+      [22.3091, 114.1674], [22.3092, 114.1693], [22.3095, 114.1710], [22.3096, 114.1726],
+    ]),
+  },
+  {
+    id: 'public_square', nameZh: '眾坊街', nameEn: 'Public Square St', district: 'Yau Ma Tei · 眾坊街 / 天后廟',
+    width: 15, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3108, 114.1668], [22.3109, 114.1695], [22.3110, 114.1708], [22.3112, 114.1725],
+    ]),
   },
   {
     id: 'waterloo', nameZh: '窩打老道', nameEn: 'Waterloo Rd', district: 'Yau Ma Tei · 油麻地',
@@ -365,12 +430,41 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       [22.3190, 114.1760], [22.3240, 114.1790], [22.3295, 114.1815],
     ]),
   },
+  // Mong Kok & Prince Edward Commercial Cross-Grid (Pitt, Soy, Shantung, Tung Choi, Sai Yee, Nullah)
+  {
+    id: 'pitt_st', nameZh: '碧街 / 咸美頓街', nameEn: 'Pitt St', district: 'Yau Ma Tei / Mong Kok · 旺角南',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3152, 114.1675], [22.3155, 114.1701], [22.3158, 114.1726],
+    ]),
+  },
+  {
+    id: 'soy_st', nameZh: '豉油街', nameEn: 'Soy St', district: 'Mong Kok · 旺角',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3171, 114.1672], [22.3174, 114.1698], [22.3177, 114.1728],
+    ]),
+  },
+  {
+    id: 'tung_choi', nameZh: '通菜街 / 洗衣街', nameEn: 'Tung Choi St', district: 'Mong Kok · 旺角',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3158, 114.1715], [22.3176, 114.1712], [22.3196, 114.1709], [22.3222, 114.1704], [22.3246, 114.1699],
+    ]),
+  },
   {
     id: 'argyle', nameZh: '亞皆老街', nameEn: 'Argyle St', district: 'Mong Kok · 旺角',
     width: 23, major: true, kind: 'major', speedLimit: 50, hasMedian: true, curbRestriction: 'double_yellow',
     pts: polyLL([
       [22.3192, 114.1585], [22.3192, 114.1650], [22.3193, 114.1694],
       [22.3200, 114.1725], [22.3207, 114.1760], [22.3215, 114.1820],
+    ]),
+  },
+  {
+    id: 'nullah_rd', nameZh: '水渠道 / 弼街', nameEn: 'Nullah Rd', district: 'Prince Edward · 太子',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3218, 114.1660], [22.3220, 114.1688], [22.3224, 114.1718],
     ]),
   },
   {
@@ -389,9 +483,31 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       [22.3268, 114.1673], [22.3275, 114.1725], [22.3285, 114.1810],
     ]),
   },
+  // Sham Shui Po Local Collectors (Poplar St, Maple St & Fuk Wah St from Sham Shui Po read me)
+  {
+    id: 'poplar', nameZh: '白楊街', nameEn: 'Poplar St', district: 'Sham Shui Po · 深水埗',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3264, 114.1648], [22.3278, 114.1660], [22.3295, 114.1660],
+    ]),
+  },
+  {
+    id: 'maple', nameZh: '楓樹街', nameEn: 'Maple St', district: 'Sham Shui Po · 深水埗',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3258, 114.1615], [22.3274, 114.1628], [22.3292, 114.1644],
+    ]),
+  },
+  {
+    id: 'fuk_wah', nameZh: '福華街', nameEn: 'Fuk Wah St', district: 'Sham Shui Po · 深水埗',
+    width: 14, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3284, 114.1654], [22.3302, 114.1636], [22.3320, 114.1614], [22.3338, 114.1592],
+    ]),
+  },
 
   // ===========================================================================
-  // CHEUNG SHA WAN · LAI CHI KOK · MEI FOO CORRIDOR (3D Aerial + 1985 Mei Foo Map!)
+  // CHEUNG SHA WAN · LAI CHI KOK · MEI FOO · HIGHWAY CORRIDOR (Drive Read Mes!)
   // ===========================================================================
   {
     id: 'cheung_sha_wan', nameZh: '長沙灣道', nameEn: 'Cheung Sha Wan Rd', district: 'Cheung Sha Wan / LCK · 長沙灣 / 荔枝角',
@@ -418,13 +534,13 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
   },
   {
     id: 'lai_chi_kok', nameZh: '荔枝角道', nameEn: 'Lai Chi Kok Rd', district: 'Cheung Sha Wan / LCK · 荔枝角道',
-    width: 22, major: true, kind: 'major', speedLimit: 50, hasMedian: true, curbRestriction: 'double_yellow',
+    width: 22, major: true, kind: 'major', speedLimit: 50, hasMedian: true, hasBusLane: true, curbRestriction: 'double_yellow',
     pts: [
       ...polyLL([
         [22.3215, 114.1678], [22.3240, 114.1650], [22.3270, 114.1625], [22.3300, 114.1598],
         [22.3324, 114.1570], // CSW Estate / Yee Kok Court
         [22.3342, 114.1544], // CSW Playground
-        [22.3352, 114.1510], // South of SSP Sports Ground
+        [22.3352, 114.1510], // South of SSP Sports Ground / Hing Wah St
         [22.3358, 114.1476], // Liberté / Lai Chi Kok
         [22.3363, 114.1449], // Passing cleanly under Route 8 Viaduct
         [22.3365, 114.1426], // KMB Depot & KMB HQ / Mei Foo Footbridge
@@ -433,6 +549,40 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       rbtRingPt(meifooRbtX, meifooRbtZ, 25.0, 102),
     ],
   },
+  // Sham Mong Road (深旺道 — Primary West Kowloon Reclamation Waterfront Arterial from LCK & CSW read mes!)
+  {
+    id: 'sham_mong', nameZh: '深旺道', nameEn: 'Sham Mong Rd', district: 'Cheung Sha Wan / LCK Waterfront · 深旺道',
+    width: 22, major: true, kind: 'major', speedLimit: 50, hasMedian: true, curbRestriction: 'double_yellow',
+    pts: polyLL([
+      [22.3195, 114.1578], // Olympic / Tai Kok Tsui south tie-in
+      [22.3252, 114.1542], // Nam Cheong MTR / Nam Cheong Park
+      [22.3292, 114.1516], // Sham Shui Po waterfront
+      [22.3324, 114.1488], // Hing Wah St West / Aqua Marine / Hoi Lai Estate
+      [22.3344, 114.1456], // CLP Substation / IVE Waterfront Annex
+      [22.3344, 114.1425], // Po Lun St / KMB Bus Depot & One West Kowloon
+    ]),
+  },
+  // Butterfly Valley Road (蝴蝶谷道 — Mei Foo / LCK to Ching Cheung Rd Route 7 connector)
+  {
+    id: 'butterfly_valley', nameZh: '蝴蝶谷道', nameEn: 'Butterfly Valley Rd', district: 'Lai Chi Kok · 蝴蝶谷道',
+    width: 18, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'double_yellow',
+    pts: polyLL([
+      [22.3363, 114.1449], // Lai Chi Kok Rd
+      [22.3371, 114.1445], // Cheung Sha Wan Rd
+      [22.3394, 114.1448], // Castle Peak Rd
+      [22.3402, 114.1447], // Ching Cheung Rd (Route 7)
+    ]),
+  },
+  // King Lam Street (瓊林街 — Lai Chi Kok Industrial Spine from LCK read me!)
+  {
+    id: 'king_lam', nameZh: '瓊林街', nameEn: 'King Lam St', district: 'Lai Chi Kok Industrial · 瓊林街',
+    width: 15, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'single_yellow',
+    pts: polyLL([
+      [22.3386, 114.1462], // Cheung Shun St
+      [22.3389, 114.1483], // HK Industrial Centre / 83 King Lam St
+      [22.3392, 114.1508], // Tai Nan West St
+    ]),
+  },
   // Mei Foo Roundabout (Clockwise LHT circulation directly underneath Kwai Chung Rd Flyover!)
   {
     id: 'meifoo_roundabout', nameZh: '美孚迴旋處', nameEn: 'Mei Foo Roundabout', district: 'Mei Foo · 美孚',
@@ -440,9 +590,9 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
     oneWay: true, isRoundabout: true,
     pts: buildClockwiseRoundaboutPts(meifooRbtX, meifooRbtZ, 25.0, 24),
   },
-  // Kwai Chung Road Flyover (Route 5 — 70 km/h Elevated Viaduct flying straight over Mei Foo Roundabout & Bus Terminus!)
+  // Kwai Chung Road Flyover / Lai Chi Kok Bridge (Route 5 — 70 km/h Elevated Viaduct flying over Mei Foo Bus Terminus!)
   {
-    id: 'kwai_chung_flyover', nameZh: '葵涌道天橋', nameEn: 'Kwai Chung Rd Flyover', district: 'Route 5 · 美孚 / 葵涌道天橋',
+    id: 'kwai_chung_flyover', nameZh: '葵涌道天橋 (荔枝角大橋)', nameEn: 'Kwai Chung Rd Flyover', district: 'Route 5 · 美孚 / 葵涌道天橋',
     width: 20, major: true, kind: 'flyover', speedLimit: 70, routeNumber: '5', elevated: true, curbRestriction: 'none',
     pts: polyLL([
       [22.3358, 114.1462], // East approach ramp from Lai Chi Kok Rd / West Kowloon Corridor
@@ -451,10 +601,26 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       [22.3367, 114.1414], // Directly OVER Mei Foo Roundabout
       [22.3370, 114.1402], // Directly OVER Mei Foo Bus Terminus
       [22.3372, 114.1384], // Between Mei Foo Sun Chuen Stages 1-4 (south) and Stages 5-8 (north)
-      [22.3375, 114.1362], // Descending west past Lai Chi Kok Park
-      [22.3379, 114.1338], // West Mei Foo / Kwai Chung boundary
+      [22.3375, 114.1362], // Past Lai Chi Kok Park
+      [22.3382, 114.1332], // Lai Chi Kok Bridge west span toward Lai King / Kwai Chung
+      [22.3404, 114.1292], // Connecting toward Kwai Chung / Princess Margaret Hospital
+      [22.3435, 114.1262], // Tsuen Wan Rd / Route 5 northwest approach
     ]),
-    elevations: [0.055, 5.4, 7.6, 7.6, 7.6, 7.6, 4.8, 0.055],
+    elevations: [0.055, 5.8, 7.8, 7.8, 7.8, 7.8, 7.8, 8.2, 8.4, 8.4],
+  },
+  // Tsing Kwai Highway (Route 3 — 80 km/h Elevated Expressway continuing from West Kowloon Hwy to Lai King / Container Terminals!)
+  {
+    id: 'tsing_kwai_hwy', nameZh: '青葵公路 (3號幹線)', nameEn: 'Tsing Kwai Hwy (Route 3)', district: 'Route 3 · 青葵公路 / 葵涌',
+    width: 26, major: true, kind: 'flyover', speedLimit: 80, hasMedian: true, routeNumber: '3', elevated: true, curbRestriction: 'none',
+    pts: polyLL([
+      [22.3341, 114.1365], // Seamless direct join with West Kowloon Highway west end!
+      [22.3346, 114.1342], // Climbing onto viaduct beside Lai Chi Kok Park
+      [22.3358, 114.1318], // Passing Princess Margaret Hospital / Mei Foo west
+      [22.3376, 114.1294], // Lai King Hill & Container Terminal 1-4 approach
+      [22.3405, 114.1274], // Sweeping curved viaduct toward Kwai Fong Interchange
+      [22.3442, 114.1258], // Continuing toward Cheung Tsing Bridge / Tsing Yi
+    ]),
+    elevations: [0.055, 6.2, 10.5, 12.0, 12.5, 12.5],
   },
   // Broadway (百老匯街 — Authentic Mei Foo Sun Chuen South Avenue connecting seamlessly to Mei Foo Roundabout)
   {
@@ -506,12 +672,12 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       [22.3391, 114.1369], // Junction with Broadway
     ]),
   },
-  // Po Lun Street (寶輪街 — Between KMB HQ and KMB Lai Chi Kok Bus Depot)
+  // Po Lun Street (寶輪街 — Between KMB HQ and KMB Lai Chi Kok Bus Depot with BUS LANE)
   {
     id: 'po_lun', nameZh: '寶輪街', nameEn: 'Po Lun St', district: 'Lai Chi Kok / Mei Foo · 寶輪街',
-    width: 15, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'double_yellow',
+    width: 15, major: true, kind: 'major', speedLimit: 50, hasBusLane: true, curbRestriction: 'double_yellow',
     pts: polyLL([
-      [22.3344, 114.1425], // South waterfront / KMB Depot entrance
+      [22.3344, 114.1425], // South waterfront / Sham Mong Rd / KMB Depot entrance
       [22.3356, 114.1424], // Between KMB HQ & KMB Depot
       [22.3365, 114.1423], // Junction with Lai Chi Kok Rd (Yellow Box)
     ]),
@@ -522,13 +688,13 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
     width: 22, major: true, kind: 'flyover', speedLimit: 80, routeNumber: '8', elevated: true, curbRestriction: 'none',
     pts: polyLL([
       [22.3318, 114.1468], // South merge with West Kowloon Highway
-      [22.3338, 114.1453], // Climbing north beside PCCW Engineering Centre
+      [22.3338, 114.1453], // Climbing north beside PCCW Engineering Centre & Hoi Lai Estate
       [22.3362, 114.1449], // Directly OVER Lai Chi Kok Rd (clear span — zero piers in road!)
       [22.3378, 114.1448], // Directly OVER Cheung Sha Wan Rd (clear span — zero piers in road!)
       [22.3404, 114.1447], // Butterfly Valley / Ching Cheung Rd interchange
-      [22.3438, 114.1445], // Heading north toward Eagle's Nest Tunnel / Sha Tin
+      [22.3442, 114.1445], // Heading north toward Eagle's Nest Tunnel / Sha Tin
     ]),
-    elevations: [0.055, 6.4, 8.8, 8.8, 8.8, 8.8],
+    elevations: [0.055, 6.8, 9.2, 9.2, 9.2, 9.2],
   },
   // Ching Cheung Road (Route 7 — 70 km/h Northern Kowloon Trunk Road)
   {
@@ -573,12 +739,18 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       [22.3374, 114.1576], [22.3388, 114.1590],
     ]),
   },
+  // Hing Wah St <-> Hing Wah St West unbroken spine from Castle Peak Rd down to Sham Mong Rd / Hoi Lai Estate!
   {
-    id: 'hing_wah', nameZh: '興華街', nameEn: 'Hing Wah St', district: 'Cheung Sha Wan · 興華街',
+    id: 'hing_wah', nameZh: '興華街 / 興華街西', nameEn: 'Hing Wah St', district: 'Cheung Sha Wan · 興華街',
     width: 18, major: true, kind: 'major', speedLimit: 50, curbRestriction: 'double_yellow',
     pts: polyLL([
-      [22.3342, 114.1514], [22.3356, 114.1529], [22.3369, 114.1542],
-      [22.3384, 114.1558], [22.3400, 114.1574],
+      [22.3316, 114.1478], // Hing Wah St West waterfront / Yuen Fat Godown
+      [22.3324, 114.1488], // Sham Mong Rd junction (Hoi Lai Estate / Aqua Marine / SSP Sports Centre)
+      [22.3342, 114.1514], // Lai Chi Kok Rd / West Kowloon Corridor underpass
+      [22.3356, 114.1529], // Past SSP Sports Ground
+      [22.3369, 114.1542], // Cheung Sha Wan Rd
+      [22.3384, 114.1558], // Un Chau St / Castle Peak Rd
+      [22.3400, 114.1574],
     ]),
   },
   {
@@ -625,7 +797,7 @@ const MAJOR_ROADS_RAW: RoadDef[] = [
       [22.3130, 114.1658], [22.3160, 114.1638], [22.3205, 114.1605], [22.3265, 114.1560],
       [22.3305, 114.1526], [22.3340, 114.1490], [22.3358, 114.1462],
     ]),
-    elevations: [0.055, 6.8, 6.8, 6.8, 6.8, 6.8, 0.055],
+    elevations: [0.055, 7.2, 7.6, 7.6, 7.6, 7.2, 0.055],
   },
   {
     id: 'wk_highway', nameZh: '西九龍公路', nameEn: 'West Kowloon Hwy', district: 'Route 3 · 西九龍公路',
@@ -1677,6 +1849,20 @@ function computeIntersections(): IntersectionDef[] {
     found.names.add(h.name2);
   }
 
+  const roadById = new Map<string, RoadDef>();
+  for (const r of REAL_ROADS) roadById.set(r.id, r);
+
+  const segsByRoad = new Map<string, RoadSegment[]>();
+  for (const s of ROAD_SEGMENTS) {
+    if (s.road.elevated || s.road.isRoundabout) continue;
+    let arr = segsByRoad.get(s.road.id);
+    if (!arr) {
+      arr = [];
+      segsByRoad.set(s.road.id, arr);
+    }
+    arr.push(s);
+  }
+
   const out: IntersectionDef[] = [];
   for (const c of clusters) {
     const roadList = Array.from(c.roads.values());
@@ -1693,10 +1879,13 @@ function computeIntersections(): IntersectionDef[] {
       }
     }
 
+    const ix = c.sx / c.n;
+    const iz = c.sz / c.n;
     const majorCount = roadList.filter((r) => r.major).length;
     const isExpressway = roadList.some(
       (r) =>
         r.roadId === 'wk_highway' ||
+        r.roadId === 'tsing_kwai_hwy' ||
         r.roadId === 'route8_tsing_sha' ||
         r.roadId === 'ching_cheung' ||
         r.roadId === 'kwai_chung_flyover',
@@ -1705,11 +1894,88 @@ function computeIntersections(): IntersectionDef[] {
     // Multi-lane Kowloon junctions (>= 19m arterial width) get protected green filter arrows
     const hasFilterArrow = signalized && Math.max(refA.width, refB.width) >= 19;
 
+    // Compute exact verified outgoing ground road legs so T-junctions & skewed junctions
+    // NEVER spawn phantom traffic lights, crosswalks, refuge islands, or arrows!
+    const rawLegs: IntersectionLeg[] = [];
+    for (const rRef of roadList) {
+      const roadDef = roadById.get(rRef.roadId);
+      const rSegs = segsByRoad.get(rRef.roadId);
+      if (!roadDef || !rSegs) continue;
+
+      for (const sign of [-1, 1]) {
+        const dx = rRef.dx * sign;
+        const dz = rRef.dz * sign;
+        // Probe 19 m outward along this leg direction; verify the road segment genuinely continues
+        const probeX = ix + dx * 19.0;
+        const probeZ = iz + dz * 19.0;
+        let exists = false;
+        for (let si = 0; si < rSegs.length; si++) {
+          const sg = rSegs[si];
+          if (pointToSegDist(probeX, probeZ, sg.ax, sg.az, sg.bx, sg.bz) <= sg.hw + 3.2) {
+            exists = true;
+            break;
+          }
+        }
+        if (!exists) continue;
+
+        // Deduplicate near-collinear legs (< 26 deg) keeping wider/major road
+        const dupIdx = rawLegs.findIndex((lg) => lg.dx * dx + lg.dz * dz > 0.89);
+        if (dupIdx >= 0) {
+          if ((rRef.major ? 100 : 0) + rRef.width > (rawLegs[dupIdx].major ? 100 : 0) + rawLegs[dupIdx].width) {
+            rawLegs[dupIdx] = {
+              dx,
+              dz,
+              width: rRef.width,
+              hasMedian: Boolean(roadDef.hasMedian),
+              hasBusLane: Boolean(roadDef.hasBusLane),
+              major: rRef.major,
+              roadId: rRef.roadId,
+              axis: Math.abs(dx * refA.dx + dz * refA.dz) >= Math.abs(dx * refB.dx + dz * refB.dz) ? 'A' : 'B',
+              clearDist: 0,
+            };
+          }
+          continue;
+        }
+
+        const axis: 'A' | 'B' =
+          Math.abs(dx * refA.dx + dz * refA.dz) >= Math.abs(dx * refB.dx + dz * refB.dz) ? 'A' : 'B';
+        rawLegs.push({
+          dx,
+          dz,
+          width: rRef.width,
+          hasMedian: Boolean(roadDef.hasMedian),
+          hasBusLane: Boolean(roadDef.hasBusLane),
+          major: rRef.major,
+          roadId: rRef.roadId,
+          axis,
+          clearDist: 0,
+        });
+      }
+    }
+
+    // Compute exact skew-safe setback clearDist for each verified leg so crosswalks, stop lines,
+    // signal poles, and refuge islands NEVER intrude into any crossing carriageway!
+    for (let li = 0; li < rawLegs.length; li++) {
+      const leg = rawLegs[li];
+      let clearDist = (leg.axis === 'A' ? refB.width : refA.width) * 0.5 + 3.2;
+      for (let oi = 0; oi < rawLegs.length; oi++) {
+        if (li === oi) continue;
+        const other = rawLegs[oi];
+        const dot = leg.dx * other.dx + leg.dz * other.dz;
+        const absDot = Math.abs(dot);
+        if (absDot > 0.86) continue; // opposite or parallel leg
+        const sinAng = Math.max(0.45, Math.sqrt(Math.max(0, 1 - dot * dot)));
+        const skewNeed = (other.width * 0.5) / sinAng + (leg.width * 0.5) * (absDot / sinAng) + 3.0;
+        if (skewNeed > clearDist) clearDist = skewNeed;
+      }
+      leg.clearDist = Math.min(clearDist, Math.max(refA.width, refB.width) * 0.85 + 8.5);
+    }
+
     const nameArr = Array.from(c.names).slice(0, 2);
     out.push({
       id: out.length,
-      x: c.sx / c.n,
-      z: c.sz / c.n,
+      x: ix,
+      z: iz,
       w: Math.max(refA.width, refB.width) + 2,
       name: nameArr.join(' × '),
       ax: refA.dx,
@@ -1721,6 +1987,7 @@ function computeIntersections(): IntersectionDef[] {
       signalized,
       hasFilterArrow,
       roads: roadList,
+      legs: rawLegs,
     });
   }
 
@@ -1728,6 +1995,46 @@ function computeIntersections(): IntersectionDef[] {
 }
 
 export const REAL_INTERSECTIONS: IntersectionDef[] = computeIntersections();
+
+/**
+ * Returns the nearest road segment (ground or elevated) matching targetY within ±3.0m,
+ * along with its projected point, elevation, and unit direction vector.
+ */
+export function nearestRoadSegmentAtElevation(
+  x: number,
+  z: number,
+  targetY = 0.055,
+): { seg: RoadSegment | null; dist: number; projX: number; projY: number; projZ: number } {
+  const wantElevated = targetY > 2.2;
+  const list = wantElevated ? ELEVATED_SEGMENTS : ROAD_SEGMENTS;
+  let bestD = Infinity;
+  let bestSeg: RoadSegment | null = null;
+  let bestPx = x;
+  let bestPy = targetY;
+  let bestPz = z;
+
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (!wantElevated && (s.road.elevated || s.road.isRoundabout)) continue;
+    const dx = s.bx - s.ax;
+    const dz = s.bz - s.az;
+    const l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2));
+    const px = s.ax + dx * t;
+    const pz = s.az + dz * t;
+    const py = s.ay + (s.by - s.ay) * t;
+    if (wantElevated && Math.abs(py - targetY) > 4.2) continue;
+    const d = Math.hypot(x - px, z - pz);
+    if (d < bestD) {
+      bestD = d;
+      bestSeg = s;
+      bestPx = px;
+      bestPy = py;
+      bestPz = pz;
+    }
+  }
+  return { seg: bestSeg, dist: bestD, projX: bestPx, projY: bestPy, projZ: bestPz };
+}
 
 /**
  * Returns the active signal phase for a vehicle moving in unit direction (fx, fz) through a traffic light.
@@ -1784,8 +2091,8 @@ function spotOnRoad(
     }
   }
 
-  // LHT left perpendicular of (fx, fz) is (fz, -fx)
-  const laneOff = road.oneWay ? 0 : road.width * 0.25;
+  // LHT left perpendicular of (fx, fz) is (fz, -fx); stay strictly outside central median
+  const laneOff = road.oneWay ? 0 : Math.max(road.hasMedian ? 3.8 : 2.6, road.width * 0.27);
   return {
     x: px + fz * laneOff,
     y: py,
@@ -1803,12 +2110,15 @@ export const KOWLOON_SPOTS: Record<
   nathan: spotOnRoad('nathan', 22.2974, 114.1721, false, '彌敦道 Nathan Rd · Tsim Sha Tsui'),
   harbour: spotOnRoad('salisbury', 22.2949, 114.1708, false, '梳士巴利道 Salisbury Rd · Victoria Harbour'),
   canton: spotOnRoad('canton', 22.2972, 114.1688, false, '廣東道 Canton Rd · Harbour City'),
+  yaumatei: spotOnRoad('nathan', 22.3105, 114.1709, false, '彌敦道 / 眾坊街 · Yau Ma Tei'),
   mongkok: spotOnRoad('nathan', 22.3172, 114.1698, false, '彌敦道 / 亞皆老街 · Mong Kok'),
+  princeedward: spotOnRoad('nathan', 22.3238, 114.1685, false, '彌敦道 / 太子道西 · Prince Edward'),
   ssp: spotOnRoad('cheung_sha_wan', 22.3302, 114.1631, false, '長沙灣道 Cheung Sha Wan Rd · Sham Shui Po'),
   csw: spotOnRoad('cheung_sha_wan', 22.3354, 114.1564, false, '長沙灣道 / 東京街 · Cheung Sha Wan'),
   lck: spotOnRoad('cheung_sha_wan', 22.3376, 114.1486, false, '長沙灣道 / 荔枝角站 · Lai Chi Kok'),
   meifoo: spotOnRoad('lai_chi_kok', 22.3365, 114.14262, false, '美孚迴旋處 / 葵涌道天橋 · Mei Foo'),
   westkowloon: spotOnRoad('wk_highway', 22.3048, 114.1584, false, '西九龍公路 West Kowloon Hwy · ICC & M+'),
+  highway: spotOnRoad('tsing_kwai_hwy', 22.3364, 114.1310, false, '青葵公路 Route 3 · Tsing Kwai Highway'),
 };
 
 // =============================================================================
@@ -1818,11 +2128,17 @@ export const KOWLOON_SPOTS: Record<
 //   GREEN = Strategic Expressways & Tunnels (Route 1, 3, 5, 7, 8, Cross-Harbour Tunnel)
 // =============================================================================
 export const KOWLOON_GANTRY_SIGNS: GantrySignDef[] = [
-  // Blue urban district gantries
+  // Blue urban district gantries (auto-snapped perpendicular to host road in WorldBuilder!)
   {
-    lat: 22.2977, lon: 114.1721, yaw: 0.06, spanW: 28,
+    lat: 22.2974, lon: 114.1721, yaw: 0.06, spanW: 28,
     line1Zh: '旺角 / 油麻地', line1En: 'Mong Kok / YMT',
     line2Zh: '尖沙咀 / 紅磡', line2En: 'Tsim Sha Tsui / Hung Hom',
+    signType: 'blue', speedLimit: 50,
+  },
+  {
+    lat: 22.3102, lon: 114.1709, yaw: 0.12, spanW: 28,
+    line1Zh: '旺角 / 太子', line1En: 'Mong Kok / Prince Edward',
+    line2Zh: '油麻地 / 佐敦', line2En: 'Yau Ma Tei / Jordan',
     signType: 'blue', speedLimit: 50,
   },
   {
@@ -1830,6 +2146,12 @@ export const KOWLOON_GANTRY_SIGNS: GantrySignDef[] = [
     line1Zh: '深水埗 / 長沙灣', line1En: 'Sham Shui Po / CSW',
     line2Zh: '旺角 / 觀塘', line2En: 'Mong Kok / Kwun Tong',
     signType: 'blue', speedLimit: 50, prohibition: 'no_right',
+  },
+  {
+    lat: 22.3232, lon: 114.1686, yaw: 0.16, spanW: 28,
+    line1Zh: '長沙灣 / 大埔道', line1En: 'Cheung Sha Wan / Tai Po Rd',
+    line2Zh: '太子道西 / 九龍城', line2En: 'Prince Edward Rd W / Kln City',
+    signType: 'blue', speedLimit: 50,
   },
   {
     lat: 22.2950, lon: 114.1712, yaw: -1.42, spanW: 26,
@@ -1850,7 +2172,7 @@ export const KOWLOON_GANTRY_SIGNS: GantrySignDef[] = [
     signType: 'blue', speedLimit: 50, prohibition: 'no_uturn',
   },
   {
-    lat: 22.3365, lon: 114.1429, yaw: 1.48, spanW: 24,
+    lat: 22.3365, lon: 114.1434, yaw: 1.48, spanW: 24,
     line1Zh: '美孚新邨 / 百老匯街', line1En: 'Mei Foo Sun Chuen / Broadway',
     line2Zh: '美荔道 / 荔枝角公園', line2En: 'Mei Lai Rd / LCK Park',
     signType: 'blue', speedLimit: 50,
@@ -1863,19 +2185,25 @@ export const KOWLOON_GANTRY_SIGNS: GantrySignDef[] = [
     signType: 'green', routeNumber: '3', speedLimit: 80,
   },
   {
-    lat: 22.3369, lon: 114.1404, yaw: 1.48, spanW: 22, baseY: 7.6,
+    lat: 22.3368, lon: 114.1304, yaw: 0.85, spanW: 28, baseY: 11.2,
+    line1Zh: '青衣 / 機場 / 屯門', line1En: 'Tsing Yi / Airport / Tuen Mun',
+    line2Zh: '葵涌貨櫃碼頭', line2En: 'Kwai Chung Container Terminals',
+    signType: 'green', routeNumber: '3', speedLimit: 80,
+  },
+  {
+    lat: 22.3369, lon: 114.1404, yaw: 1.48, spanW: 22, baseY: 7.8,
     line1Zh: '葵涌 / 荃灣', line1En: 'Kwai Chung / Tsuen Wan',
     line2Zh: '美孚 / 荔枝角', line2En: 'Mei Foo / Lai Chi Kok',
     signType: 'green', routeNumber: '5', speedLimit: 70,
   },
   {
-    lat: 22.3354, lon: 114.1450, yaw: 0.06, spanW: 24, baseY: 8.8,
+    lat: 22.3354, lon: 114.1450, yaw: 0.06, spanW: 24, baseY: 9.2,
     line1Zh: '沙田 / 青沙公路', line1En: 'Sha Tin / Tsing Sha Hwy',
     line2Zh: '長沙灣 / 西九龍', line2En: 'Cheung Sha Wan / West Kln',
     signType: 'green', routeNumber: '8', speedLimit: 80,
   },
   {
-    lat: 22.3282, lon: 114.1546, yaw: 0.68, spanW: 23, baseY: 6.8,
+    lat: 22.3282, lon: 114.1546, yaw: 0.68, spanW: 23, baseY: 7.6,
     line1Zh: '西九龍走廊 / 美孚', line1En: 'West Kln Corridor / Mei Foo',
     line2Zh: '荔枝角 / 荃灣', line2En: 'Lai Chi Kok / Tsuen Wan',
     signType: 'green', routeNumber: '5', speedLimit: 80,
@@ -1897,56 +2225,46 @@ export const KOWLOON_GANTRY_SIGNS: GantrySignDef[] = [
 // Circular red-bordered speed limit (50 / 70 / 80) & turn prohibition signs at zone boundaries
 export const KOWLOON_ROADSIDE_SIGNS: RoadsideSignDef[] = [
   { lat: 22.2966, lon: 114.1720, yaw: 0.05, kind: 'speed_50' },
+  { lat: 22.3084, lon: 114.1712, yaw: 0.10, kind: 'speed_50' },
   { lat: 22.3185, lon: 114.1695, yaw: 0.12, kind: 'no_right' },
+  { lat: 22.3256, lon: 114.1679, yaw: 0.16, kind: 'speed_50' },
   { lat: 22.3335, lon: 114.1589, yaw: 0.72, kind: 'speed_50' },
   { lat: 22.3365, lon: 114.1548, yaw: 0.75, kind: 'no_uturn' },
   { lat: 22.3379, lon: 114.1518, yaw: 1.42, kind: 'speed_50' },
   { lat: 22.3375, lon: 114.1476, yaw: 1.48, kind: 'no_right' },
   { lat: 22.3366, lon: 114.1422, yaw: 1.50, kind: 'speed_50' },
-  { lat: 22.3363, lon: 114.1436, yaw: 1.45, baseY: 5.4, kind: 'speed_70' },
-  { lat: 22.3372, lon: 114.1386, yaw: 1.48, baseY: 7.6, kind: 'speed_70' },
-  { lat: 22.3342, lon: 114.1452, yaw: 0.05, baseY: 6.4, kind: 'speed_80' },
-  { lat: 22.3170, lon: 114.1631, yaw: 0.65, baseY: 6.8, kind: 'speed_80' },
+  { lat: 22.3363, lon: 114.1436, yaw: 1.45, baseY: 5.8, kind: 'speed_70' },
+  { lat: 22.3372, lon: 114.1386, yaw: 1.48, baseY: 7.8, kind: 'speed_70' },
+  { lat: 22.3342, lon: 114.1452, yaw: 0.05, baseY: 6.8, kind: 'speed_80' },
+  { lat: 22.3170, lon: 114.1631, yaw: 0.65, baseY: 7.6, kind: 'speed_80' },
   { lat: 22.3095, lon: 114.1794, yaw: 0.14, kind: 'speed_70' },
-  { lat: 22.3055, lon: 114.1709, yaw: -1.15, baseY: 6.8, kind: 'speed_70' },
+  { lat: 22.3055, lon: 114.1709, yaw: -1.15, baseY: 7.6, kind: 'speed_70' },
   { lat: 22.3060, lon: 114.1582, yaw: 0.15, kind: 'speed_80' },
   { lat: 22.3372, lon: 114.1419, yaw: -0.60, kind: 'no_left' },
 ];
 
 // Yellow/black & red/white chevron boards at flyover splitters & Mei Foo/LCK gore points
 export const KOWLOON_CHEVRON_SPLITTERS: ChevronSplitterDef[] = [
-  // Mei Foo Kwai Chung Rd Flyover splitter to Broadway & Lai Wan Rd
-  { lat: 22.3373, lon: 114.1380, yaw: 1.52, baseY: 7.6, style: 'yellow_black' },
-  // Kwai Chung Rd Flyover east approach gore at Lai Chi Kok Rd
+  { lat: 22.3373, lon: 114.1380, yaw: 1.52, baseY: 7.8, style: 'yellow_black' },
   { lat: 22.3360, lon: 114.1454, yaw: 1.38, baseY: 0.055, style: 'red_white' },
-  // Mei Foo Roundabout central island entry chevron board (sits safely inside island curb!)
   { lat: 22.3367, lon: 114.14156, yaw: 1.55, baseY: 0.20, style: 'yellow_black' },
-  // Cheung Sha Wan Rd sweeping curve past Sham Shui Po Sports Ground (outside curb)
   { lat: 22.3385, lon: 114.1520, yaw: 1.12, baseY: 0.055, style: 'yellow_black' },
-  // Route 8 / West Kowloon Hwy gore splitter
   { lat: 22.3324, lon: 114.1462, yaw: 0.35, baseY: 0.055, style: 'red_white' },
-  // Gascoigne Rd Flyover east/west splitters
   { lat: 22.3051, lon: 114.1695, yaw: -1.20, baseY: 0.055, style: 'yellow_black' },
-  // West Kowloon Corridor approach gore
   { lat: 22.3145, lon: 114.1648, yaw: 0.62, baseY: 0.055, style: 'red_white' },
 ];
 
 // White & Yellow "SLOW / 慢駛" road markings before sharp bends, roundabouts, and crossings
 export const KOWLOON_SLOW_MARKINGS: SlowMarkingDef[] = [
-  // Approaching Mei Foo Roundabout (east, north, west)
   { lat: 22.3366, lon: 114.1421, yaw: 1.52, color: 'yellow' },
   { lat: 22.3372, lon: 114.1411, yaw: -2.40, color: 'white' },
   { lat: 22.3362, lon: 114.1404, yaw: -1.48, color: 'white' },
-  // On Kwai Chung Rd Flyover approaching Mei Foo splitter
-  { lat: 22.3368, lon: 114.1411, yaw: 1.48, baseY: 7.6, color: 'white' },
-  { lat: 22.3372, lon: 114.1388, yaw: 1.48, baseY: 7.6, color: 'yellow' },
-  // Cheung Sha Wan Rd sweeping bend past Sham Shui Po Sports Ground
+  { lat: 22.3368, lon: 114.1411, yaw: 1.48, baseY: 7.8, color: 'white' },
+  { lat: 22.3372, lon: 114.1388, yaw: 1.48, baseY: 7.8, color: 'yellow' },
   { lat: 22.3374, lon: 114.1534, yaw: 0.85, color: 'yellow' },
   { lat: 22.3382, lon: 114.1516, yaw: 1.45, color: 'yellow' },
-  // Approaching Cheung Sha Wan MTR & Lai Chi Kok MTR crossings
   { lat: 22.3344, lon: 114.1579, yaw: 0.72, color: 'white' },
   { lat: 22.3376, lon: 114.1489, yaw: 1.38, color: 'white' },
-  // Nathan Rd & Argyle St major approaches
   { lat: 22.2980, lon: 114.1721, yaw: 0.04, color: 'white' },
   { lat: 22.3186, lon: 114.1695, yaw: 0.14, color: 'yellow' },
 ];
@@ -1959,11 +2277,13 @@ export const KOWLOON_BELISHA_CROSSINGS: BelishaCrossingDef[] = [
   { lat: 22.3355, lon: 114.1424, yaw: 0.05, roadWidth: 15 }, // Po Lun St outside KMB HQ
   { lat: 22.3362, lon: 114.1572, yaw: 0.78, roadWidth: 15 }, // Cheung Sha Wan Un Chau St
   { lat: 22.3378, lon: 114.1470, yaw: 1.42, roadWidth: 15 }, // Lai Chi Kok Cheung Shun St
+  { lat: 22.3109, lon: 114.1698, yaw: -1.45, roadWidth: 15 }, // Yau Ma Tei Public Square St (Tin Hau Temple)
   { lat: 22.3112, lon: 114.1695, yaw: 0.14, roadWidth: 16 }, // Yau Ma Tei Shanghai St
   { lat: 22.2974, lon: 114.1700, yaw: 0.06, roadWidth: 18 }, // TST Kowloon Park Dr
 ];
 
 // Kowloon Transit Props: KMB Bus Stops, Green/Red Minibus Stands, Urban Taxi Stands, MTR Exit Canopies
+// (Spaced strictly clear of intersections & footbridges so zero overlaps occur!)
 export const KOWLOON_TRANSIT_PROPS: TransitPropDef[] = [
   // MTR Station Entrance Canopies & Totems (Exit A/B/C)
   { kind: 'mtr_exit', lat: 22.3374, lon: 114.1376, yaw: 1.48, labelZh: '美孚站', labelEn: 'Mei Foo', exitCode: 'A' },
@@ -1973,18 +2293,22 @@ export const KOWLOON_TRANSIT_PROPS: TransitPropDef[] = [
   { kind: 'mtr_exit', lat: 22.3352, lon: 114.1573, yaw: 0.72, labelZh: '長沙灣站', labelEn: 'Cheung Sha Wan', exitCode: 'A' },
   { kind: 'mtr_exit', lat: 22.3346, lon: 114.1570, yaw: -2.42, labelZh: '長沙灣站', labelEn: 'Cheung Sha Wan', exitCode: 'C' },
   { kind: 'mtr_exit', lat: 22.3309, lon: 114.1623, yaw: 0.72, labelZh: '深水埗站', labelEn: 'Sham Shui Po', exitCode: 'C' },
+  { kind: 'mtr_exit', lat: 22.3242, lon: 114.1686, yaw: 0.16, labelZh: '太子站', labelEn: 'Prince Edward', exitCode: 'B' },
   { kind: 'mtr_exit', lat: 22.3191, lon: 114.1697, yaw: 0.14, labelZh: '旺角站', labelEn: 'Mong Kok', exitCode: 'E' },
   { kind: 'mtr_exit', lat: 22.3127, lon: 114.1709, yaw: 0.12, labelZh: '油麻地站', labelEn: 'Yau Ma Tei', exitCode: 'A' },
+  { kind: 'mtr_exit', lat: 22.3053, lon: 114.1719, yaw: 0.10, labelZh: '佐敦站', labelEn: 'Jordan', exitCode: 'B' },
   { kind: 'mtr_exit', lat: 22.2974, lon: 114.1724, yaw: 0.05, labelZh: '尖沙咀站', labelEn: 'Tsim Sha Tsui', exitCode: 'A' },
 
-  // Red KMB Double-Decker Bus Stops (九巴巴士站)
+  // Red KMB Double-Decker Bus Stops (九巴巴士站 — cleanly offset from footbridges!)
   { kind: 'kmb_stop', lat: 22.3367, lon: 114.1401, yaw: 1.50, labelZh: '美孚巴士總站', labelEn: 'KMB 6 / 6C / 40' },
-  { kind: 'kmb_stop', lat: 22.3363, lon: 114.1427, yaw: 1.50, labelZh: '美孚橋底', labelEn: 'KMB 30X / 42A' },
+  { kind: 'kmb_stop', lat: 22.3363, lon: 114.1431, yaw: 1.50, labelZh: '美孚橋底', labelEn: 'KMB 30X / 42A' },
   { kind: 'kmb_stop', lat: 22.3374, lon: 114.1466, yaw: 1.48, labelZh: '荔枝角長沙灣道', labelEn: 'KMB 33A / 37' },
   { kind: 'kmb_stop', lat: 22.3378, lon: 114.1520, yaw: 1.25, labelZh: '深水埗運動場', labelEn: 'KMB 6D / 86' },
-  { kind: 'kmb_stop', lat: 22.3356, lon: 114.1563, yaw: 0.72, labelZh: '長沙灣元州邨', labelEn: 'KMB 2A / 6F' },
+  { kind: 'kmb_stop', lat: 22.3360, lon: 114.1558, yaw: 0.72, labelZh: '長沙灣元州邨', labelEn: 'KMB 2A / 6F' },
   { kind: 'kmb_stop', lat: 22.3338, lon: 114.1586, yaw: 0.72, labelZh: '長沙灣遊樂場', labelEn: 'KMB 102 / 171' },
+  { kind: 'kmb_stop', lat: 22.3236, lon: 114.1683, yaw: 0.16, labelZh: '太子聯合廣場', labelEn: 'KMB 1 / 1A / 6' },
   { kind: 'kmb_stop', lat: 22.3180, lon: 114.1694, yaw: 0.14, labelZh: '旺角銀行中心', labelEn: 'KMB 1 / 1A / 9' },
+  { kind: 'kmb_stop', lat: 22.3116, lon: 114.1705, yaw: 0.12, labelZh: '油麻地文明里', labelEn: 'KMB 2 / 6 / 9' },
   { kind: 'kmb_stop', lat: 22.2980, lon: 114.1719, yaw: 0.04, labelZh: '尖沙咀清真寺', labelEn: 'KMB 1 / 2 / 6' },
 
   // Green & Red Minibus Stands (專線/紅色小巴站)
@@ -2004,13 +2328,16 @@ export const KOWLOON_TRANSIT_PROPS: TransitPropDef[] = [
 export const KOWLOON_FOOTBRIDGES: FootbridgeDef[] = [
   { lat: 22.3365, lon: 114.1422, yaw: 0.04, span: 30, width: 3.6, label: '美孚行人天橋 Mei Foo Footbridge', hasLift: true },
   { lat: 22.3371, lon: 114.1404, yaw: 0.12, span: 32, width: 3.4, label: '美孚港鐵天橋 Mei Foo Walkway', hasLift: true },
-  { lat: 22.3355, lon: 114.1563, yaw: -0.78, span: 30, width: 3.6, label: '長沙灣道元州邨天橋 Un Chau Footbridge', hasLift: true },
+  { lat: 22.3353, lon: 114.1566, yaw: -0.78, span: 30, width: 3.6, label: '長沙灣道元州邨天橋 Un Chau Footbridge', hasLift: true },
   { lat: 22.3364, lon: 114.1550, yaw: -0.78, span: 30, width: 3.5, label: '基福小學行人天橋 SKH Kei Fook Footbridge', hasLift: true },
   { lat: 22.3346, lon: 114.1576, yaw: -0.78, span: 30, width: 3.6, label: '東京街行人天橋 Tonkin St Footbridge', hasLift: true },
   { lat: 22.3335, lon: 114.1590, yaw: -0.78, span: 30, width: 3.5, label: '麗閣邨行人天橋 Lai Kok Footbridge', hasLift: false },
   { lat: 22.3266, lon: 114.1513, yaw: 0.42, span: 34, width: 3.8, label: '南昌公園行人天橋 Nam Cheong Park Footbridge', hasLift: true },
   { lat: 22.3178, lon: 114.1555, yaw: 0.28, span: 36, width: 4.0, label: '奧運站斜拉行人天橋 Olympic Station Cable-Stayed Footbridge', cableStayed: true, hasLift: true },
   { lat: 22.3204, lon: 114.1692, yaw: 0.14, span: 30, width: 4.0, label: '旺角道行人天橋 Mong Kok Footbridge', hasLift: true },
+  // TST East Salisbury Rd Covered Footbridges (linking Empire/Houston/Mirror Tower to Waterfront Park — TST Screenshots 6 & 7!)
+  { lat: 22.2966, lon: 114.1774, yaw: 0.25, span: 30, width: 3.8, label: '尖東海濱行人天橋 TST East Waterfront Footbridge', hasLift: true },
+  { lat: 22.2984, lon: 114.1799, yaw: 0.45, span: 30, width: 3.8, label: '新文華中心行人天橋 New Mandarin Plaza Footbridge', hasLift: true },
 ];
 
 // Authentic Hong Kong School Campuses (U/L-shaped concrete blocks, curved assembly halls & colorful outdoor courts)
@@ -2109,38 +2436,34 @@ export const KOWLOON_SCHOOLS: SchoolCampusDef[] = [
 
 // Painted Hong Kong Tarmac Speed Limit Numerals (50/70/80) & Diagonal Chevron Gore / Deck Markings
 export const KOWLOON_ROAD_STENCILS: RoadStencilDef[] = [
-  // 50 km/h urban avenues (Nathan Rd, Salisbury Rd, Cheung Sha Wan Rd, Lai Chi Kok Rd)
   { kind: 'speed_50', lat: 22.2970, lon: 114.1721, yaw: 0.04, width: 3.2, length: 5.2 },
   { kind: 'speed_50', lat: 22.2951, lon: 114.1715, yaw: -1.45, width: 3.2, length: 5.2 },
+  { kind: 'speed_50', lat: 22.3100, lon: 114.1709, yaw: 0.12, width: 3.2, length: 5.2 },
   { kind: 'speed_50', lat: 22.3160, lon: 114.1700, yaw: 0.13, width: 3.2, length: 5.2 },
   { kind: 'speed_50', lat: 22.3338, lon: 114.1586, yaw: 0.72, width: 3.2, length: 5.2 },
   { kind: 'speed_50', lat: 22.3376, lon: 114.1489, yaw: 1.38, width: 3.2, length: 5.2 },
   { kind: 'speed_50', lat: 22.3365, lon: 114.1429, yaw: 1.48, width: 3.2, length: 5.2 },
-  // 70 km/h Kwai Chung Rd Flyover & Princess Margaret Rd (matching Drive 204530 & IMG_4851!)
-  { kind: 'speed_70', lat: 22.3370, lon: 114.1400, yaw: 1.48, baseY: 7.6, width: 3.4, length: 5.8 },
-  { kind: 'speed_70', lat: 22.3373, lon: 114.1376, yaw: 1.48, baseY: 6.4, width: 3.4, length: 5.8 },
+  { kind: 'speed_70', lat: 22.3370, lon: 114.1400, yaw: 1.48, baseY: 7.8, width: 3.4, length: 5.8 },
+  { kind: 'speed_70', lat: 22.3373, lon: 114.1376, yaw: 1.48, baseY: 7.8, width: 3.4, length: 5.8 },
   { kind: 'speed_70', lat: 22.3125, lon: 114.1788, yaw: 0.14, width: 3.4, length: 5.6 },
-  // 80 km/h West Kowloon Highway, Route 8 Tsing Sha Hwy & West Kowloon Corridor (matching IMG_4845!)
   { kind: 'speed_80', lat: 22.3095, lon: 114.1576, yaw: 0.16, width: 3.6, length: 6.2 },
   { kind: 'speed_80', lat: 22.3195, lon: 114.1549, yaw: 0.34, width: 3.6, length: 6.2 },
-  { kind: 'speed_80', lat: 22.3372, lon: 114.1448, yaw: 0.04, baseY: 8.8, width: 3.6, length: 6.2 },
-  { kind: 'speed_80', lat: 22.3250, lon: 114.1572, yaw: 0.68, baseY: 6.8, width: 3.5, length: 6.0 },
-  // Diagonal white chevron gore zones at flyover ramp merges/splits (IMG_4845, IMG_4850, IMG_4851)
+  { kind: 'speed_80', lat: 22.3372, lon: 114.1448, yaw: 0.04, baseY: 9.2, width: 3.6, length: 6.2 },
+  { kind: 'speed_80', lat: 22.3250, lon: 114.1572, yaw: 0.68, baseY: 7.6, width: 3.5, length: 6.0 },
+  { kind: 'speed_80', lat: 22.3362, lon: 114.1312, yaw: 0.85, baseY: 11.0, width: 3.6, length: 6.2 },
   { kind: 'chevron_white', lat: 22.3359, lon: 114.1457, yaw: 1.38, baseY: 0.06, width: 4.2, length: 18 },
   { kind: 'chevron_white', lat: 22.3324, lon: 114.1462, yaw: 0.36, baseY: 0.06, width: 4.4, length: 20 },
   { kind: 'chevron_white', lat: 22.3145, lon: 114.1648, yaw: 0.62, baseY: 0.06, width: 4.0, length: 16 },
-  { kind: 'chevron_white', lat: 22.3374, lon: 114.1370, yaw: 1.48, baseY: 5.8, width: 3.6, length: 16 },
-  // Iconic yellow hatched bridge deck safety marking on Route 8 Tsing Sha Hwy (exact from Screenshot 204451!)
-  { kind: 'chevron_yellow', lat: 22.3368, lon: 114.14485, yaw: 0.04, baseY: 8.8, width: 3.2, length: 26 },
+  { kind: 'chevron_yellow', lat: 22.3368, lon: 114.14485, yaw: 0.04, baseY: 9.2, width: 3.2, length: 26 },
 ];
 
 // Hong Kong Transport Department Speed Enforcement Cameras
 export const KOWLOON_SPEED_CAMERAS: SpeedCameraDef[] = [
   { id: 'sc_csw', lat: 22.3363, lon: 114.1550, yaw: 0.72, baseY: 0.055, speedLimit: 50, roadName: 'Cheung Sha Wan Rd', lastTriggeredAt: -99 },
   { id: 'sc_lck', lat: 22.3377, lon: 114.1496, yaw: 1.40, baseY: 0.055, speedLimit: 50, roadName: 'Cheung Sha Wan Rd (LCK)', lastTriggeredAt: -99 },
-  { id: 'sc_kcf', lat: 22.3371, lon: 114.1392, yaw: 1.48, baseY: 7.6, speedLimit: 70, roadName: 'Kwai Chung Rd Flyover', lastTriggeredAt: -99 },
-  { id: 'sc_r8', lat: 22.3388, lon: 114.1448, yaw: 0.02, baseY: 8.8, speedLimit: 80, roadName: 'Tsing Sha Hwy (Route 8)', lastTriggeredAt: -99 },
-  { id: 'sc_wkc', lat: 22.3245, lon: 114.1575, yaw: 0.65, baseY: 6.8, speedLimit: 80, roadName: 'West Kowloon Corridor', lastTriggeredAt: -99 },
+  { id: 'sc_kcf', lat: 22.3371, lon: 114.1392, yaw: 1.48, baseY: 7.8, speedLimit: 70, roadName: 'Kwai Chung Rd Flyover', lastTriggeredAt: -99 },
+  { id: 'sc_r8', lat: 22.3388, lon: 114.1448, yaw: 0.02, baseY: 9.2, speedLimit: 80, roadName: 'Tsing Sha Hwy (Route 8)', lastTriggeredAt: -99 },
+  { id: 'sc_wkc', lat: 22.3245, lon: 114.1575, yaw: 0.65, baseY: 7.6, speedLimit: 80, roadName: 'West Kowloon Corridor', lastTriggeredAt: -99 },
   { id: 'sc_pmr', lat: 22.3145, lon: 114.1785, yaw: 0.12, baseY: 0.055, speedLimit: 70, roadName: 'Princess Margaret Rd', lastTriggeredAt: -99 },
   { id: 'sc_nathan', lat: 22.3092, lon: 114.1711, yaw: 0.10, baseY: 0.055, speedLimit: 50, roadName: 'Nathan Rd', lastTriggeredAt: -99 },
 ];
@@ -2169,7 +2492,7 @@ export const MTR_LINES: MtrLineDef[] = [
     pts: polyLL([
       [22.2973, 114.1722], [22.3049, 114.1717], [22.3128, 114.1706], [22.3193, 114.1694],
       [22.3245, 114.1683], [22.3307, 114.1622], [22.3352, 114.1568], [22.3375, 114.1481],
-      [22.3380, 114.1376],
+      [22.3380, 114.1376], [22.3480, 114.1260],
     ]),
   },
   {
@@ -2204,6 +2527,7 @@ export const MTR_LINES: MtrLineDef[] = [
     color: '#f59e0b',
     pts: polyLL([
       [22.3044, 114.1614], [22.3178, 114.1602], [22.3266, 114.1537], [22.3356, 114.1408],
+      [22.3450, 114.1265],
     ]),
   },
 ];
@@ -2261,6 +2585,7 @@ export const DISTRICT_LABELS: DistrictLabelDef[] = [
   mkDistrict(22.3358, 114.1548, 'CHEUNG SHA WAN', '長沙灣'),
   mkDistrict(22.3374, 114.1474, 'LAI CHI KOK', '荔枝角'),
   mkDistrict(22.3372, 114.1384, 'MEI FOO', '美孚'),
+  mkDistrict(22.3395, 114.1292, 'TSING KWAI HWY', '青葵公路'),
   mkDistrict(22.2902, 114.1695, 'VICTORIA HARBOUR', '維多利亞港'),
 ];
 
@@ -2278,20 +2603,35 @@ function mkLandmark(id: string, name: string, lat: number, lon: number, clearRad
 }
 
 export const KOWLOON_LANDMARKS: LandmarkPointDef[] = [
-  mkLandmark('clocktower', 'TST Clock Tower', 22.2935, 114.1694, 14),
+  mkLandmark('starferry', 'Star Ferry Pier', 22.2934, 114.1684, 20),
+  mkLandmark('clocktower', 'TST Clock Tower', 22.2935, 114.1694, 15),
   mkLandmark('cultural', 'HK Cultural Centre', 22.2937, 114.1705, 34),
-  mkLandmark('spacemuseum', 'HK Space Museum', 22.2942, 114.1719, 24),
+  mkLandmark('spacemuseum', 'HK Space Museum', 22.2942, 114.1719, 25),
+  mkLandmark('heritage1881', '1881 Heritage', 22.2953, 114.1696, 26),
   mkLandmark('peninsula', 'The Peninsula HK', 22.2955, 114.1711, 34),
   mkLandmark('k11musea', 'K11 MUSEA', 22.2948, 114.1745, 34),
   mkLandmark('victoriadockside', 'Victoria Dockside', 22.2952, 114.1753, 28),
-  mkLandmark('harbourcity', 'Harbour City', 22.2970, 114.1678, 36),
+  mkLandmark('signalhill', 'Signal Hill Tower', 22.2964, 114.1741, 22),
+  mkLandmark('centenarygarden', 'Centenary Garden', 22.2996, 114.1779, 34),
+  mkLandmark('sciencemuseum', 'HK Science Museum', 22.3010, 114.1775, 28),
+  mkLandmark('harbourcity', 'Harbour City & Ocean Terminal', 22.2970, 114.1678, 38),
   mkLandmark('chinahkcity', 'China Hong Kong City', 22.2995, 114.1680, 34),
   mkLandmark('mosque', 'Kowloon Mosque', 22.2992, 114.1714, 24),
   mkLandmark('icc', 'ICC (484m)', 22.3025, 114.1608, 44),
   mkLandmark('mplus', 'M+ Museum', 22.3003, 114.1600, 42),
   mkLandmark('palacemuseum', 'HK Palace Museum', 22.3014, 114.1570, 32),
+  // Yau Ma Tei / Jordan Hero Landmarks
+  mkLandmark('tinhautemple', 'Yaumatei Tin Hau Temple', 22.3103, 114.1705, 32),
+  mkLandmark('methodistchurch', 'Kowloon Methodist Church', 22.3077, 114.1728, 30),
+  mkLandmark('ymtambulance', 'Yaumatei Ambulance Depot', 22.3135, 114.1713, 24),
+  // Mong Kok & Prince Edward Hero Landmarks
   mkLandmark('langham', 'Langham Place', 22.3182, 114.1688, 32),
+  mkLandmark('hsbcmk', 'HSBC Building Mong Kok', 22.3198, 114.1700, 26),
+  mkLandmark('alliedplaza', 'Allied Plaza & Golden Plaza', 22.3238, 114.1691, 26),
+  mkLandmark('royalplaza', 'Royal Plaza Hotel', 22.3241, 114.1729, 34),
   mkLandmark('mkstadium', 'Mong Kok Stadium', 22.3261, 114.1726, 62),
+  mkLandmark('birdgarden', 'Yuen Po St Bird Garden', 22.3257, 114.1745, 34),
+  mkLandmark('fahuipark', 'Fa Hui Park', 22.3276, 114.1718, 40),
   mkLandmark('coliseum', 'Hong Kong Coliseum', 22.3020, 114.1816, 40),
   mkLandmark('polyu', 'HK PolyU', 22.3042, 114.1795, 52),
   // Mei Foo · Lai Chi Kok · Cheung Sha Wan 3D Aerial Reference Landmarks
@@ -2299,14 +2639,17 @@ export const KOWLOON_LANDMARKS: LandmarkPointDef[] = [
   mkLandmark('meifoo_terminus', 'Mei Foo Bus Terminus', 22.3368, 114.1400, 30),
   mkLandmark('meifoo_sunchuen_s', 'Mei Foo Sun Chuen South', 22.3355, 114.1386, 95),
   mkLandmark('meifoo_sunchuen_n', 'Mei Foo Sun Chuen North', 22.3388, 114.1388, 86),
+  mkLandmark('manhattan_hill', 'Manhattan Hill', 22.3350, 114.1411, 28),
   mkLandmark('meifoo_govt', 'Mei Foo Govt Complex', 22.3375, 114.1419, 26),
   mkLandmark('kmb_hq', 'KMB Headquarters', 22.3356, 114.1418, 28),
   mkLandmark('kmb_depot', 'KMB Lai Chi Kok Depot', 22.3352, 114.1432, 38),
   mkLandmark('pccw_lck', 'PCCW Lai Chi Kok Centre', 22.3349, 114.1441, 26),
+  mkLandmark('one_west_kln', 'One West Kowloon', 22.3342, 114.1438, 28),
   mkLandmark('lck_reception', 'Lai Chi Kok Reception Centre', 22.3377, 114.1436, 30),
   mkLandmark('hk_ind_centre', 'HK Industrial Centre', 22.3383, 114.1476, 30),
   mkLandmark('cheung_kong_factory', 'Cheung Kong Factory Bldg', 22.3367, 114.1486, 26),
-  mkLandmark('liberte', 'Liberté Towers', 22.3333, 114.1480, 44),
+  mkLandmark('hoi_lai', 'Hoi Lai Estate', 22.3333, 114.1466, 42),
+  mkLandmark('liberte', 'Liberté / Aqua Marine Towers', 22.3333, 114.1480, 44),
   mkLandmark('grandion_plaza', 'Grandion Plaza', 22.3367, 114.1456, 24),
   mkLandmark('billion_plaza2', 'Billion Plaza 2', 22.3372, 114.1505, 24),
   mkLandmark('ssp_sports', 'Sham Shui Po Sports Ground', 22.3367, 114.1524, 68),
@@ -2348,13 +2691,14 @@ export const BUILDING_HEIGHT_ZONES: HeightZoneDef[] = [
   mkHeightZone(22.2975, 114.1725, 450, 42, 132, 'glass'),      // TST core
   mkHeightZone(22.3000, 114.1800, 500, 52, 140, 'glass'),      // TST East / Hung Hom
   mkHeightZone(22.3045, 114.1615, 450, 140, 260, 'glass'),     // West Kowloon / Union Square
-  mkHeightZone(22.3090, 114.1700, 500, 22, 64, 'tonglau'),     // Jordan / Yau Ma Tei tong lau
-  mkHeightZone(22.3190, 114.1690, 450, 34, 108, 'highrise'),   // Mong Kok
+  mkHeightZone(22.3090, 114.1700, 500, 22, 68, 'tonglau'),     // Jordan / Yau Ma Tei tong lau & composite
+  mkHeightZone(22.3190, 114.1690, 450, 34, 118, 'highrise'),   // Mong Kok
+  mkHeightZone(22.3245, 114.1690, 380, 28, 96, 'highrise'),    // Prince Edward
   mkHeightZone(22.3200, 114.1620, 400, 46, 142, 'highrise'),   // Tai Kok Tsui
-  mkHeightZone(22.3305, 114.1620, 520, 18, 56, 'tonglau'),     // Sham Shui Po dense tong lau
-  mkHeightZone(22.3360, 114.1560, 460, 24, 78, 'tonglau'),     // Cheung Sha Wan mixed tong lau / estates
-  mkHeightZone(22.3375, 114.1480, 440, 45, 118, 'glass'),      // Lai Chi Kok industrial / commercial towers
-  mkHeightZone(22.3374, 114.1384, 380, 54, 68, 'highrise'),    // Mei Foo Sun Chuen uniform 20-storey skyline
+  mkHeightZone(22.3305, 114.1620, 520, 18, 60, 'tonglau'),     // Sham Shui Po dense tong lau
+  mkHeightZone(22.3360, 114.1560, 460, 24, 82, 'tonglau'),     // Cheung Sha Wan mixed tong lau / estates
+  mkHeightZone(22.3375, 114.1480, 440, 45, 120, 'glass'),      // Lai Chi Kok industrial / commercial towers
+  mkHeightZone(22.3374, 114.1384, 380, 56, 70, 'highrise'),    // Mei Foo Sun Chuen uniform 20-storey skyline
   mkHeightZone(22.3250, 114.1550, 420, 110, 205, 'glass'),     // Nam Cheong / Olympic
   mkHeightZone(22.3042, 114.1795, 180, 26, 54, 'brick'),       // PolyU red brick campus
 ];

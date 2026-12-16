@@ -18,10 +18,11 @@ import { HudController } from './ui/HudController';
 function detectSoftwareRenderer(renderer: THREE.WebGLRenderer): boolean {
   try {
     const gl = renderer.getContext();
+    const baseStr = String(gl.getParameter(gl.RENDERER) || '').toLowerCase();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    if (!dbg) return false;
-    const str = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase();
-    return /swiftshader|llvmpipe|software|mesa|angle.*swift/.test(str);
+    const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase() : '';
+    const combined = `${baseStr} ${unmasked}`;
+    return /swiftshader|llvmpipe|lavapipe|subzero|software|mesa|virgl|angle.*swift/.test(combined);
   } catch {
     return false;
   }

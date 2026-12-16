@@ -1617,7 +1617,7 @@ export function spawnAITraffic(
       isRoundabout: false,
       braking: false,
     };
-    assignAgentToCachedRoad(agent, startX, startZ, i * 17 + 3, 55, 420);
+    assignAgentToCachedRoad(agent, startX, startZ, i * 17 + 3, 55, 420, agents);
     agents.push(agent);
   }
 
@@ -1680,6 +1680,7 @@ function assignAgentToCachedRoad(
   seed: number,
   minDist = 115,
   maxDist = 360,
+  existingAgents?: AICarAgent[],
 ): void {
   aiCandRoad.length = 0;
   aiCandSeg.length = 0;
@@ -1700,49 +1701,93 @@ function assignAgentToCachedRoad(
     }
   }
 
-  const pickIdx = aiCandRoad.length > 0 ? Math.abs(seed) % aiCandRoad.length : -1;
-  const cr = pickIdx >= 0 ? CACHED_AI_ROADS[aiCandRoad[pickIdx]] : CACHED_AI_ROADS[Math.abs(seed) % CACHED_AI_ROADS.length];
-  const rawSeg = pickIdx >= 0 ? aiCandSeg[pickIdx] : 0;
-  const road = cr.road;
+  // Try up to 10 candidate spawns so no two AI vehicles ever spawn overlapping each other!
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const trySeed = seed + attempt * 37;
+    const pickIdx = aiCandRoad.length > 0 ? Math.abs(trySeed) % aiCandRoad.length : -1;
+    const cr = pickIdx >= 0 ? CACHED_AI_ROADS[aiCandRoad[pickIdx]] : CACHED_AI_ROADS[Math.abs(trySeed) % CACHED_AI_ROADS.length];
+    const rawSeg = pickIdx >= 0 ? aiCandSeg[pickIdx] : 0;
+    const road = cr.road;
 
-  const reverseDir = road.oneWay || road.isRoundabout ? false : (seed & 1) === 1;
-  const pts = reverseDir ? cr.revPts : cr.fwdPts;
-  const elevations = reverseDir ? cr.revElev : cr.fwdElev;
-  const cum = reverseDir ? cr.revCum : cr.fwdCum;
+    const reverseDir = road.oneWay || road.isRoundabout ? false : (trySeed & 1) === 1;
+    const pts = reverseDir ? cr.revPts : cr.fwdPts;
+    const elevations = reverseDir ? cr.revElev : cr.fwdElev;
+    const cum = reverseDir ? cr.revCum : cr.fwdCum;
 
-  const mappedSeg = reverseDir ? Math.max(0, pts.length - 2 - rawSeg) : rawSeg;
-  const segStart = cum[mappedSeg] ?? 0;
-  const segEnd = cum[mappedSeg + 1] ?? cr.totalLen;
+    const mappedSeg = reverseDir ? Math.max(0, pts.length - 2 - rawSeg) : rawSeg;
+    const segStart = cum[mappedSeg] ?? 0;
+    const segEnd = cum[mappedSeg + 1] ?? cr.totalLen;
+    const sCand = Math.max(2, Math.min(cr.totalLen - 2, segStart + (segEnd - segStart) * (0.18 + ((trySeed * 29) % 64) / 100)));
 
-  a.roadId = road.id;
-  a.pts = pts;
-  a.elevations = elevations;
-  a.cum = cum;
-  a.totalLen = cr.totalLen;
-  a.s = Math.max(2, Math.min(cr.totalLen - 2, segStart + (segEnd - segStart) * (0.2 + ((seed * 29) % 60) / 100)));
-  a.speedLimit = road.speedLimit;
-  a.isOneWay = Boolean(road.oneWay);
-  a.isRoundabout = Boolean(road.isRoundabout);
+    let laneCand: number;
+    if (road.isRoundabout) {
+      laneCand = (trySeed % 2 === 0 ? -1 : 1) * road.width * 0.22;
+    } else if (a.type === 'bus') {
+      // KMB double-decker buses stay strictly in the outer kerbside LHT lane, well clear of central medians!
+      laneCand = Math.min(road.width * 0.40, Math.max(road.hasMedian ? 4.8 : 2.9, road.width * 0.35));
+    } else if (road.hasMedian || road.elevated) {
+      // Inner fast lane clears 0.92m median + 1.05m half-car + 1.4m safety buffer = >= 3.5m
+      const inner = Math.max(3.6, road.width * 0.23);
+      const outer = Math.min(road.width * 0.40, Math.max(inner + 2.4, road.width * 0.35));
+      laneCand = trySeed % 3 === 0 ? inner : outer;
+    } else {
+      laneCand = Math.min(road.width * 0.38, Math.max(2.2, road.width * (trySeed % 3 === 0 ? 0.20 : 0.32)));
+    }
 
-  if (road.isRoundabout) {
-    a.lane = (seed % 2 === 0 ? -1 : 1) * road.width * 0.22;
-  } else if (a.type === 'bus') {
-    a.lane = road.width * 0.31;
-  } else if (road.hasMedian || road.elevated) {
-    a.lane = Math.max(3.1, road.width * (seed % 3 === 0 ? 0.21 : 0.32));
-  } else {
-    a.lane = road.width * (seed % 3 === 0 ? 0.18 : 0.29);
+    // Evaluate tentative world XZ to verify >= 24m separation from all other AI vehicles
+    const [ax, az] = pts[mappedSeg];
+    const [bx, bz] = pts[mappedSeg + 1] ?? pts[mappedSeg];
+    const segLen = Math.max(0.01, segEnd - segStart);
+    const t = Math.max(0, Math.min(1, (sCand - segStart) / segLen));
+    const fx = (bx - ax) / segLen;
+    const fz = (bz - az) / segLen;
+    const candX = ax + (bx - ax) * t + fz * laneCand;
+    const candZ = az + (bz - az) * t - fx * laneCand;
+    const ay = elevations ? (elevations[mappedSeg] ?? 0.055) : 0.055;
+    const by = elevations ? (elevations[mappedSeg + 1] ?? 0.055) : 0.055;
+    const candY = ay + (by - ay) * t;
+
+    let crowded = false;
+    if (existingAgents && attempt < 9) {
+      for (let k = 0; k < existingAgents.length; k++) {
+        const o = existingAgents[k];
+        if (o === a) continue;
+        if (Math.abs(o.y - candY) > 2.5) continue;
+        const dx = o.x - candX;
+        const dz = o.z - candZ;
+        if (dx * dx + dz * dz < 24 * 24) {
+          crowded = true;
+          break;
+        }
+      }
+    }
+    if (crowded) continue;
+
+    a.roadId = road.id;
+    a.pts = pts;
+    a.elevations = elevations;
+    a.cum = cum;
+    a.totalLen = cr.totalLen;
+    a.s = sCand;
+    a.lane = laneCand;
+    a.x = candX;
+    a.y = candY;
+    a.z = candZ;
+    a.speedLimit = road.speedLimit;
+    a.isOneWay = Boolean(road.oneWay);
+    a.isRoundabout = Boolean(road.isRoundabout);
+
+    const effectiveKmh = a.type === 'bus' ? Math.min(road.speedLimit, 70) : road.speedLimit;
+    const factor =
+      a.type === 'bus'
+        ? 0.80 + (trySeed % 3) * 0.03
+        : a.type === 'minibus_red' || a.type === 'minibus_green'
+          ? 0.88 + (trySeed % 3) * 0.03
+          : 0.84 + (trySeed % 4) * 0.035;
+    a.maxSpeed = (effectiveKmh / 3.6) * factor;
+    a.speed = a.maxSpeed * 0.76;
+    return;
   }
-
-  const effectiveKmh = a.type === 'bus' ? Math.min(road.speedLimit, 70) : road.speedLimit;
-  const factor =
-    a.type === 'bus'
-      ? 0.80 + (seed % 3) * 0.03
-      : a.type === 'minibus_red' || a.type === 'minibus_green'
-        ? 0.88 + (seed % 3) * 0.03
-        : 0.84 + (seed % 4) * 0.035;
-  a.maxSpeed = (effectiveKmh / 3.6) * factor;
-  a.speed = a.maxSpeed * 0.76;
 }
 
 /**
@@ -1772,7 +1817,7 @@ export function updateAITraffic(
     if (a.isRoundabout && a.s >= a.totalLen - 1.5 && dist2ToPlayer <= maxD2) {
       a.s = (a.s % a.totalLen) + 0.5;
     } else if (dist2ToPlayer > maxD2 || a.s >= a.totalLen - 3) {
-      assignAgentToCachedRoad(a, playerX, playerZ, respawnCounter++, 120, 350);
+      assignAgentToCachedRoad(a, playerX, playerZ, respawnCounter++, 120, 350, agents);
     }
 
     // Distance-cull far AI vehicle visibility to save draw calls
@@ -1839,7 +1884,7 @@ export function updateAITraffic(
       }
     }
 
-    // Check other AI cars ahead in same lane & elevation layer
+    // Check other AI cars ahead in same lane & elevation layer (prevents any car-on-car overlap!)
     if (!mustStop) {
       for (let j = 0; j < agents.length; j++) {
         if (i === j) continue;
@@ -1847,10 +1892,11 @@ export function updateAITraffic(
         if (Math.abs(o.y - cy) > 2.5) continue;
         const odx = o.x - cx;
         const odz = o.z - cz;
-        if (odx > 22 || odx < -22 || odz > 22 || odz < -22) continue;
+        if (odx > 24 || odx < -24 || odz > 24 || odz < -24) continue;
         const oFwd = odx * fx + odz * fz;
         const oLat = Math.abs(odx * lx + odz * lz);
-        if (oFwd > 2 && oFwd < (a.type === 'bus' || o.type === 'bus' ? 17 : 11.5) && oLat < 2.4) {
+        const minGap = a.type === 'bus' || o.type === 'bus' ? 18.5 : 13.0;
+        if (oLat < 2.75 && ((oFwd > 0.4 && oFwd < minGap) || (oFwd >= -1.5 && oFwd <= 0.4 && i > j))) {
           mustStop = true;
           break;
         }

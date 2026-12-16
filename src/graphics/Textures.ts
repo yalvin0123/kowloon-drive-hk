@@ -33,6 +33,14 @@ function configureTexture(
   return tex;
 }
 
+function makeSeededRandom(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
 /**
  * Converts a grayscale height canvas into a tangent-space normal map using a fast direct-indexed 3x3 Sobel kernel.
  * Caps normal-map dimensions at 512px (hardware bilinear/anisotropic filtering keeps relief razor-sharp while cutting
@@ -454,11 +462,132 @@ export function createAsphaltTextures(): PBRTextureSet {
 
   weatherPaintedMarkings(ctx, S, 7711);
 
+  // Subtle damp/worn specular sheen patches along wheel ruts & drainage gutters (Forza/ETS2 dusk & night sheen!)
+  const srnd = makeSeededRandom(4409);
+  for (let i = 0; i < 18; i++) {
+    const px = 44 + srnd() * (S - 88);
+    const py = srnd() * S;
+    const rx = 22 + srnd() * 44;
+    const ry = 48 + srnd() * 96;
+    const grad = rctx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
+    grad.addColorStop(0, 'rgba(72,72,72,0.52)');
+    grad.addColorStop(1, 'rgba(72,72,72,0)');
+    rctx.fillStyle = grad;
+    rctx.beginPath();
+    rctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    rctx.fill();
+  }
+
   // Thermoplastic markings are slightly smoother than bare stone aggregate
   rctx.fillStyle = '#b4b4b4';
   rctx.fillRect(26, 0, 28, S);
   rctx.fillRect(S - 54, 0, 28, S);
   rctx.fillRect(S * 0.5 - 12, 0, 24, S);
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 16),
+    normalMap: heightCanvasToNormalTexture(hc, 1.85, 1, 1),
+    roughnessMap: configureTexture(new THREE.CanvasTexture(rc), 1, 1, false, 8),
+  };
+}
+
+/**
+ * Authentic Hong Kong Arterial Asphalt with Dedicated Kerbside LHT BUS LANE / 巴士線
+ * (Nathan Road Prince Edward -> Mong Kok -> Yau Ma Tei -> TST & KMB Depot approaches):
+ * terracotta-red high-friction surface, solid white boundary lines, and directional bilingual stencils.
+ */
+export function createBusLaneAsphaltTextures(): PBRTextureSet {
+  const S = 1024;
+  const [c, ctx] = makeCanvas(S, S);
+  const [hc, hctx] = makeCanvas(S, S);
+  const [rc, rctx] = makeCanvas(S, S);
+
+  paintCoarseAsphaltBase(ctx, hctx, rctx, S, 2468, 66);
+
+  // Subtle dark drainage gutter shadow strip along both kerbs
+  const gLeft = ctx.createLinearGradient(0, 0, 56, 0);
+  gLeft.addColorStop(0, 'rgba(18,20,24,0.46)');
+  gLeft.addColorStop(1, 'rgba(18,20,24,0)');
+  ctx.fillStyle = gLeft;
+  ctx.fillRect(0, 0, 56, S);
+  const gRight = ctx.createLinearGradient(S - 56, 0, S, 0);
+  gRight.addColorStop(0, 'rgba(18,20,24,0)');
+  gRight.addColorStop(1, 'rgba(18,20,24,0.46)');
+  ctx.fillStyle = gRight;
+  ctx.fillRect(S - 56, 0, 56, S);
+
+  // Dedicated HK terracotta-red high-friction thermal surface on both kerbside LHT bus lanes
+  ctx.fillStyle = 'rgba(148, 46, 40, 0.36)';
+  ctx.fillRect(54, 0, S * 0.275 - 60, S);
+  ctx.fillRect(S * 0.725 + 6, 0, S - 54 - (S * 0.725 + 6), S);
+
+  // Twin worn wheel-rut tracks along all 4 lanes
+  for (const lx of [S * 0.165, S * 0.38, S * 0.62, S * 0.835]) {
+    paintLaneWheelTracks(ctx, rctx, lx, 34, 30, S, 0.28);
+  }
+
+  // HK 24-Hour Double Yellow No-Stopping Kerb Lines
+  ctx.fillStyle = '#edb91a';
+  ctx.fillRect(26, 0, 10, S);
+  ctx.fillRect(42, 0, 10, S);
+  ctx.fillRect(S - 52, 0, 10, S);
+  ctx.fillRect(S - 36, 0, 10, S);
+
+  // Center double white solid divider
+  ctx.fillStyle = '#eef2f7';
+  ctx.fillRect(S * 0.5 - 12, 0, 8, S);
+  ctx.fillRect(S * 0.5 + 4, 0, 8, S);
+
+  // Continuous thick solid white HK BUS LANE demarcation lines (250mm statutory width!)
+  ctx.fillStyle = '#f2f5fa';
+  ctx.fillRect(S * 0.275 - 7, 0, 14, S);
+  ctx.fillRect(S * 0.725 - 7, 0, 14, S);
+
+  // Bilingual "BUS LANE / 巴士線" stencils oriented strictly in each LHT travel direction!
+  const drawBusStencil = (cx: number, cy: number, flip180: boolean) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (flip180) ctx.rotate(Math.PI);
+    ctx.fillStyle = 'rgba(244,247,252,0.92)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Elongated vertically for authentic foreshortened driver perspective
+    ctx.save();
+    ctx.scale(0.86, 1.85);
+    ctx.font = '900 44px "Noto Sans TC","PingFang HK","Microsoft JhengHei",sans-serif';
+    ctx.fillText('巴士線', 0, -56);
+    ctx.font = '900 36px "Helvetica Neue",Arial,sans-serif';
+    ctx.fillText('BUS', 0, 12);
+    ctx.fillText('LANE', 0, 52);
+    ctx.restore();
+    ctx.restore();
+  };
+
+  // Left lane travels Bottom->Top (upright); Right lane travels Top->Bottom (rotated 180 deg)
+  drawBusStencil(S * 0.165, S * 0.5, false);
+  drawBusStencil(S * 0.835, S * 0.5, true);
+
+  weatherPaintedMarkings(ctx, S, 8821);
+
+  // Damp/worn specular sheen patches
+  const srnd = makeSeededRandom(5512);
+  for (let i = 0; i < 16; i++) {
+    const px = 48 + srnd() * (S - 96);
+    const py = srnd() * S;
+    const rx = 24 + srnd() * 40;
+    const ry = 50 + srnd() * 90;
+    const grad = rctx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
+    grad.addColorStop(0, 'rgba(68,68,68,0.54)');
+    grad.addColorStop(1, 'rgba(68,68,68,0)');
+    rctx.fillStyle = grad;
+    rctx.beginPath();
+    rctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    rctx.fill();
+  }
+
+  rctx.fillStyle = '#b0b0b0';
+  rctx.fillRect(S * 0.275 - 7, 0, 14, S);
+  rctx.fillRect(S * 0.725 - 7, 0, 14, S);
 
   return {
     map: configureTexture(new THREE.CanvasTexture(c), 1, 1, true, 16),

@@ -46,9 +46,9 @@ function mapCellKey(cx: number, cz: number): number {
 
 // World bounding box for the Full-Screen Kowloon Peninsula Map
 const FULLMAP_BOUNDS = {
-  minX: -3950,
+  minX: -4850,
   maxX: 2050,
-  minZ: -5280,
+  minZ: -5550,
   maxZ: 1020,
 };
 
@@ -234,11 +234,14 @@ export class HudController {
     });
 
     const spots: [string, DistrictSpot][] = [
+      ['btnSpotHighway', 'highway'],
       ['btnSpotMeiFoo', 'meifoo'],
       ['btnSpotLCK', 'lck'],
       ['btnSpotCSW', 'csw'],
       ['btnSpotSSP', 'ssp'],
+      ['btnSpotPrinceEdward', 'princeedward'],
       ['btnSpotMongKok', 'mongkok'],
+      ['btnSpotYauMaTei', 'yaumatei'],
       ['btnSpotNathan', 'nathan'],
       ['btnSpotHarbour', 'harbour'],
       ['btnSpotCanton', 'canton'],
