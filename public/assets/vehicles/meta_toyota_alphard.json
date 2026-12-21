@@ -1,0 +1,78 @@
+{
+  "id": "toyota_alphard",
+  "name": "Toyota Alphard 3.5 V6",
+  "shortName": "Toyota Alphard",
+  "category": "Executive MPV",
+  "ready": true,
+  "milestone": 2,
+  "forwardAxis": "+Z",
+  "glbUrl": "./assets/vehicles/toyota_alphard.glb",
+  "sizeMB": 1.647,
+  "primitiveCount": 12,
+  "dimensionsM": {
+    "width": 3.6492,
+    "length": 4.9661,
+    "height": 2.2086
+  },
+  "wheelbaseM": 2.9713,
+  "trackWidthM": 1.5841,
+  "frontTrackWidthM": 1.5833,
+  "rearTrackWidthM": 1.585,
+  "wheelRadiusM": 0.361,
+  "wheelRadiiM": {
+    "FL": 0.3606,
+    "FR": 0.3609,
+    "RL": 0.3609,
+    "RR": 0.3615
+  },
+  "wheelHubsGltf": {
+    "FL": [
+      0.7914,
+      0.3626,
+      1.5288
+    ],
+    "FR": [
+      -0.7919,
+      0.3622,
+      1.5294
+    ],
+    "RL": [
+      0.7927,
+      0.3621,
+      -1.4425
+    ],
+    "RR": [
+      -0.7923,
+      0.3615,
+      -1.4396
+    ]
+  },
+  "cameraAnchorsGltf": {
+    "chase": [
+      0.0,
+      2.35,
+      -6.1
+    ],
+    "hood": [
+      0.0,
+      1.55,
+      0.85
+    ],
+    "bumper": [
+      0.0,
+      0.88,
+      2.52
+    ],
+    "orbit": [
+      0.0,
+      1.08,
+      -0.0
+    ]
+  },
+  "lodUrl": "./assets/vehicles/lod/toyota_alphard_lod.glb",
+  "lodSizeMB": 0.77,
+  "lodPrimitiveCount": 3,
+  "triCount": 125049,
+  "lodTriCount": 56014,
+  "maxWheelHubErrorM": 0.0
+}

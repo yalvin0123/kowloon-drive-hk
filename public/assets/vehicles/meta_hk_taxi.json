@@ -1,0 +1,78 @@
+{
+  "id": "hk_taxi",
+  "name": "HK Urban Red Taxi (Comfort)",
+  "shortName": "HK Red Taxi",
+  "category": "Taxi",
+  "ready": true,
+  "milestone": 2,
+  "forwardAxis": "+Z",
+  "glbUrl": "./assets/vehicles/hk_taxi.glb",
+  "sizeMB": 1.465,
+  "primitiveCount": 15,
+  "dimensionsM": {
+    "width": 1.998,
+    "length": 4.5922,
+    "height": 1.6012
+  },
+  "wheelbaseM": 2.6069,
+  "trackWidthM": 1.563,
+  "frontTrackWidthM": 1.5886,
+  "rearTrackWidthM": 1.5373,
+  "wheelRadiusM": 0.3253,
+  "wheelRadiiM": {
+    "FL": 0.3253,
+    "FR": 0.3253,
+    "RL": 0.3253,
+    "RR": 0.3253
+  },
+  "wheelHubsGltf": {
+    "FL": [
+      0.7943,
+      0.3253,
+      1.4907
+    ],
+    "FR": [
+      -0.7943,
+      0.3253,
+      1.4907
+    ],
+    "RL": [
+      0.7686,
+      0.3253,
+      -1.1161
+    ],
+    "RR": [
+      -0.7686,
+      0.3253,
+      -1.1161
+    ]
+  },
+  "cameraAnchorsGltf": {
+    "chase": [
+      0.0,
+      1.95,
+      -5.65
+    ],
+    "hood": [
+      0.0,
+      1.32,
+      0.55
+    ],
+    "bumper": [
+      0.0,
+      0.72,
+      2.38
+    ],
+    "orbit": [
+      0.0,
+      0.95,
+      -0.0
+    ]
+  },
+  "lodUrl": "./assets/vehicles/lod/hk_taxi_lod.glb",
+  "lodSizeMB": 0.095,
+  "lodPrimitiveCount": 3,
+  "triCount": 108674,
+  "lodTriCount": 4599,
+  "maxWheelHubErrorM": 0.0
+}

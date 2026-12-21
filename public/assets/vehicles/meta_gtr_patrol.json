@@ -1,0 +1,73 @@
+{
+  "id": "gtr_patrol",
+  "name": "2013 Nissan GT-R R35 Patrol",
+  "shortName": "GT-R R35 Patrol",
+  "category": "Sports Patrol",
+  "ready": true,
+  "milestone": 1,
+  "forwardAxis": "+Z",
+  "glbUrl": "./assets/vehicles/hero_gtr_patrol.glb",
+  "sizeMB": 1.482,
+  "primitiveCount": 14,
+  "dimensionsM": {
+    "width": 1.9993,
+    "length": 4.68,
+    "height": 1.4873
+  },
+  "wheelbaseM": 2.7813,
+  "trackWidthM": 1.5943,
+  "frontTrackWidthM": 1.5947,
+  "rearTrackWidthM": 1.594,
+  "wheelRadiusM": 0.355,
+  "wheelRadiiM": {
+    "FL": 0.3558,
+    "FR": 0.3558,
+    "RL": 0.3541,
+    "RR": 0.3541
+  },
+  "wheelHubsGltf": {
+    "FL": [
+      0.7973,
+      0.3558,
+      1.4131
+    ],
+    "FR": [
+      -0.7973,
+      0.3558,
+      1.4131
+    ],
+    "RL": [
+      0.797,
+      0.3553,
+      -1.3682
+    ],
+    "RR": [
+      -0.797,
+      0.3553,
+      -1.3682
+    ]
+  },
+  "cameraAnchorsGltf": {
+    "chase": [
+      0.0,
+      1.85,
+      -5.65
+    ],
+    "hood": [
+      0.0,
+      1.28,
+      0.65
+    ],
+    "bumper": [
+      0.0,
+      0.78,
+      2.38
+    ],
+    "orbit": [
+      0.0,
+      0.92,
+      -0.0
+    ]
+  },
+  "triCount": 81527
+}

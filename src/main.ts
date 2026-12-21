@@ -1,614 +1,887 @@
 import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import './style.css';
-import { CAR_SPECS, KOWLOON_SPOTS, snapToNearestRoad } from './data/kowloonMap';
-import type { CarType, DistrictSpot, InputState, LightPreset, SimState } from './types';
+import type { LightPreset } from './types';
 import { createCloudSkySystem } from './graphics/SkyDome';
-import { buildKowloonWorld } from './graphics/WorldBuilder';
-import { createPlayerVehicleRig, spawnAITraffic, updateAITraffic } from './graphics/VehicleFactory';
+import { loadPlayableVehicle, type CameraViewMode, type HeroVehicleHandle, type VehicleManifestEntry } from './graphics/HeroVehicleLoader';
+import { ChunkStreamer } from './graphics/ChunkStreamer';
+import { TrafficAI } from './vehicles/trafficAI';
 import { createRoadParticleSystem } from './graphics/RoadParticles';
-import { stepRoadRulesAndEnforcement, stepVehiclePhysics } from './physics/VehiclePhysics';
+import { RapierWorld } from './physics/RapierWorld';
+import { RaycastVehicle, pollGamepadControls } from './physics/RaycastVehicle';
+import { SpatialRoadTracker, type RoadNetworkData } from './physics/SpatialRoadTracker';
 import { EngineAudio } from './audio/EngineAudio';
-import { HudController } from './ui/HudController';
+import { DrivingHud, SPAWN_SPOTS, type MinimapData, type SpawnSpot } from './ui/DrivingHud';
+import { DEFAULT_VEHICLE_SPEC, VEHICLE_SPECS, VEHICLE_SPECS_BY_ID } from './data/vehicleSpecs';
 
-function detectSoftwareRenderer(renderer: THREE.WebGLRenderer): boolean {
-  try {
-    const gl = renderer.getContext();
-    const baseStr = String(gl.getParameter(gl.RENDERER) || '').toLowerCase();
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase() : '';
-    const combined = `${baseStr} ${unmasked}`;
-    return /swiftshader|llvmpipe|lavapipe|subzero|software|mesa|virgl|angle.*swift/.test(combined);
-  } catch {
-    return false;
-  }
+const ORIGIN_LAT = 22.315;
+const ORIGIN_LON = 114.165;
+const METERS_PER_LON = 102983.5;
+const METERS_PER_LAT = 110735.0;
+
+function llToThree(lat: number, lon: number): [number, number] {
+  return [(lon - ORIGIN_LON) * METERS_PER_LON, -(lat - ORIGIN_LAT) * METERS_PER_LAT];
 }
 
-function main(): void {
+function avgClusterXZ(pts: [number, number][], pred: (p: [number, number]) => boolean): THREE.Vector2 | null {
+  let sx = 0, sz = 0, n = 0;
+  for (const p of pts) {
+    if (pred(p)) {
+      sx += p[0];
+      sz += p[1];
+      n++;
+    }
+  }
+  return n > 0 ? new THREE.Vector2(sx / n, sz / n) : null;
+}
+
+function deriveWhcCorridor(
+  segments: RoadNetworkData['segments'],
+  fallbackA: [number, number],
+  fallbackB: [number, number],
+  fallbackC: [number, number],
+): [THREE.Vector2, THREE.Vector2, THREE.Vector2] {
+  const subsea = segments.filter(
+    (s) => s.tunnel && /western harbour/i.test(s.nameEn) && s.pts.some((p) => p[1] < 4.5),
+  );
+  const deep = subsea.filter((s) => s.pts.some((p) => p[1] <= -12.0));
+  const allPts: [number, number][] = [];
+  for (const s of subsea) for (const p of s.pts) allPts.push([p[0], p[2]]);
+  const deepEnds: [number, number][] = [];
+  for (const s of deep) {
+    if (s.pts.length < 2) continue;
+    const p0 = s.pts[0];
+    const p1 = s.pts[s.pts.length - 1];
+    deepEnds.push([p0[0], p0[2]], [p1[0], p1[2]]);
+  }
+  if (allPts.length < 2 || deepEnds.length < 2) {
+    return [
+      new THREE.Vector2(fallbackA[0], fallbackA[1]),
+      new THREE.Vector2(fallbackB[0], fallbackB[1]),
+      new THREE.Vector2(fallbackC[0], fallbackC[1]),
+    ];
+  }
+  let minZ = Infinity, maxDeepZ = -Infinity, minX = Infinity;
+  for (const p of allPts) {
+    if (p[1] < minZ) minZ = p[1];
+    if (p[0] < minX) minX = p[0];
+  }
+  for (const p of deepEnds) {
+    if (p[1] > maxDeepZ) maxDeepZ = p[1];
+  }
+  const a = avgClusterXZ(allPts, (p) => Math.abs(p[1] - minZ) <= 45) ?? new THREE.Vector2(...fallbackA);
+  const b = avgClusterXZ(deepEnds, (p) => Math.abs(p[1] - maxDeepZ) <= 45) ?? new THREE.Vector2(...fallbackB);
+  const c = avgClusterXZ(allPts, (p) => Math.abs(p[0] - minX) <= 45) ?? new THREE.Vector2(...fallbackC);
+  if (a.distanceTo(b) < 100 || b.distanceTo(c) < 100 || a.distanceTo(c) < 100) {
+    return [
+      new THREE.Vector2(fallbackA[0], fallbackA[1]),
+      new THREE.Vector2(fallbackB[0], fallbackB[1]),
+      new THREE.Vector2(fallbackC[0], fallbackC[1]),
+    ];
+  }
+  return [a, b, c];
+}
+
+function deriveTunnelCorridor(
+  segments: RoadNetworkData['segments'],
+  namePattern: RegExp,
+  fallbackA: [number, number],
+  fallbackB: [number, number],
+): [THREE.Vector2, THREE.Vector2] {
+  const matched = segments.filter((s) => s.tunnel && namePattern.test(s.nameEn));
+  const subsea = matched.filter((s) => s.pts.some((p) => p[1] < 4.5));
+  const pool = subsea.length > 0 ? subsea : matched;
+  const pts: [number, number][] = [];
+  for (const seg of pool) {
+    for (const p of seg.pts) {
+      if (subsea.length > 0 || p[2] >= 1350) {
+        pts.push([p[0], p[2]]);
+      }
+    }
+  }
+  if (pts.length < 2) {
+    return [new THREE.Vector2(fallbackA[0], fallbackA[1]), new THREE.Vector2(fallbackB[0], fallbackB[1])];
+  }
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const p of pts) {
+    if (p[1] < minZ) minZ = p[1];
+    if (p[1] > maxZ) maxZ = p[1];
+  }
+  const a = avgClusterXZ(pts, (p) => Math.abs(p[1] - minZ) <= 45) ?? new THREE.Vector2(...fallbackA);
+  const b = avgClusterXZ(pts, (p) => Math.abs(p[1] - maxZ) <= 45) ?? new THREE.Vector2(...fallbackB);
+  if (a.distanceTo(b) < 100) {
+    return [new THREE.Vector2(fallbackA[0], fallbackA[1]), new THREE.Vector2(fallbackB[0], fallbackB[1])];
+  }
+  return [a, b];
+}
+
+function setLoadingProgress(pct: number, text: string): void {
+  const fill = document.getElementById('loadingFill');
+  const lbl = document.getElementById('loadingText');
+  if (fill) fill.style.width = `${pct}%`;
+  if (lbl) lbl.textContent = text;
+}
+
+async function main(): Promise<void> {
   const container = document.getElementById('app')!;
 
-  // 1. High-Fidelity WebGL2 Renderer with ACES Filmic Tone Mapping & Hardware PCFShadowMap
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    powerPreference: 'high-performance',
-  });
-  const isSoftwareGPU = detectSoftwareRenderer(renderer);
-  const dpr = isSoftwareGPU ? 0.85 : Math.min(window.devicePixelRatio || 1, 1.5);
+  // 1. WebGL2 Renderer (ACES Filmic + hardware PCF shadows)
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = !isSoftwareGPU;
-  renderer.shadowMap.type = THREE.PCFShadowMap; // Hardware PCF: ~3x faster than 25-tap PCFSoftShadowMap!
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xd0e4f6, 0.00028);
+  // B079: Single FogExp2 mutated in-place (zero reallocations!)
+  const sceneFog = new THREE.FogExp2(0xc9def2, 0.00028);
+  scene.fog = sceneFog;
 
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 5600);
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.35, 14000);
 
-  // 2. Post-Processing Pipeline (used for Sunset/Night neon bloom; Daylight renders direct hardware MSAA ACES!)
-  const rtWidth = Math.max(1, Math.floor(window.innerWidth * dpr));
-  const rtHeight = Math.max(1, Math.floor(window.innerHeight * dpr));
-  const msaaTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
-    samples: isSoftwareGPU ? 0 : 2,
-    type: THREE.HalfFloatType,
-  });
-  const composer = new EffectComposer(renderer, msaaTarget);
-  composer.addPass(new RenderPass(scene, camera));
+  // B076 / B077: Selective Bloom EffectComposer (runs on BOTH sunset & night!)
+  const composerRT = new THREE.WebGLRenderTarget(
+    Math.max(1, Math.floor(window.innerWidth * dpr)),
+    Math.max(1, Math.floor(window.innerHeight * dpr)),
+    { samples: 2, type: THREE.HalfFloatType },
+  );
+  const composer = new EffectComposer(renderer, composerRT);
+  composer.setPixelRatio(dpr);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  const renderPass = new RenderPass(scene, camera);
+  const origRenderPass = renderPass.render.bind(renderPass);
+  let lastSceneDrawCalls = 0;
+  renderPass.render = (r, wb, rb, dt, ma) => {
+    origRenderPass(r, wb, rb, dt, ma);
+    lastSceneDrawCalls = r.info.render.calls;
+  };
+  composer.addPass(renderPass);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
-    0.20,
-    0.32,
-    0.96,
+    0.30, // strength
+    0.35, // radius
+    1.14, // threshold (selective bloom ONLY on HDR emissives/lamps/signals/taillights!)
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
 
-  // 3. Pre-Baked Photorealistic Cloudy Sky Dome + PMREM HDRI Reflection Baking (~30x faster GPU sky!)
+  // 2. SkyDome + PMREM HDRI IBL
   const cloudSky = createCloudSkySystem(renderer);
   scene.add(cloudSky.mesh);
-
-  const pmremGen = new THREE.PMREMGenerator(renderer);
-  pmremGen.compileEquirectangularShader();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
   let envRT: THREE.WebGLRenderTarget | null = null;
 
-  // Crisp Primary Directional Sun (1536px over ±76m = sharper shadow texels than 2048/96 at 44% less GPU cost!)
-  const sunLight = new THREE.DirectionalLight(0xfff8ec, 3.85);
+  // B024: Crisp tightened ±52m frustum (~5 cm/texel), tightened shadow bias to eliminate roof/trunk acne!
+  const SHADOW_FRUSTUM_HALF = 52;
+  const sunLight = new THREE.DirectionalLight(0xfff6e8, 3.6);
   sunLight.castShadow = true;
-  const shadowSize = isSoftwareGPU ? 1024 : 1536;
-  const shadowSpan = isSoftwareGPU ? 64 : 76;
-  sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 1;
-  sunLight.shadow.camera.far = 900;
-  sunLight.shadow.camera.left = -shadowSpan;
-  sunLight.shadow.camera.right = shadowSpan;
-  sunLight.shadow.camera.top = shadowSpan;
-  sunLight.shadow.camera.bottom = -shadowSpan;
-  sunLight.shadow.bias = -0.00035;
-  sunLight.shadow.normalBias = 0.036;
-  scene.add(sunLight);
-  scene.add(sunLight.target);
+  sunLight.shadow.camera.far = 380;
+  sunLight.shadow.camera.left = -SHADOW_FRUSTUM_HALF;
+  sunLight.shadow.camera.right = SHADOW_FRUSTUM_HALF;
+  sunLight.shadow.camera.top = SHADOW_FRUSTUM_HALF;
+  sunLight.shadow.camera.bottom = -SHADOW_FRUSTUM_HALF;
+  sunLight.shadow.bias = -0.00022;
+  sunLight.shadow.normalBias = 0.018;
+  scene.add(sunLight, sunLight.target);
 
-  const hemiLight = new THREE.HemisphereLight(0xa6cef5, 0x4b4740, 0.72);
+  const hemiLight = new THREE.HemisphereLight(0xaad0f5, 0x4b4740, 0.78);
   scene.add(hemiLight);
 
-  const sunDir = cloudSky.sunDirection;
+  // B053/B117/B131/B188: Player-following soft warm night road/viaduct bounce pool
+  const nightBounceLight = new THREE.PointLight(0xffcf88, 0, 36, 1.8);
+  scene.add(nightBounceLight);
 
-  // 4. Live Mirror RenderTarget (powers real 3D side wing mirrors & rearview mirror in Interior view!)
-  const mirrorRT = new THREE.WebGLRenderTarget(256, 256, {
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-  });
-  const mirrorCam = new THREE.PerspectiveCamera(68, 1.4, 0.4, 650);
-
-  // 5. Simulation State & Input State (spawn directly at Mei Foo / Lai Chi Kok corridor)
-  const startSpot = KOWLOON_SPOTS.meifoo;
-  const state: SimState = {
-    carType: 'gtr',
-    paintIdx: 0,
-    camMode: 'outside',
-    lightPreset: 'day',
-    x: startSpot.x,
-    y: startSpot.y,
-    z: startSpot.z,
-    yaw: startSpot.yaw,
-    camYaw: startSpot.yaw,
-    vx: 0,
-    vz: 0,
-    yawRate: 0,
-    steerAngle: 0,
-    wheelSpin: 0,
-    rpm: CAR_SPECS.gtr.idleRpm,
-    gear: 1,
-    autoGear: true,
-    shiftCooldown: 0,
-    standstillTime: 0,
-    pitch: 0,
-    roll: 0,
-    longAccel: 0,
-    latAccel: 0,
-    slipRatio: 0,
-    boostBar: 0,
-    absActive: false,
-    braking: false,
-    reversing: false,
-    headlights: false,
-    signalLeft: false,
-    signalRight: false,
-    speedLimit: startSpot.speedLimit,
-    overspeeding: false,
-    onFlyover: startSpot.y > 1.8,
-    finesHKD: 0,
-    violationCount: 0,
-    orbitYaw: 0,
-    orbitPitch: 0.12,
-    isDragging: false,
-    lookBack: false,
-    audioEnabled: false,
-    simTime: 0,
-    flashAlpha: 0,
-  };
-
-  const input: InputState = {
-    keys: {},
-    touch: { left: false, right: false, gas: false, brake: false },
-  };
-
-  // 6. Build Full 5.7km Kowloon World, AI Traffic, Engine Audio, HUD & Player Vehicle Rig
-  const world = buildKowloonWorld(scene, isSoftwareGPU);
-  const aiAgents = spawnAITraffic(scene, isSoftwareGPU ? 16 : 30, startSpot.x, startSpot.z);
-  const audio = new EngineAudio();
-
-  let smoothCamY = startSpot.y;
-
-  // Declare playerRig binding before teleportCar / HUD callbacks reference it
-  let playerRigRef: ReturnType<typeof createPlayerVehicleRig> | null = null;
-  const camWorldPos = new THREE.Vector3();
-
-  function syncCameraParent(): void {
-    if (!playerRigRef) return;
-    if (state.camMode === 'interior') {
-      if (camera.parent !== playerRigRef.driverAnchor) {
-        playerRigRef.driverAnchor.add(camera);
-        camera.position.set(0, 0, 0);
-        camera.rotation.order = 'YXZ';
-        camera.rotation.set(0, 0, 0);
-      }
-    } else if (camera.parent !== scene) {
-      scene.add(camera);
-      camera.rotation.order = 'XYZ';
-    }
-  }
-
-  function teleportCar(x: number, z: number, yaw: number, y = 0.055): void {
-    state.x = x;
-    state.y = y;
-    state.z = z;
-    smoothCamY = y;
-    state.onFlyover = y > 1.8;
-    state.yaw = yaw;
-    state.camYaw = yaw;
-    state.vx = 0;
-    state.vz = 0;
-    state.yawRate = 0;
-    state.steerAngle = 0;
-    state.pitch = 0;
-    state.roll = 0;
-    state.longAccel = 0;
-    state.latAccel = 0;
-    state.gear = 1;
-    state.reversing = false;
-    state.standstillTime = 0;
-    state.orbitYaw = 0;
-
-    if (playerRigRef) {
-      playerRigRef.updateVisuals(state, 0);
-      syncCameraParent();
-    }
-
-    if (state.camMode === 'interior') {
-      camera.position.set(0, 0, 0);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.set(-0.025, 0, 0);
-      camera.updateMatrixWorld(true);
-    } else {
-      // Immediately snap camera behind vehicle so teleporting across the 5.7km city is instant
-      const spec = CAR_SPECS[state.carType];
-      camera.position.set(
-        x + Math.sin(yaw) * spec.camDist,
-        y + spec.camHeight,
-        z + Math.cos(yaw) * spec.camDist,
-      );
-      camera.lookAt(x - Math.sin(yaw) * 4.5, y + 1.1, z - Math.cos(yaw) * 4.5);
-      camera.updateMatrixWorld(true);
-    }
-  }
-
-  const hud = new HudController(state, input, {
-    onSelectCar: (type: CarType) => {
-      state.carType = type;
-      state.paintIdx = 0;
-      state.gear = 1;
-      state.rpm = CAR_SPECS[type].idleRpm;
-      playerRig.setCarType(type, 0);
-      syncCameraParent();
-      hud.showFlipButton(false);
-      hud.showToast(`Switched to ${CAR_SPECS[type].name}`);
-    },
-    onSelectPaint: (idx: number) => {
-      state.paintIdx = idx;
-      const paint = CAR_SPECS[state.carType].paints[idx];
-      if (paint) {
-        playerRig.setPaint(paint.hex);
-        hud.showToast(`Paint: ${paint.name}`);
-      }
-    },
-    onSetCamera: (mode) => {
-      state.camMode = mode;
-      state.orbitYaw = 0;
-      state.orbitPitch = mode === 'interior' ? 0 : 0.12;
-      syncCameraParent();
-      if (mode === 'interior') {
-        playerRig.updateVisuals(state, 0);
-        updateCamera(0);
-        renderLiveMirrors();
-      } else {
-        updateCamera(0);
-      }
-      hud.showToast(mode === 'interior' ? 'Interior RHD Cockpit (Live Mirrors ON)' : 'Outside Chase Camera');
-    },
-    onSetLight: (preset) => applyLightPreset(preset),
-    onTeleportSpot: (spot: DistrictSpot) => {
-      const s = KOWLOON_SPOTS[spot];
-      teleportCar(s.x, s.z, s.yaw, s.y);
-      state.speedLimit = s.speedLimit;
-    },
-    onTeleportWorldPoint: (wx: number, wz: number) => {
-      const snapped = snapToNearestRoad(wx, wz);
-      teleportCar(snapped.x, snapped.z, snapped.yaw, snapped.y);
-      state.speedLimit = snapped.road.speedLimit;
-      hud.showToast(`Driving on ${snapped.road.nameZh} ${snapped.road.nameEn} (${snapped.road.speedLimit} km/h)`);
-    },
-    onToggleAudio: () => {
-      const enabled = audio.toggle();
-      state.audioEnabled = enabled;
-      return enabled;
-    },
-    onHorn: () => audio.playHorn(),
-    onResetCar: () => {
-      const snapped = snapToNearestRoad(state.x, state.z);
-      teleportCar(snapped.x, snapped.z, snapped.yaw, snapped.y);
-      state.speedLimit = snapped.road.speedLimit;
-    },
-    onLoadGLB: async (file: File) => {
-      try {
-        hud.showToast(`Loading ${file.name}...`, 4);
-        const name = await playerRig.loadCustomGLB(file);
-        hud.showFlipButton(true);
-        hud.showToast(`Loaded 3D CAD Model: ${name}`, 4.5);
-      } catch (err) {
-        console.error(err);
-        hud.showToast('Failed to load .GLB model — check file format');
-      }
-    },
-    onFlipGLB: () => {
-      playerRig.flipCustomGLB();
-      hud.showToast('Flipped imported 3D model 180°');
-    },
-  });
-
-  const playerRig = createPlayerVehicleRig(hud.cockpitTexture, mirrorRT.texture);
-  playerRigRef = playerRig;
-  scene.add(playerRig.root);
-  syncCameraParent();
-  const roadParticles = createRoadParticleSystem();
-  scene.add(roadParticles.points);
-
-  /**
-   * Configures photorealistic cloudy sky dome, bakes live HDR PMREM reflections of the sun & clouds,
-   * and enforces crisp daylight lighting with localized ~30% streetlights & red traffic lights.
-   */
-  function applyLightPreset(preset: LightPreset): void {
-    state.lightPreset = preset;
+  let lightPreset: LightPreset = 'day';
+  let headlights = false;
+  let camMode: CameraViewMode = 'chase';
+  let presetBounceIntensity = 0;
+  let streamerRef: ChunkStreamer | null = null;
+  let hudRef: DrivingHud | null = null;
+  const applyLighting = (preset: LightPreset) => {
+    lightPreset = preset;
     cloudSky.applyPreset(preset);
-    world.setLightingMode(preset);
+    if (envRT) envRT.dispose();
+    envRT = cloudSky.bakeEnvironment(pmrem);
+    scene.environment = envRT.texture;
 
     if (preset === 'day') {
-      // Bright primary sun casting crisp natural shadows; realistic bright sky/urban bounce on shaded facades
-      sunLight.color.setHex(0xfff8ec);
+      sunLight.color.setHex(0xfff7ec);
       sunLight.intensity = 3.85;
-      hemiLight.color.setHex(0xc4e2fc);
-      hemiLight.groundColor.setHex(0x8a857c);
-      hemiLight.intensity = 1.32;
-      (scene.fog as THREE.FogExp2).color.setHex(0xd0e4f6);
-      (scene.fog as THREE.FogExp2).density = 0.00026;
-      renderer.toneMappingExposure = 1.06;
-      bloomPass.strength = 0.22;
-      bloomPass.threshold = 0.96;
+      hemiLight.color.setHex(0xaad0f5);
+      hemiLight.groundColor.setHex(0x4b4740);
+      hemiLight.intensity = 0.78;
+      presetBounceIntensity = 0;
+      nightBounceLight.intensity = 0;
+      // B074: Push Day fog further (0.00022) so HK Island skyline reads crisply across Victoria Harbour!
+      sceneFog.color.setHex(0xc9def2);
+      sceneFog.density = 0.00022;
+      renderer.toneMappingExposure = 1.04;
+      bloomPass.strength = 0.24;
     } else if (preset === 'sunset') {
-      sunLight.color.setHex(0xff924c);
-      sunLight.intensity = 2.75;
-      hemiLight.color.setHex(0xffa97a);
-      hemiLight.groundColor.setHex(0x2a2433);
-      hemiLight.intensity = 0.65;
-      (scene.fog as THREE.FogExp2).color.setHex(0xc8826b);
-      (scene.fog as THREE.FogExp2).density = 0.00052;
-      renderer.toneMappingExposure = 1.02;
-      bloomPass.strength = 0.42;
-      bloomPass.threshold = 0.84;
+      // B091/B092: Warm golden sunset bounce fill + azure sky balance
+      sunLight.color.setHex(0xffbe68);
+      sunLight.intensity = 4.0;
+      hemiLight.color.setHex(0xffd0a0);
+      hemiLight.groundColor.setHex(0x4c3a32);
+      hemiLight.intensity = 0.85;
+      presetBounceIntensity = 4.0;
+      nightBounceLight.intensity = 4.0;
+      sceneFog.color.setHex(0xe8a87a);
+      sceneFog.density = 0.00028;
+      renderer.toneMappingExposure = 1.08;
+      bloomPass.strength = 0.28;
     } else {
-      // Iconic Hong Kong Neon Night
-      sunLight.color.setHex(0x6d98e8);
-      sunLight.intensity = 0.55;
-      hemiLight.color.setHex(0x283e66);
-      hemiLight.groundColor.setHex(0x131622);
-      hemiLight.intensity = 0.48;
-      (scene.fog as THREE.FogExp2).color.setHex(0x090f1d);
-      (scene.fog as THREE.FogExp2).density = 0.00072;
-      renderer.toneMappingExposure = 1.15;
-      bloomPass.strength = 0.62;
-      bloomPass.threshold = 0.70;
+      // B053/B117/B131/B188: Brightened Night ambient fill (hemi=0.72) + warm road bounce
+      sunLight.color.setHex(0x88aee0);
+      sunLight.intensity = 0.82;
+      hemiLight.color.setHex(0x42587d);
+      hemiLight.groundColor.setHex(0x221d1a);
+      hemiLight.intensity = 0.72;
+      presetBounceIntensity = 18.0;
+      nightBounceLight.intensity = 18.0;
+      sceneFog.color.setHex(0x10182b);
+      sceneFog.density = 0.00044;
+      renderer.toneMappingExposure = 1.24;
+      bloomPass.strength = 0.34;
     }
 
-    // Bake HDR Cloudy Sky PMREM environment texture for glossy road, window, metal & car clearcoat reflections
-    const nextEnv = cloudSky.bakeEnvironment(pmremGen);
-    envRT?.dispose();
-    envRT = nextEnv;
-    scene.environment = envRT.texture;
-  }
-
-  applyLightPreset('day');
-
-  // Responsive Resize
-  window.addEventListener('resize', () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
-    composer.setSize(w, h);
-    bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
-  });
-
-  // 7. Smooth Vsync-Filtered Simulation + Render Loop
-  let frameCount = 0;
-
-  const camTarget = new THREE.Vector3();
-  const sunOffsetVec = new THREE.Vector3();
-  let smoothSpeedLag = 0;
-  let lastSunSnapX = NaN;
-  let lastSunSnapZ = NaN;
-
-  // Tightly clamped local cockpit G-force & micro-vibration bounds (never clips seat, headrest, or windshield!)
-  const MAX_CABIN_OFFSET_X = 0.036;
-  const MAX_CABIN_OFFSET_Y = 0.016;
-  const MAX_CABIN_OFFSET_Z = 0.026;
-  let cabinSwayX = 0;
-  let cabinSwayZ = 0;
-
-  function updateCamera(dt: number): void {
-    const spec = CAR_SPECS[state.carType];
-    syncCameraParent();
-
-    if (state.camMode === 'interior') {
-      // Camera is parented directly to playerRig.driverAnchor (child of bodyGroup -> root).
-      // Zero interpolation/lerp lag (lerpFactor = 1.0) on vehicle chassis position & quaternion!
-      const speedMs = Math.hypot(state.vx, state.vz);
-      const speedNorm = Math.min(1.0, speedMs / 75.0);
-
-      // Subtle, tightly clamped local G-force head shift + road surface micro-vibration inside cabin bounds
-      const targetSwayX = Math.max(-MAX_CABIN_OFFSET_X, Math.min(MAX_CABIN_OFFSET_X, -state.latAccel * 0.0028));
-      const targetSwayZ = Math.max(-MAX_CABIN_OFFSET_Z, Math.min(MAX_CABIN_OFFSET_Z, state.longAccel * 0.0024));
-      const gAlpha = dt > 0 ? 1 - Math.exp(-14.0 * dt) : 1.0;
-      cabinSwayX += (targetSwayX - cabinSwayX) * gAlpha;
-      cabinSwayZ += (targetSwayZ - cabinSwayZ) * gAlpha;
-
-      const roadVibY =
-        speedMs > 1.5
-          ? (Math.sin(state.simTime * 29.0) * 0.65 + Math.sin(state.simTime * 47.0) * 0.35) *
-            0.0045 *
-            speedNorm
-          : 0;
-      const roadVibX =
-        speedMs > 1.5
-          ? Math.sin(state.simTime * 23.0) * 0.0022 * speedNorm
-          : 0;
-
-      const localX = Math.max(-MAX_CABIN_OFFSET_X, Math.min(MAX_CABIN_OFFSET_X, cabinSwayX + roadVibX));
-      const localY = Math.max(-MAX_CABIN_OFFSET_Y, Math.min(MAX_CABIN_OFFSET_Y, roadVibY));
-      const localZ = Math.max(-MAX_CABIN_OFFSET_Z, Math.min(MAX_CABIN_OFFSET_Z, cabinSwayZ));
-      camera.position.set(localX, localY, localZ);
-
-      // Direct local cockpit look orientation (YXZ order) — zero stale world-space lookAt matrices
-      const lookYaw = state.lookBack ? Math.PI : Math.max(-1.15, Math.min(1.15, -state.orbitYaw));
-      const lookPitch = Math.max(-0.34, Math.min(0.28, -0.025 - state.orbitPitch * 0.45));
-      camera.rotation.order = 'YXZ';
-      camera.rotation.set(lookPitch, lookYaw, 0);
-
-      // Subtle speed-responsive cockpit FOV (66 -> 69 deg) for natural peripheral speed cues
-      const targetFov = 66 + speedNorm * 3.0;
-      if (Math.abs(camera.fov - targetFov) > 0.05 || camera.near !== 0.08) {
-        camera.fov += (targetFov - camera.fov) * (dt > 0 ? 1 - Math.exp(-6.0 * dt) : 1.0);
-        camera.near = 0.08;
-        camera.updateProjectionMatrix();
-      }
-
-      // Guarantee camera.matrixWorld reflects the exact post-physics chassis transform on this same frame
-      playerRig.root.updateMatrixWorld(true);
-    } else {
-      // Silky vehicle-frame chase camera: exponential damping on yaw/elevation/accel-spring,
-      // anchored directly to exact car position so the car NEVER vibrates or stutters inside the frame!
-      let yawDiff = state.yaw - state.camYaw;
-      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      const yawAlpha = dt > 0 ? 1 - Math.exp(-7.5 * dt) : 1.0;
-      state.camYaw += yawDiff * yawAlpha;
-
-      const yAlpha = dt > 0 ? 1 - Math.exp(-12.0 * dt) : 1.0;
-      smoothCamY += (state.y - smoothCamY) * yAlpha;
-
-      const speedKmh = Math.hypot(state.vx, state.vz) * 3.6;
-      const targetLag = Math.max(-0.22, Math.min(0.45, state.longAccel * 0.045));
-      smoothSpeedLag += (targetLag - smoothSpeedLag) * (dt > 0 ? 1 - Math.exp(-6.5 * dt) : 1.0);
-
-      const effectiveYaw = state.camYaw + (state.lookBack ? Math.PI : state.orbitYaw);
-      const dist = spec.camDist + smoothSpeedLag;
-      const height = spec.camHeight + Math.sin(state.orbitPitch) * 2.4;
-
-      camera.position.set(
-        state.x + Math.sin(effectiveYaw) * dist,
-        smoothCamY + Math.max(0.85, height),
-        state.z + Math.cos(effectiveYaw) * dist,
-      );
-
-      camTarget.set(
-        state.x - Math.sin(state.camYaw) * 4.5,
-        smoothCamY + (state.carType === 'gtr' ? 1.0 : 1.35),
-        state.z - Math.cos(state.camYaw) * 4.5,
-      );
-      camera.lookAt(camTarget);
-      camera.updateMatrixWorld(true);
-
-      // Subtle dynamic highway speed FOV boost (60 -> 64.5 deg) for effortless sense of speed
-      const targetFov = 60 + Math.min(4.5, (speedKmh / 180) * 4.5);
-      if (Math.abs(camera.fov - targetFov) > 0.04 || camera.near !== 0.35) {
-        camera.fov += (targetFov - camera.fov) * (dt > 0 ? 1 - Math.exp(-5.0 * dt) : 1.0);
-        camera.near = 0.35;
-        camera.updateProjectionMatrix();
-      }
-    }
-  }
-
-  function renderLiveMirrors(): void {
-    // Position rear-facing mirror camera at center-rear roof looking behind the vehicle
-    const fx = -Math.sin(state.yaw);
-    const fz = -Math.cos(state.yaw);
-    mirrorCam.position.set(state.x - fx * 1.1, state.y + 1.35, state.z - fz * 1.1);
-    mirrorCam.lookAt(state.x - fx * 28, state.y + 1.15, state.z - fz * 28);
-
-    const prevVis = playerRig.root.visible;
-    playerRig.root.visible = false;
-    renderer.setRenderTarget(mirrorRT);
-    renderer.render(scene, mirrorCam);
-    renderer.setRenderTarget(null);
-    playerRig.root.visible = prevVis;
-  }
-
-  const physicsCallbacks = {
-    onViolation: (fine: number, interName: string) => {
-      audio.playCameraShutter();
-      hud.showToast(`RED LIGHT CAMERA! +HK$${fine} fine (${interName})`, 4.0);
-    },
-    onSpeedCamera: (fine: number, speedKmh: number, limitKmh: number, roadName: string) => {
-      audio.playCameraShutter();
-      hud.showToast(`SPEED CAMERA! ${speedKmh} in ${limitKmh} km/h zone · +HK$${fine} (${roadName})`, 4.2);
-    },
+    headlights = preset === 'night' || preset === 'sunset';
+    streamerRef?.setLightingPreset(preset);
+    hero.setLightsIntensity(preset === 'night', preset === 'sunset');
+    hudRef?.syncModeButtons(preset, camMode);
   };
 
-  let smoothDt = 1 / 60;
-  let lastFrameTs = 0;
+  // 3. Load global data, Rapier3D, hero GT-R, backdrop & traffic kit
+  setLoadingProgress(18, 'Initializing Rapier3D physics engine...');
+  const rapier = new RapierWorld();
+  await rapier.init();
 
-  function tick(now: number): void {
-    if (lastFrameTs === 0) lastFrameTs = now - 16.667;
-    const rawDt = Math.min(0.045, Math.max(0.002, (now - lastFrameTs) / 1000));
-    lastFrameTs = now;
+  // Load vehicles_manifest.json alongside road network so all 7 vehicles & 6 traffic LODs resolve cleanly
+  setLoadingProgress(34, 'Loading 21,151 real OpenStreetMap roads & vehicle manifest...');
+  const [netRes, miniRes, manRes] = await Promise.all([
+    fetch('./assets/global/road_network.json'),
+    fetch('./assets/global/road_minimap.json'),
+    fetch('./assets/vehicles/vehicles_manifest.json').catch(() => null),
+  ]);
+  const roadNet: RoadNetworkData = await netRes.json();
+  const minimapData: MinimapData = await miniRes.json();
+  const manifestJson = manRes && manRes.ok ? await manRes.json().catch(() => null) : null;
+  const manifestVehicles: VehicleManifestEntry[] = Array.isArray(manifestJson?.vehicles)
+    ? manifestJson.vehicles
+    : VEHICLE_SPECS.map((s) => ({
+        id: s.id,
+        name: s.name,
+        shortName: s.shortName,
+        labelZh: s.labelZh,
+        category: s.category,
+        ready: s.ready,
+        milestone: s.milestone,
+        glbUrl: s.glbUrl,
+        lodUrl: s.lodUrl,
+      }));
+  const roadTracker = new SpatialRoadTracker(roadNet);
 
-    // Vsync-smoothed frame delta eliminates 12ms/22ms browser jitter that causes visible car micro-stutter!
-    if (Math.abs(rawDt - smoothDt) > 0.018) {
-      smoothDt = rawDt;
-    } else {
-      smoothDt = smoothDt * 0.78 + rawDt * 0.22;
+  setLoadingProgress(56, 'Loading rigged 2013 Nissan GT-R Patrol (.glb)...');
+  const firstEntry = manifestVehicles.find((v) => v.id === DEFAULT_VEHICLE_SPEC.id) ?? manifestVehicles[0];
+  let hero: HeroVehicleHandle = await loadPlayableVehicle(firstEntry, DEFAULT_VEHICLE_SPEC);
+  scene.add(hero.root);
+  applyLighting('day');
+
+  const particles = createRoadParticleSystem();
+  scene.add(particles.points);
+
+  setLoadingProgress(74, 'Streaming Victoria Harbour backdrop & Mei Foo corridor...');
+  const streamer = new ChunkStreamer(scene, rapier, roadNet.districts);
+  streamer.setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+  streamerRef = streamer;
+  await streamer.loadGlobalBackdrop();
+
+  // Auto-calibrate subsea tunnel water masks (WHC 2-seg incl. HK portal curve & CHT) from road_network.json
+  const [whcA, whcB, whcC] = deriveWhcCorridor(roadNet.segments, [-870, 1544], [-1939, 2785], [-2221, 2842]);
+  const [chtA, chtB] = deriveTunnelCorridor(roadNet.segments, /cross.?harbour/i, [1601, 1656], [1852, 3453]);
+  streamer.setTunnelCorridors(whcA, whcB, chtA, chtB, whcC);
+
+  // Milestone 1 default spawn: Mei Foo (Route 5 Exits 9/9A)
+  const initialSpot = SPAWN_SPOTS.find((s) => s.id === 'mei_foo') ?? SPAWN_SPOTS[0];
+  const [sx0, sz0] = llToThree(initialSpot.lat, initialSpot.lon);
+  const snapped0 =
+    roadTracker.snapToNearestRoad(sx0, sz0, initialSpot.y, initialSpot.yawDeg) ?? { x: sx0, y: 12.6, z: sz0, yaw: 0 };
+  await streamer.ensureLoadedAt(snapped0.x, snapped0.z);
+
+  let vehicle = new RaycastVehicle(
+    rapier,
+    hero.wheelRestLocalPos,
+    new THREE.Vector3(snapped0.x, snapped0.y, snapped0.z),
+    snapped0.yaw,
+    DEFAULT_VEHICLE_SPEC,
+  );
+
+  const traffic = new TrafficAI(roadNet, rapier);
+  await traffic.init(manifestVehicles);
+  traffic.respawnAround(snapped0.x, snapped0.z, snapped0.yaw);
+  scene.add(traffic.group);
+
+  const audio = new EngineAudio();
+  audio.setProfile(DEFAULT_VEHICLE_SPEC.audio, DEFAULT_VEHICLE_SPEC.redlineRpm);
+
+  let isSwappingVehicle = false;
+  let lastSpawn = { x: snapped0.x, y: snapped0.y, z: snapped0.z, yaw: snapped0.yaw };
+  let snapCamNext = true;
+  let pendingHudFlush = true;
+  let patrolBar = false;
+  let sigLeft = false;
+  let sigRight = false;
+  let orbitYaw = 0;
+  let orbitPitch = 0.16;
+  let orbitDist = 7.0;
+  let isDragging = false;
+  let prevShiftUp = false;
+  let prevShiftDown = false;
+
+  const switchVehicle = async (vehicleId: string): Promise<boolean> => {
+    if (isSwappingVehicle || vehicleId === hero.vehicleId) return false;
+    const entry = manifestVehicles.find((v) => v.id === vehicleId);
+    const spec = VEHICLE_SPECS_BY_ID[vehicleId];
+    if (!entry || !entry.ready || !spec) {
+      console.warn(`[Fleet] Vehicle not ready: ${vehicleId}`);
+      return false;
     }
-    const dt = smoothDt;
+    isSwappingVehicle = true;
+    try {
+      const telNow = vehicle.getTelemetry();
+      const preservePos = telNow.position.clone();
+      const preserveYaw = telNow.headingYaw;
+      const keepAbs = vehicle.absEnabled;
+      const keepTcs = vehicle.tcsEnabled;
+      const keepAuto = vehicle.autoGear;
 
-    // Clean 1-2 substep vehicle physics (>=90Hz stability, zero redundant per-substep road/camera scans!)
-    const subSteps = Math.max(1, Math.min(3, Math.ceil(dt / (1 / 90))));
-    const subDt = dt / subSteps;
-    for (let s = 0; s < subSteps; s++) {
-      state.simTime += subDt;
-      stepVehiclePhysics(
-        state,
-        input,
-        subDt,
-        world.collisionWorld,
-        world.trafficLights,
-        aiAgents,
-        physicsCallbacks,
+      const nextHero = await loadPlayableVehicle(entry, spec);
+      const oldHero = hero;
+      const oldBody = vehicle.body;
+
+      // Find exact road surface directly underneath so hot-swaps land flush at groundClearance=0 (zero air drop!)
+      let spawnRoadY = preservePos.y - (vehicle.spec.groundLift || 0.05);
+      const downRay = new RAPIER.Ray(
+        { x: preservePos.x, y: preservePos.y + 2.0, z: preservePos.z },
+        { x: 0, y: -1, z: 0 },
       );
-    }
-    // Statutory speed limit + speed/red-light cameras checked once per frame (instead of 2-6x per frame)
-    stepRoadRulesAndEnforcement(state, world.trafficLights, physicsCallbacks);
+      const downHit = rapier.world.castRayAndGetNormal(downRay, 8.0, true, undefined, undefined, oldBody.collider(0));
+      if (downHit && downHit.normal.y > 0.55) {
+        const surf = rapier.getSurface(downHit.collider.handle);
+        if (surf !== 'building' && surf !== 'barrier') {
+          spawnRoadY = preservePos.y + 2.0 - downHit.timeOfImpact;
+        }
+      }
 
-    // Update Cloudy Sky drift, World Traffic Lights/Water/Chunks, AI Traffic, Road Particles, Vehicle Visuals & Audio
-    cloudSky.updateTime(state.simTime);
-    world.updateWorld(state.simTime, state.x, state.z);
-    updateAITraffic(aiAgents, dt, world.trafficLights, state.x, state.z, state.lightPreset === 'day', state.y);
-    roadParticles.update(
-      dt,
-      state.x,
-      state.y,
-      state.z,
-      state.yaw,
-      state.vx,
-      state.vz,
-      state.slipRatio,
-      state.lightPreset === 'night',
+      scene.remove(oldHero.root);
+      oldHero.dispose();
+      rapier.world.removeRigidBody(oldBody);
+
+      hero = nextHero;
+      hero.setLightsIntensity(lightPreset === 'night', lightPreset === 'sunset');
+      scene.add(hero.root);
+
+      const nextVehicle = new RaycastVehicle(
+        rapier,
+        hero.wheelRestLocalPos,
+        new THREE.Vector3(preservePos.x, spawnRoadY, preservePos.z),
+        preserveYaw,
+        { ...spec, wheelRadius: hero.wheelRadius },
+      );
+      // Place rigid body directly at static equilibrium height (no +0.65m drop-in bounce!)
+      nextVehicle.body.setTranslation(
+        { x: preservePos.x, y: spawnRoadY + spec.groundLift, z: preservePos.z },
+        true,
+      );
+      nextVehicle.absEnabled = keepAbs;
+      nextVehicle.tcsEnabled = keepTcs;
+      nextVehicle.autoGear = keepAuto;
+      vehicle = nextVehicle;
+
+      audio.setProfile(spec.audio, spec.redlineRpm);
+      if (!spec.hasPatrolBar) patrolBar = false;
+      orbitDist = spec.massKg >= 8000 ? 15.5 : 7.0;
+      snapCamNext = true;
+      pendingHudFlush = true;
+      hudRef?.setActiveVehicle(vehicleId);
+      console.info(`[Fleet] Swapped to ${spec.name} (${spec.massKg}kg, ${spec.drivetrain})`);
+      return true;
+    } catch (err) {
+      console.error(`[Fleet] Failed to swap to ${vehicleId}:`, err);
+      return false;
+    } finally {
+      isSwappingVehicle = false;
+    }
+  };
+
+  // Control & Camera State
+  const keys: Record<string, boolean> = {};
+
+  // B029/B030/B102: Unified camera mode setter keeps buttons & KeyC 100% synced
+  const setCameraMode = (m: CameraViewMode) => {
+    camMode = m;
+    hudRef?.syncModeButtons(lightPreset, camMode);
+  };
+
+  const teleportTo = async (x: number, z: number, explicitY?: number, preferredYawDeg?: number) => {
+    const snap = roadTracker.snapToNearestRoad(x, z, explicitY, preferredYawDeg);
+    const tx = snap ? snap.x : x;
+    const ty = explicitY !== undefined ? explicitY : (snap ? snap.y : 4.5);
+    const tz = snap ? snap.z : z;
+    const tyaw = snap ? snap.yaw : (preferredYawDeg !== undefined ? (preferredYawDeg * Math.PI) / 180 : 0);
+    await streamer.ensureLoadedAt(tx, tz);
+    roadTracker.resetWrongWay();
+    vehicle.teleport(new THREE.Vector3(tx, ty, tz), tyaw);
+    traffic.respawnAround(tx, tz, tyaw);
+    lastSpawn = { x: tx, y: ty, z: tz, yaw: tyaw };
+    // B165/B207: Reset orbit angles & revert cleanly to chase cam on teleport
+    orbitYaw = 0;
+    orbitPitch = 0.16;
+    setCameraMode('chase');
+    snapCamNext = true;
+    // B193: Flush HUD synchronously so old district names never flash!
+    pendingHudFlush = true;
+  };
+
+  const syncRenderSize = () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h);
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
+    bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+  };
+
+  const hud = new DrivingHud(minimapData, roadNet.segments, {
+    onTeleportSpot: (sp: SpawnSpot) => {
+      const [wx, wz] = llToThree(sp.lat, sp.lon);
+      void teleportTo(wx, wz, sp.y, sp.yawDeg);
+    },
+    onTeleportWorld: (wx: number, wz: number) => {
+      void teleportTo(wx, wz);
+    },
+    onSelectVehicle: (vehicleId: string) => {
+      void switchVehicle(vehicleId);
+    },
+    onSetLight: applyLighting,
+    onSetCamera: setCameraMode,
+    onSetTraffic: (n) => traffic.setDensity(n),
+    onSetQuality: (q) => {
+      if (q === 'low') {
+        dpr = 0.85;
+        renderer.shadowMap.enabled = false;
+      } else if (q === 'med') {
+        dpr = 1.0;
+        renderer.shadowMap.enabled = true;
+        sunLight.shadow.mapSize.set(1024, 1024);
+        sunLight.shadow.map?.dispose();
+        sunLight.shadow.map = null;
+      } else {
+        dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        renderer.shadowMap.enabled = true;
+        sunLight.shadow.mapSize.set(2048, 2048);
+        sunLight.shadow.map?.dispose();
+        sunLight.shadow.map = null;
+      }
+      streamer.setQuality(q);
+      // B198: Apply chunk load/unload radii immediately on quality toggle!
+      const pos = vehicle.getTelemetry().position;
+      streamer.update(10, pos.x, pos.z);
+      syncRenderSize();
+    },
+    onToggleABS: () => { vehicle.absEnabled = !vehicle.absEnabled; return vehicle.absEnabled; },
+    onToggleTCS: () => { vehicle.tcsEnabled = !vehicle.tcsEnabled; return vehicle.tcsEnabled; },
+    onTogglePatrol: () => { patrolBar = !patrolBar; return patrolBar; },
+    onToggleAudio: () => audio.toggle(),
+    onToggleAutoGear: () => { vehicle.autoGear = !vehicle.autoGear; return vehicle.autoGear; },
+    onToggleHeadlights: () => { headlights = !headlights; return headlights; },
+  });
+  hudRef = hud;
+  hud.setManifestEntries(manifestVehicles);
+
+  let lastDrawCalls = 0;
+  const debugApi = {
+    switchVehicle,
+    teleportSpot: (id: string) => {
+      const sp = SPAWN_SPOTS.find((s) => s.id === id);
+      if (sp) {
+        const [wx, wz] = llToThree(sp.lat, sp.lon);
+        return teleportTo(wx, wz, sp.y, sp.yawDeg);
+      }
+    },
+    teleportWorld: (lat: number, lon: number, y?: number, yawDeg?: number) => {
+      const [wx, wz] = llToThree(lat, lon);
+      return teleportTo(wx, wz, y, yawDeg);
+    },
+    setLight: applyLighting,
+    setCamera: setCameraMode,
+    getStats: () => ({
+      fps: Math.round(fpsSmooth),
+      drawCalls: lastDrawCalls,
+      rendererCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      chunks: streamer.activeChunkCount,
+      loadedChunks: streamer.getLoadedChunkIds(),
+      lightPreset,
+      camMode,
+      activeVehicle: vehicle.spec.id,
+      telemetry: vehicle.getTelemetry(),
+    }),
+    getTrafficStats: () => traffic.getTrafficStats(),
+    getWheelStats: () => ({
+      vehicleId: hero.vehicleId,
+      wheelRadius: hero.wheelRadius,
+      wheelCount: hero.wheels.filter(Boolean).length,
+      wheels: hero.getWheelDebugState(),
+    }),
+    getFleet: () => hud.getFleetEntries(),
+    setControls: (patch: Partial<Record<string, boolean>>) => {
+      Object.assign(keys, patch);
+    },
+    setInput: (patch: Partial<Record<string, boolean>>) => {
+      Object.assign(keys, patch);
+    },
+  };
+  (window as unknown as Record<string, unknown>).__HK_SIM_DEBUG__ = debugApi;
+  (window as unknown as Record<string, unknown>).__HK_SIM__ = debugApi;
+
+  // Keyboard & Pointer Input
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (e.code === 'Space') e.preventDefault();
+    if (e.code === 'KeyC') {
+      const order: CameraViewMode[] = ['chase', 'hood', 'bumper', 'orbit'];
+      setCameraMode(order[(order.indexOf(camMode) + 1) % order.length]);
+    } else if (e.code === 'KeyN') {
+      hud.toggleFullMap();
+    } else if (e.code === 'Escape') {
+      hud.toggleFullMap(false);
+    } else if (e.code === 'KeyL') {
+      headlights = !headlights;
+    } else if (e.code === 'KeyP') {
+      patrolBar = !patrolBar;
+    } else if (e.code === 'KeyZ') {
+      sigLeft = !sigLeft; if (sigLeft) sigRight = false;
+    } else if (e.code === 'KeyX') {
+      sigRight = !sigRight; if (sigRight) sigLeft = false;
+    } else if (e.code === 'KeyM') {
+      vehicle.autoGear = !vehicle.autoGear;
+    } else if (e.code === 'KeyT') {
+      const order: LightPreset[] = ['day', 'sunset', 'night'];
+      applyLighting(order[(order.indexOf(lightPreset) + 1) % order.length]);
+    } else if (e.code === 'KeyH') {
+      audio.playHorn();
+    } else if (e.code === 'KeyR') {
+      roadTracker.resetWrongWay();
+      vehicle.teleport(new THREE.Vector3(lastSpawn.x, lastSpawn.y, lastSpawn.z), lastSpawn.yaw);
+      snapCamNext = true;
+      pendingHudFlush = true;
+    } else if (e.code.startsWith('Digit')) {
+      const num = Number(e.code.slice(5));
+      if (num >= 1 && num <= 7) {
+        const entry = manifestVehicles[num - 1];
+        if (entry?.ready) void switchVehicle(entry.id);
+      }
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) isDragging = true;
+  });
+  window.addEventListener('pointerup', () => { isDragging = false; });
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    orbitYaw -= e.movementX * 0.0055;
+    // B182: Allow lower polar angle (-0.38..0.95 rad) to inspect Tsing Ma lower truss & viaduct piers!
+    orbitPitch = Math.max(-0.38, Math.min(0.95, orbitPitch + e.movementY * 0.0045));
+  });
+  // B182: Mouse wheel zoom in Orbit (4.5..24.0m)
+  renderer.domElement.addEventListener(
+    'wheel',
+    (e) => {
+      if (camMode !== 'orbit') return;
+      e.preventDefault();
+      orbitDist = Math.max(4.5, Math.min(24.0, orbitDist + e.deltaY * 0.012));
+    },
+    { passive: false },
+  );
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    syncRenderSize();
+  });
+
+  // Hide loading overlay
+  setLoadingProgress(100, 'Ready — Hong Kong LHT Online');
+  setTimeout(() => document.getElementById('loadingOverlay')?.classList.add('hide'), 220);
+
+  // 4. Main Fixed-Timestep 120 Hz Physics + 60 FPS Render Loop
+  const FIXED_DT = 1 / 120;
+  let physAccum = 0;
+  let simTime = 0;
+  let prevTime = performance.now();
+  let fpsSmooth = 60;
+  let smoothFov = 60;
+  let prevSpeedMs = 0;
+  let smoothAccelPull = 0;
+  const smoothCamPos = new THREE.Vector3(snapped0.x, snapped0.y + 3.0, snapped0.z + 8.0);
+  const smoothLookAt = new THREE.Vector3(snapped0.x, snapped0.y + 1.0, snapped0.z);
+  const tmpCamTarget = new THREE.Vector3();
+  const tmpLookTarget = new THREE.Vector3();
+  const tmpPivot = new THREE.Vector3();
+  const tmpRayDir = new THREE.Vector3();
+  const tmpLightRight = new THREE.Vector3();
+  const tmpLightUp = new THREE.Vector3();
+  const tmpLightFwd = new THREE.Vector3();
+  const tmpWorldUp = new THREE.Vector3(0, 1, 0);
+  const tmpYAxis = new THREE.Vector3(0, 1, 0);
+
+  function frame(now: number): void {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) * 0.001));
+    prevTime = now;
+    simTime += dt;
+    fpsSmooth = fpsSmooth * 0.9 + (1 / dt) * 0.1;
+
+    // Poll keyboard + Gamepad API
+    const gp = pollGamepadControls();
+    const shiftUpKey = Boolean(keys['KeyE'] || keys['ShiftLeft']);
+    const shiftDownKey = Boolean(keys['KeyQ'] || keys['ControlLeft']);
+    const sUpEdge = (shiftUpKey && !prevShiftUp) || Boolean(gp?.shiftUp);
+    const sDnEdge = (shiftDownKey && !prevShiftDown) || Boolean(gp?.shiftDown);
+    prevShiftUp = shiftUpKey;
+    prevShiftDown = shiftDownKey;
+
+    const input = {
+      throttle: Math.max((keys['KeyW'] || keys['ArrowUp']) ? 1 : 0, gp?.throttle ?? 0),
+      brake: Math.max((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0, gp?.brake ?? 0),
+      steer: gp && Math.abs(gp.steer ?? 0) > 0.05
+        ? (gp.steer ?? 0)
+        : ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0),
+      handbrake: Boolean(keys['Space']) || Boolean(gp?.handbrake),
+      shiftUp: sUpEdge,
+      shiftDown: sDnEdge,
+    };
+
+    physAccum = Math.min(physAccum + dt, FIXED_DT * 4);
+    while (physAccum >= FIXED_DT) {
+      vehicle.step(input, FIXED_DT);
+      rapier.step(FIXED_DT);
+      physAccum -= FIXED_DT;
+    }
+
+    let tel = vehicle.getTelemetry();
+
+    // B106: Fallback safety recovery if car ever drops below road/tunnel void datum
+    if (tel.position.y < -38.0) {
+      vehicle.teleport(new THREE.Vector3(lastSpawn.x, lastSpawn.y, lastSpawn.z), lastSpawn.yaw);
+      roadTracker.resetWrongWay();
+      snapCamNext = true;
+      pendingHudFlush = true;
+      tel = vehicle.getTelemetry();
+    }
+
+    // Update hero car visual rig (with camMode & groundClearance for roof-bleed suppression + dynamic contact shadow)
+    hero.update(
+      tel.position,
+      tel.quaternion,
+      tel.steerAngle,
+      tel.wheelSpinRad,
+      tel.suspensionOffset,
+      { headlights, braking: tel.braking, reversing: tel.reversing, signalLeft: sigLeft, signalRight: sigRight, patrolBar },
+      simTime,
+      camMode,
+      tel.groundClearance,
     );
-    // Execute vehicle transform + world-matrix sync strictly AFTER physics and BEFORE camera update
-    playerRig.updateVisuals(state, dt);
-    audio.update(state, state.carType);
 
-    // Texel-snapped directional sun shadow target around player car (updates only when snapping across cell!)
-    const texelWorldSize = (shadowSpan * 2) / shadowSize;
-    const snap = Math.max(3.5, texelWorldSize * 8);
-    const sx = Math.round(state.x / snap) * snap;
-    const sz = Math.round(state.z / snap) * snap;
-    if (sx !== lastSunSnapX || sz !== lastSunSnapZ) {
-      lastSunSnapX = sx;
-      lastSunSnapZ = sz;
-      sunOffsetVec.copy(sunDir).normalize().multiplyScalar(480);
-      sunLight.position.set(sx + sunOffsetVec.x, Math.max(85, sunOffsetVec.y), sz + sunOffsetVec.z);
-      sunLight.target.position.set(sx, 0, sz);
-      sunLight.target.updateMatrixWorld();
-    }
+    // Update streaming chunks, AI traffic, particles & audio
+    streamer.update(dt, tel.position.x, tel.position.z);
+    traffic.update(
+      dt,
+      tel.position.x,
+      tel.position.z,
+      simTime,
+      lightPreset === 'night' || lightPreset === 'sunset',
+      { x: tel.position.x, y: tel.position.y, z: tel.position.z, yaw: tel.headingYaw, speedMs: tel.speedMs },
+    );
+    const road = roadTracker.query(tel.position.x, tel.position.y, tel.position.z, tel.headingYaw, tel.speedKmh, simTime);
+    if (road.cameraTriggered) audio.playCameraShutter();
+    audio.updateTelemetry(tel.rpm, tel.boostBar, tel.speedMs, tel.slipRatio);
 
-    // Strictly post-physics camera update (zero 1-frame render delay in interior & exterior modes)
-    updateCamera(dt);
-
-    // Keep sky dome centered around camera world position (works seamlessly when camera is parented to cockpit!)
-    camera.getWorldPosition(camWorldPos);
-    cloudSky.mesh.position.copy(camWorldPos);
-
-    hud.update(dt, world.buildings, world.trafficLights, aiAgents);
-
-    // Render live rear mirror pass when in Interior RHD mode
-    frameCount++;
-    const mirrorInterval = isSoftwareGPU ? 6 : 3;
-    if (state.camMode === 'interior' && frameCount % mirrorInterval === 0) {
-      renderLiveMirrors();
-    }
-
-    // Direct hardware MSAA ACES rendering in Daylight (0 post-FX passes -> ~50% lower GPU load & sharper image!);
-    // UnrealBloom EffectComposer engages automatically for Sunset & Neon Night!
-    if (isSoftwareGPU) {
-      renderer.render(scene, camera);
-      setTimeout(() => requestAnimationFrame(tick), 55);
-    } else if (state.lightPreset === 'day') {
-      renderer.render(scene, camera);
-      requestAnimationFrame(tick);
+    // Track player with soft warm night streetlamp / L0 subsea tunnel bounce fill light
+    const inSubseaTunnel = Boolean(road.tunnel && tel.position.y < 2.0);
+    nightBounceLight.position.set(
+      tel.position.x,
+      tel.position.y + (inSubseaTunnel ? 4.4 : 7.5),
+      tel.position.z,
+    );
+    const targetBounce = inSubseaTunnel
+      ? Math.max(presetBounceIntensity, lightPreset === 'night' ? 22.0 : 14.0)
+      : presetBounceIntensity;
+    if (Math.abs(nightBounceLight.intensity - targetBounce) > 0.05) {
+      nightBounceLight.intensity += (targetBounce - nightBounceLight.intensity) * Math.min(1, dt * 6.0);
     } else {
-      composer.render();
-      requestAnimationFrame(tick);
+      nightBounceLight.intensity = targetBounce;
     }
+
+    const lv = vehicle.body.linvel();
+    particles.update(dt, tel.position.x, tel.position.y, tel.position.z, tel.headingYaw, lv.x, lv.z, tel.slipRatio, lightPreset === 'night');
+
+    // B078: Texel-snapped sun shadow frustum so shadows NEVER swim as the car moves!
+    const sunDir = cloudSky.sunDirection;
+    const mapRes = sunLight.shadow.mapSize.x || 2048;
+    const texelWorldSize = (SHADOW_FRUSTUM_HALF * 2) / mapRes;
+    tmpLightFwd.copy(sunDir).normalize();
+    tmpLightRight.crossVectors(tmpWorldUp, tmpLightFwd).normalize();
+    if (tmpLightRight.lengthSq() < 1e-4) tmpLightRight.set(1, 0, 0);
+    tmpLightUp.crossVectors(tmpLightFwd, tmpLightRight).normalize();
+
+    const pR = tel.position.dot(tmpLightRight);
+    const pU = tel.position.dot(tmpLightUp);
+    const pF = tel.position.dot(tmpLightFwd);
+    const sR = Math.round(pR / texelWorldSize) * texelWorldSize;
+    const sU = Math.round(pU / texelWorldSize) * texelWorldSize;
+
+    sunLight.target.position
+      .set(0, 0, 0)
+      .addScaledVector(tmpLightRight, sR)
+      .addScaledVector(tmpLightUp, sU)
+      .addScaledVector(tmpLightFwd, pF);
+    sunLight.target.updateMatrixWorld();
+    sunLight.position.copy(sunLight.target.position).addScaledVector(tmpLightFwd, 150);
+
+    cloudSky.mesh.position.copy(tel.position);
+    cloudSky.updateTime(simTime);
+
+    // B080: Dynamic speed-based FOV (60° -> 75°), gentle accel pull-back & turn look-ahead
+    const speedFrac = Math.max(0, Math.min(1, tel.speedKmh / 220));
+    const targetFov = camMode === 'orbit' ? 58 : 60 + speedFrac * 15;
+    if (Math.abs(targetFov - smoothFov) > 0.05) {
+      smoothFov += (targetFov - smoothFov) * Math.min(1, dt * 5.0);
+      camera.fov = smoothFov;
+      camera.updateProjectionMatrix();
+    }
+
+    const longAccel = (tel.speedMs - prevSpeedMs) / dt;
+    prevSpeedMs = tel.speedMs;
+    const clampedAccel = Math.max(-14, Math.min(14, longAccel));
+    smoothAccelPull += (clampedAccel * 0.048 - smoothAccelPull) * Math.min(1, dt * 4.2);
+
+    // Camera modes (Chase / Hood / Bumper / Orbit)
+    const carQ = tel.quaternion;
+    if (camMode === 'chase') {
+      const chaseOffset = hero.anchors.chase.clone();
+      chaseOffset.z += Math.max(-0.35, Math.min(0.65, smoothAccelPull));
+      chaseOffset.applyAxisAngle(tmpYAxis, orbitYaw);
+      tmpCamTarget.copy(tel.position).add(chaseOffset.applyQuaternion(carQ));
+
+      // Gentle turn look-ahead toward steering direction
+      const lookAheadX = -tel.steerAngle * Math.min(2.4, tel.speedMs * 0.08);
+      tmpLookTarget.copy(tel.position).add(new THREE.Vector3(lookAheadX, 1.15, -3.2).applyQuaternion(carQ));
+
+      // B047: Rapier3D building/wall raycast push-in so Chase cam NEVER clips inside building walls!
+      tmpPivot.copy(tel.position).add(new THREE.Vector3(0, 1.25, 0));
+      tmpRayDir.copy(tmpCamTarget).sub(tmpPivot);
+      const rayLen = tmpRayDir.length();
+      if (rayLen > 0.5) {
+        tmpRayDir.multiplyScalar(1 / rayLen);
+        const wallRay = new RAPIER.Ray(
+          { x: tmpPivot.x, y: tmpPivot.y, z: tmpPivot.z },
+          { x: tmpRayDir.x, y: tmpRayDir.y, z: tmpRayDir.z },
+        );
+        const hit = rapier.world.castRayAndGetNormal(
+          wallRay,
+          rayLen,
+          true,
+          undefined,
+          undefined,
+          vehicle.chassisCollider,
+        );
+        if (hit && hit.timeOfImpact > 0.8) {
+          const surface = rapier.getSurface(hit.collider.handle);
+          if (surface === 'building' || surface === 'barrier') {
+            tmpCamTarget.copy(tmpPivot).addScaledVector(tmpRayDir, Math.max(1.8, hit.timeOfImpact - 0.55));
+          }
+        }
+      }
+
+      if (!isDragging) orbitYaw *= 1 - Math.min(1, dt * 3.0);
+    } else if (camMode === 'hood') {
+      tmpCamTarget.copy(tel.position).add(hero.anchors.hood.clone().applyQuaternion(carQ));
+      tmpLookTarget.copy(tel.position).add(new THREE.Vector3(0, 1.12, -25).applyQuaternion(carQ));
+    } else if (camMode === 'bumper') {
+      tmpCamTarget.copy(tel.position).add(hero.anchors.bumper.clone().applyQuaternion(carQ));
+      tmpLookTarget.copy(tel.position).add(new THREE.Vector3(0, 0.78, -28).applyQuaternion(carQ));
+    } else {
+      const dist = orbitDist;
+      tmpCamTarget.set(
+        tel.position.x + Math.sin(orbitYaw) * Math.cos(orbitPitch) * dist,
+        tel.position.y + 1.2 + Math.sin(orbitPitch) * dist,
+        tel.position.z + Math.cos(orbitYaw) * Math.cos(orbitPitch) * dist,
+      );
+      tmpLookTarget.copy(tel.position).add(new THREE.Vector3(0, 0.9, 0));
+    }
+
+    const camLerp = (snapCamNext || camMode === 'hood' || camMode === 'bumper') ? 1.0 : Math.min(1, dt * 9.5);
+    snapCamNext = false;
+    smoothCamPos.lerp(tmpCamTarget, camLerp);
+    smoothLookAt.lerp(tmpLookTarget, camLerp);
+    camera.position.copy(smoothCamPos);
+    camera.lookAt(smoothLookAt);
+
+    // Update animated Victoria Harbour water, 4-phase HK traffic signals & bridge aviation beacons
+    const inTunnel = Boolean(road.tunnel || tel.position.y < 3.6 || camera.position.y < 3.6);
+    streamer.updateVisuals(simTime, camera.position, sunDir, sceneFog.color, sceneFog.density, inTunnel);
+
+    // B076: Run selective bloom EffectComposer on BOTH sunset (Golden Hour) AND night!
+    if (lightPreset === 'night' || lightPreset === 'sunset') {
+      composer.render();
+      lastDrawCalls = lastSceneDrawCalls;
+    } else {
+      renderer.render(scene, camera);
+      lastDrawCalls = renderer.info.render.calls;
+    }
+
+    const forceHud = pendingHudFlush;
+    pendingHudFlush = false;
+    hud.update(
+      dt,
+      tel,
+      road,
+      { headlights, patrol: patrolBar, sigL: sigLeft, sigR: sigRight },
+      { fps: fpsSmooth, frameMs: dt * 1000, drawCalls: lastDrawCalls, chunks: streamer.activeChunkCount },
+      { absEnabled: vehicle.absEnabled, tcsEnabled: vehicle.tcsEnabled },
+      forceHud,
+      {
+        redlineRpm: vehicle.spec.redlineRpm,
+        maxBoostBar: vehicle.spec.maxBoostBar,
+        isElectric: vehicle.spec.isElectric,
+        gearCount: vehicle.spec.gears.length,
+      },
+    );
   }
 
-  requestAnimationFrame(tick);
+  requestAnimationFrame(frame);
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  setLoadingProgress(0, `Error: ${err instanceof Error ? err.message : String(err)}`);
+});

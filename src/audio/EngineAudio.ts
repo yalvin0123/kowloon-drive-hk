@@ -1,10 +1,11 @@
 import type { CarType, SimState } from '../types';
+import { DEFAULT_VEHICLE_SPEC, type VehicleAudioProfile } from '../data/vehicleSpecs';
 
 /**
  * Procedural Web Audio Engine Synthesizer:
  * - Nissan GT-R R35: VR38DETT Twin-Turbo V6 growl + high-frequency turbo spool whistle
- * - BMW X3 M40i: B58 Smooth Inline-6 resonant purr
- * - Tire screech bandpass noise, dual-tone HK horn, and Red-Light Camera double shutter flash
+ * - Ready for all 7 vehicle audio profiles (EV whine, LPG taxi, Diesel double-decker bus, V6 SUV/MPV)
+ * - Tire screech bandpass noise, aerodynamic wind rush, dual-tone HK horn, and camera double shutter
  */
 export class EngineAudio {
   private ctx: AudioContext | null = null;
@@ -14,10 +15,23 @@ export class EngineAudio {
   private oscHarm: OscillatorNode | null = null;
   private oscTurbo: OscillatorNode | null = null;
   private engGain: GainNode | null = null;
+  private harmGain: GainNode | null = null;
   private turboGain: GainNode | null = null;
   private screechGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
   private filter: BiquadFilterNode | null = null;
+  private profile: VehicleAudioProfile = DEFAULT_VEHICLE_SPEC.audio;
+  private maxRpm = DEFAULT_VEHICLE_SPEC.redlineRpm;
   private enabled = false;
+
+  public setProfile(profile: VehicleAudioProfile, maxRpm: number): void {
+    this.profile = profile;
+    this.maxRpm = Math.max(1000, maxRpm);
+    if (this.harmGain && this.ctx) {
+      this.harmGain.gain.setTargetAtTime(profile.harmGain, this.ctx.currentTime, 0.05);
+    }
+  }
 
   public isEnabled(): boolean {
     return this.enabled;
@@ -81,11 +95,12 @@ export class EngineAudio {
     oscHarm.type = 'square';
     oscHarm.frequency.value = 130;
     const harmGain = ctx.createGain();
-    harmGain.gain.value = 0.16;
+    harmGain.gain.value = this.profile.harmGain;
     oscHarm.connect(harmGain);
     harmGain.connect(engGain);
     oscHarm.start();
     this.oscHarm = oscHarm;
+    this.harmGain = harmGain;
 
     // Turbo spool whine
     const oscTurbo = ctx.createOscillator();
@@ -119,6 +134,19 @@ export class EngineAudio {
     screechGain.connect(master);
     noiseSrc.start();
     this.screechGain = screechGain;
+
+    // Aerodynamic speed-mapped wind rush (shares the looping noise buffer)
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 0.7;
+    const windGain = ctx.createGain();
+    windGain.gain.value = 0;
+    noiseSrc.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(master);
+    this.windFilter = windFilter;
+    this.windGain = windGain;
   }
 
   public update(state: SimState, carType: CarType): void {
@@ -148,6 +176,31 @@ export class EngineAudio {
     const speed = Math.hypot(state.vx, state.vz);
     const screech = speed > 4.5 && state.slipRatio > 0.28 ? Math.min(0.22, (state.slipRatio - 0.28) * 0.36) : 0;
     this.screechGain.gain.setTargetAtTime(screech, now, 0.04);
+  }
+
+  public updateTelemetry(rpm: number, boostBar: number, speedMs: number, slipRatio: number): void {
+    if (!this.enabled || !this.ctx || !this.oscMain || !this.oscSub || !this.oscHarm || !this.filter || !this.engGain || !this.oscTurbo || !this.turboGain || !this.screechGain) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const p = this.profile;
+    const rpmNorm = Math.max(0, Math.min(1, rpm / this.maxRpm));
+    const baseFreq = p.baseFreqHz + rpmNorm * p.freqSpanHz;
+    this.oscMain.frequency.setTargetAtTime(baseFreq, now, 0.03);
+    this.oscSub.frequency.setTargetAtTime(baseFreq * p.subRatio, now, 0.03);
+    this.oscHarm.frequency.setTargetAtTime(baseFreq * p.harmRatio, now, 0.03);
+    this.filter.frequency.setTargetAtTime(p.filterBaseHz + rpmNorm * p.filterSpanHz + boostBar * 440, now, 0.04);
+    const volScale = p.engineType === 'ev_whine' ? 0.08 + rpmNorm * 0.14 : 0.20 + rpmNorm * 0.26;
+    this.engGain.gain.setTargetAtTime(volScale, now, 0.04);
+    this.oscTurbo.frequency.setTargetAtTime(1250 + boostBar * 1950 + rpmNorm * 650, now, 0.05);
+    this.turboGain.gain.setTargetAtTime(Math.max(0, (boostBar - 0.25) * p.turboGain), now, 0.06);
+    const screech = speedMs > 4.5 && slipRatio > 0.26 ? Math.min(0.22, (slipRatio - 0.26) * 0.38) : 0;
+    this.screechGain.gain.setTargetAtTime(screech, now, 0.04);
+    if (this.windGain && this.windFilter) {
+      const spdNorm = Math.max(0, Math.min(1, (speedMs - 8) / 55));
+      this.windFilter.frequency.setTargetAtTime(340 + spdNorm * 920, now, 0.08);
+      this.windGain.gain.setTargetAtTime(spdNorm * spdNorm * p.windGain, now, 0.08);
+    }
   }
 
   public playHorn(): void {

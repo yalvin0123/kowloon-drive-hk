@@ -1,0 +1,737 @@
+{
+  "atlasSize": 2048,
+  "count": 43,
+  "signs": {
+    "Location_Gantry_Lai_Chi_Kok_Cheung_Sha_Wan.png": {
+      "category": "gantry",
+      "w": 9.5,
+      "h": 3.8,
+      "uv": [
+        0.003906,
+        0.003906,
+        0.311523,
+        0.126953
+      ],
+      "px": [
+        8,
+        8,
+        630,
+        252
+      ]
+    },
+    "Location_Gantry_Mong_Kok_Yau_Ma_Tei_Nathan_Rd.png": {
+      "category": "gantry",
+      "w": 9.5,
+      "h": 3.8,
+      "uv": [
+        0.31543,
+        0.003906,
+        0.623047,
+        0.126953
+      ],
+      "px": [
+        646,
+        8,
+        630,
+        252
+      ]
+    },
+    "Location_Gantry_Sham_Shui_Po_Prince_Edward.png": {
+      "category": "gantry",
+      "w": 9.5,
+      "h": 3.8,
+      "uv": [
+        0.626953,
+        0.003906,
+        0.93457,
+        0.126953
+      ],
+      "px": [
+        1284,
+        8,
+        630,
+        252
+      ]
+    },
+    "Location_Gantry_Sheung_Wan_Central_Shun_Tak_Route4.png": {
+      "category": "gantry",
+      "w": 10.0,
+      "h": 4.0,
+      "uv": [
+        0.003906,
+        0.130859,
+        0.311523,
+        0.253906
+      ],
+      "px": [
+        8,
+        268,
+        630,
+        252
+      ]
+    },
+    "Location_Gantry_TST_Salisbury_Canton_Rd.png": {
+      "category": "gantry",
+      "w": 9.5,
+      "h": 3.8,
+      "uv": [
+        0.31543,
+        0.130859,
+        0.623047,
+        0.253906
+      ],
+      "px": [
+        646,
+        268,
+        630,
+        252
+      ]
+    },
+    "Location_Gantry_West_Kowloon_Hwy_Route3_Route8.png": {
+      "category": "gantry",
+      "w": 11.0,
+      "h": 4.4,
+      "uv": [
+        0.626953,
+        0.130859,
+        0.93457,
+        0.253906
+      ],
+      "px": [
+        1284,
+        268,
+        630,
+        252
+      ]
+    },
+    "Location_Gantry_Yau_Ma_Tei_Waterloo_Ferry_St.png": {
+      "category": "gantry",
+      "w": 9.5,
+      "h": 3.8,
+      "uv": [
+        0.003906,
+        0.257812,
+        0.311523,
+        0.380859
+      ],
+      "px": [
+        8,
+        528,
+        630,
+        252
+      ]
+    },
+    "Location_Gantry_Mei_Foo_Route5_Kwai_Chung.png": {
+      "category": "gantry",
+      "w": 8.8,
+      "h": 4.4,
+      "uv": [
+        0.31543,
+        0.257812,
+        0.561523,
+        0.380859
+      ],
+      "px": [
+        646,
+        528,
+        504,
+        252
+      ]
+    },
+    "Location_Gantry_Sai_Ying_Pun_WHC_Connaught_Rd_W.png": {
+      "category": "gantry",
+      "w": 8.8,
+      "h": 4.4,
+      "uv": [
+        0.56543,
+        0.257812,
+        0.811523,
+        0.380859
+      ],
+      "px": [
+        1158,
+        528,
+        504,
+        252
+      ]
+    },
+    "Location_Gantry_West_Kowloon_Olympic_WHC_Route3.png": {
+      "category": "gantry",
+      "w": 9.0,
+      "h": 4.5,
+      "uv": [
+        0.003906,
+        0.384766,
+        0.25,
+        0.507812
+      ],
+      "px": [
+        8,
+        788,
+        504,
+        252
+      ]
+    },
+    "Location_Exit_9_Mei_Foo_Yellow.png": {
+      "category": "exit",
+      "w": 1.5,
+      "h": 1.0,
+      "uv": [
+        0.253906,
+        0.384766,
+        0.378906,
+        0.468262
+      ],
+      "px": [
+        520,
+        788,
+        256,
+        171
+      ]
+    },
+    "Location_Exit_9A_Lai_Chi_Kok_Yellow.png": {
+      "category": "exit",
+      "w": 1.5,
+      "h": 1.0,
+      "uv": [
+        0.382812,
+        0.384766,
+        0.507812,
+        0.468262
+      ],
+      "px": [
+        784,
+        788,
+        256,
+        171
+      ]
+    },
+    "Warning_Speed_Camera_Enforcement_HKGov.png": {
+      "category": "enforcement",
+      "w": 1.15,
+      "h": 0.8,
+      "uv": [
+        0.511719,
+        0.384766,
+        0.609375,
+        0.453125
+      ],
+      "px": [
+        1048,
+        788,
+        200,
+        140
+      ]
+    },
+    "TD01_Give_Way_Junctions.png": {
+      "category": "regulatory",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.613281,
+        0.384766,
+        0.710938,
+        0.482422
+      ],
+      "px": [
+        1256,
+        788,
+        200,
+        200
+      ]
+    },
+    "TD02_Stop_All_Intersections.png": {
+      "category": "regulatory",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.714844,
+        0.384766,
+        0.8125,
+        0.482422
+      ],
+      "px": [
+        1464,
+        788,
+        200,
+        200
+      ]
+    },
+    "TD03_Ahead_Only_OneWay.png": {
+      "category": "regulatory",
+      "w": 0.65,
+      "h": 0.65,
+      "uv": [
+        0.816406,
+        0.384766,
+        0.914062,
+        0.482422
+      ],
+      "px": [
+        1672,
+        788,
+        200,
+        200
+      ]
+    },
+    "TD04_Keep_Left_Islands.png": {
+      "category": "regulatory",
+      "w": 0.65,
+      "h": 0.65,
+      "uv": [
+        0.003906,
+        0.511719,
+        0.101562,
+        0.609375
+      ],
+      "px": [
+        8,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD05_Turn_Left_Ahead.png": {
+      "category": "regulatory",
+      "w": 0.65,
+      "h": 0.65,
+      "uv": [
+        0.105469,
+        0.511719,
+        0.203125,
+        0.609375
+      ],
+      "px": [
+        216,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD07_No_Stopping_All_Hours.png": {
+      "category": "regulatory",
+      "w": 0.6,
+      "h": 0.6,
+      "uv": [
+        0.207031,
+        0.511719,
+        0.304688,
+        0.609375
+      ],
+      "px": [
+        424,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD09_No_Entry_All_Vehicles.png": {
+      "category": "regulatory",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.308594,
+        0.511719,
+        0.40625,
+        0.609375
+      ],
+      "px": [
+        632,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD40_No_Right_Turn.png": {
+      "category": "regulatory",
+      "w": 0.65,
+      "h": 0.65,
+      "uv": [
+        0.410156,
+        0.511719,
+        0.507812,
+        0.609375
+      ],
+      "px": [
+        840,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD41_No_UTurn.png": {
+      "category": "regulatory",
+      "w": 0.65,
+      "h": 0.65,
+      "uv": [
+        0.511719,
+        0.511719,
+        0.609375,
+        0.609375
+      ],
+      "px": [
+        1048,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD52_Speed_Limit_50_Urban.png": {
+      "category": "speed",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.613281,
+        0.511719,
+        0.710938,
+        0.609375
+      ],
+      "px": [
+        1256,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD52_Speed_Limit_70_Arterial.png": {
+      "category": "speed",
+      "w": 0.85,
+      "h": 0.85,
+      "uv": [
+        0.714844,
+        0.511719,
+        0.8125,
+        0.609375
+      ],
+      "px": [
+        1464,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD52_Speed_Limit_80_Expressway.png": {
+      "category": "speed",
+      "w": 0.95,
+      "h": 0.95,
+      "uv": [
+        0.816406,
+        0.511719,
+        0.914062,
+        0.609375
+      ],
+      "px": [
+        1672,
+        1048,
+        200,
+        200
+      ]
+    },
+    "TD52_Speed_Limit_100_Highway.png": {
+      "category": "speed",
+      "w": 1.05,
+      "h": 1.05,
+      "uv": [
+        0.003906,
+        0.613281,
+        0.101562,
+        0.710938
+      ],
+      "px": [
+        8,
+        1256,
+        200,
+        200
+      ]
+    },
+    "TD70_Tunnel_Area_Start_WHC.png": {
+      "category": "tunnel",
+      "w": 1.3,
+      "h": 1.3,
+      "uv": [
+        0.105469,
+        0.613281,
+        0.230469,
+        0.738281
+      ],
+      "px": [
+        216,
+        1256,
+        256,
+        256
+      ]
+    },
+    "TD80_Expressway_Start.png": {
+      "category": "expressway",
+      "w": 1.15,
+      "h": 1.15,
+      "uv": [
+        0.234375,
+        0.613281,
+        0.359375,
+        0.738281
+      ],
+      "px": [
+        480,
+        1256,
+        256,
+        256
+      ]
+    },
+    "TD81_Expressway_End.png": {
+      "category": "expressway",
+      "w": 1.15,
+      "h": 1.15,
+      "uv": [
+        0.363281,
+        0.613281,
+        0.488281,
+        0.738281
+      ],
+      "px": [
+        744,
+        1256,
+        256,
+        256
+      ]
+    },
+    "Warning_Merge_Left_Highway.png": {
+      "category": "warning",
+      "w": 0.85,
+      "h": 0.85,
+      "uv": [
+        0.492188,
+        0.613281,
+        0.589844,
+        0.710938
+      ],
+      "px": [
+        1008,
+        1256,
+        200,
+        200
+      ]
+    },
+    "Warning_Pedestrian_Crossing_Ahead.png": {
+      "category": "warning",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.59375,
+        0.613281,
+        0.691406,
+        0.710938
+      ],
+      "px": [
+        1216,
+        1256,
+        200,
+        200
+      ]
+    },
+    "Warning_Roundabout_Ahead.png": {
+      "category": "warning",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.695312,
+        0.613281,
+        0.792969,
+        0.710938
+      ],
+      "px": [
+        1424,
+        1256,
+        200,
+        200
+      ]
+    },
+    "Warning_Sharp_Bend_Right.png": {
+      "category": "warning",
+      "w": 0.85,
+      "h": 0.85,
+      "uv": [
+        0.796875,
+        0.613281,
+        0.894531,
+        0.710938
+      ],
+      "px": [
+        1632,
+        1256,
+        200,
+        200
+      ]
+    },
+    "Warning_Traffic_Signals_Ahead.png": {
+      "category": "warning",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.898438,
+        0.613281,
+        0.996094,
+        0.710938
+      ],
+      "px": [
+        1840,
+        1256,
+        200,
+        200
+      ]
+    },
+    "Warning_Two_Way_Traffic_Ahead.png": {
+      "category": "warning",
+      "w": 0.75,
+      "h": 0.75,
+      "uv": [
+        0.003906,
+        0.742188,
+        0.101562,
+        0.839844
+      ],
+      "px": [
+        8,
+        1520,
+        200,
+        200
+      ]
+    },
+    "Route_Shield_3_West_Kowloon_Hwy_WHC.png": {
+      "category": "route",
+      "w": 0.95,
+      "h": 0.95,
+      "uv": [
+        0.105469,
+        0.742188,
+        0.203125,
+        0.839844
+      ],
+      "px": [
+        216,
+        1520,
+        200,
+        200
+      ]
+    },
+    "Route_Shield_4_Connaught_Rd_Flyover.png": {
+      "category": "route",
+      "w": 0.95,
+      "h": 0.95,
+      "uv": [
+        0.207031,
+        0.742188,
+        0.304688,
+        0.839844
+      ],
+      "px": [
+        424,
+        1520,
+        200,
+        200
+      ]
+    },
+    "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png": {
+      "category": "route",
+      "w": 0.95,
+      "h": 0.95,
+      "uv": [
+        0.308594,
+        0.742188,
+        0.40625,
+        0.839844
+      ],
+      "px": [
+        632,
+        1520,
+        200,
+        200
+      ]
+    },
+    "Route_Shield_8_Tsing_Sha_Hwy.png": {
+      "category": "route",
+      "w": 0.95,
+      "h": 0.95,
+      "uv": [
+        0.410156,
+        0.742188,
+        0.507812,
+        0.839844
+      ],
+      "px": [
+        840,
+        1520,
+        200,
+        200
+      ]
+    },
+    "TD63_Bus_Lane_Franchised_Only.png": {
+      "category": "regulatory",
+      "w": 0.91,
+      "h": 1.05,
+      "uv": [
+        0.511719,
+        0.742188,
+        0.596191,
+        0.839844
+      ],
+      "px": [
+        1048,
+        1520,
+        173,
+        200
+      ]
+    },
+    "TD10_One_Way_Traffic.png": {
+      "category": "regulatory",
+      "w": 0.62,
+      "h": 0.8,
+      "uv": [
+        0.600098,
+        0.742188,
+        0.675781,
+        0.839844
+      ],
+      "px": [
+        1229,
+        1520,
+        155,
+        200
+      ]
+    },
+    "TD26_No_Stopping_7am_12midnight_Restricted_Zone.png": {
+      "category": "regulatory",
+      "w": 0.6,
+      "h": 0.91,
+      "uv": [
+        0.679688,
+        0.742188,
+        0.743652,
+        0.839844
+      ],
+      "px": [
+        1392,
+        1520,
+        131,
+        200
+      ]
+    },
+    "TD26_No_Stopping_7am_7pm_Restricted_Zone.png": {
+      "category": "regulatory",
+      "w": 0.6,
+      "h": 0.91,
+      "uv": [
+        0.747559,
+        0.742188,
+        0.811523,
+        0.839844
+      ],
+      "px": [
+        1531,
+        1520,
+        131,
+        200
+      ]
+    }
+  }
+}

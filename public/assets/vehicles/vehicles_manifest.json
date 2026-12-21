@@ -1,0 +1,577 @@
+{
+  "schemaVersion": 2,
+  "forwardAxis": "+Z",
+  "coordinateSystem": "glTF Y-up (+X left, +Y up, +Z forward)",
+  "runtimeMount": "Mount gltf.scene inside visualPivot with rotation.y = Math.PI for -Z physics forward",
+  "vehicles": [
+    {
+      "id": "gtr_patrol",
+      "name": "2013 Nissan GT-R R35 Patrol",
+      "shortName": "GT-R R35 Patrol",
+      "category": "Sports Patrol",
+      "ready": true,
+      "milestone": 1,
+      "forwardAxis": "+Z",
+      "glbUrl": "./assets/vehicles/hero_gtr_patrol.glb",
+      "sizeMB": 1.482,
+      "primitiveCount": 14,
+      "dimensionsM": {
+        "width": 1.9993,
+        "length": 4.68,
+        "height": 1.4873
+      },
+      "wheelbaseM": 2.7813,
+      "trackWidthM": 1.5943,
+      "frontTrackWidthM": 1.5947,
+      "rearTrackWidthM": 1.594,
+      "wheelRadiusM": 0.355,
+      "wheelRadiiM": {
+        "FL": 0.3558,
+        "FR": 0.3558,
+        "RL": 0.3541,
+        "RR": 0.3541
+      },
+      "wheelHubsGltf": {
+        "FL": [
+          0.7973,
+          0.3558,
+          1.4131
+        ],
+        "FR": [
+          -0.7973,
+          0.3558,
+          1.4131
+        ],
+        "RL": [
+          0.797,
+          0.3553,
+          -1.3682
+        ],
+        "RR": [
+          -0.797,
+          0.3553,
+          -1.3682
+        ]
+      },
+      "cameraAnchorsGltf": {
+        "chase": [
+          0.0,
+          1.85,
+          -5.65
+        ],
+        "hood": [
+          0.0,
+          1.28,
+          0.65
+        ],
+        "bumper": [
+          0.0,
+          0.78,
+          2.38
+        ],
+        "orbit": [
+          0.0,
+          0.92,
+          -0.0
+        ]
+      },
+      "triCount": 81527
+    },
+    {
+      "id": "tesla_model3",
+      "name": "Tesla Model 3 Long Range",
+      "shortName": "Tesla Model 3",
+      "category": "EV Sedan",
+      "ready": true,
+      "milestone": 2,
+      "forwardAxis": "+Z",
+      "glbUrl": "./assets/vehicles/tesla_model3.glb",
+      "sizeMB": 0.439,
+      "primitiveCount": 12,
+      "dimensionsM": {
+        "width": 2.1946,
+        "length": 4.7183,
+        "height": 1.4172
+      },
+      "wheelbaseM": 2.8759,
+      "trackWidthM": 1.6715,
+      "frontTrackWidthM": 1.6714,
+      "rearTrackWidthM": 1.6716,
+      "wheelRadiusM": 0.338,
+      "wheelRadiiM": {
+        "RL": 0.341,
+        "RR": 0.341,
+        "FL": 0.3349,
+        "FR": 0.3349
+      },
+      "wheelHubsGltf": {
+        "FL": [
+          0.836,
+          0.341,
+          1.5683
+        ],
+        "FR": [
+          -0.8355,
+          0.341,
+          1.5683
+        ],
+        "RL": [
+          0.836,
+          0.341,
+          -1.3076
+        ],
+        "RR": [
+          -0.8356,
+          0.341,
+          -1.3076
+        ]
+      },
+      "cameraAnchorsGltf": {
+        "chase": [
+          0.0,
+          1.8,
+          -5.7
+        ],
+        "hood": [
+          0.0,
+          1.25,
+          0.75
+        ],
+        "bumper": [
+          0.0,
+          0.72,
+          2.42
+        ],
+        "orbit": [
+          0.0,
+          0.9,
+          -0.0
+        ]
+      },
+      "lodUrl": "./assets/vehicles/lod/tesla_model3_lod.glb",
+      "lodSizeMB": 0.104,
+      "lodPrimitiveCount": 3,
+      "triCount": 37599,
+      "lodTriCount": 5850,
+      "maxWheelHubErrorM": 0.0015,
+      "isElectric": true
+    },
+    {
+      "id": "hk_taxi",
+      "name": "HK Urban Red Taxi (Comfort)",
+      "shortName": "HK Red Taxi",
+      "category": "Taxi",
+      "ready": true,
+      "milestone": 2,
+      "forwardAxis": "+Z",
+      "glbUrl": "./assets/vehicles/hk_taxi.glb",
+      "sizeMB": 1.465,
+      "primitiveCount": 15,
+      "dimensionsM": {
+        "width": 1.998,
+        "length": 4.5922,
+        "height": 1.6012
+      },
+      "wheelbaseM": 2.6069,
+      "trackWidthM": 1.563,
+      "frontTrackWidthM": 1.5886,
+      "rearTrackWidthM": 1.5373,
+      "wheelRadiusM": 0.3253,
+      "wheelRadiiM": {
+        "FL": 0.3253,
+        "FR": 0.3253,
+        "RL": 0.3253,
+        "RR": 0.3253
+      },
+      "wheelHubsGltf": {
+        "FL": [
+          0.7943,
+          0.3253,
+          1.4907
+        ],
+        "FR": [
+          -0.7943,
+          0.3253,
+          1.4907
+        ],
+        "RL": [
+          0.7686,
+          0.3253,
+          -1.1161
+        ],
+        "RR": [
+          -0.7686,
+          0.3253,
+          -1.1161
+        ]
+      },
+      "cameraAnchorsGltf": {
+        "chase": [
+          0.0,
+          1.95,
+          -5.65
+        ],
+        "hood": [
+          0.0,
+          1.32,
+          0.55
+        ],
+        "bumper": [
+          0.0,
+          0.72,
+          2.38
+        ],
+        "orbit": [
+          0.0,
+          0.95,
+          -0.0
+        ]
+      },
+      "lodUrl": "./assets/vehicles/lod/hk_taxi_lod.glb",
+      "lodSizeMB": 0.095,
+      "lodPrimitiveCount": 3,
+      "triCount": 108674,
+      "lodTriCount": 4599,
+      "maxWheelHubErrorM": 0.0
+    },
+    {
+      "id": "hk_bus",
+      "name": "HK Double-Decker (Enviro500)",
+      "shortName": "HK Bus (E500)",
+      "category": "Double-Decker Bus",
+      "ready": true,
+      "milestone": 2,
+      "forwardAxis": "+Z",
+      "glbUrl": "./assets/vehicles/hk_bus.glb",
+      "sizeMB": 0.09,
+      "primitiveCount": 13,
+      "dimensionsM": {
+        "width": 3.3937,
+        "length": 12.0,
+        "height": 5.1652
+      },
+      "wheelbaseM": 7.1074,
+      "trackWidthM": 2.384,
+      "frontTrackWidthM": 2.384,
+      "rearTrackWidthM": 2.384,
+      "wheelRadiusM": 0.6188,
+      "wheelRadiiM": {
+        "FL": 0.6147,
+        "FR": 0.6147,
+        "ML": 0.6269,
+        "MR": 0.6269,
+        "RL": 0.6147,
+        "RR": 0.6147
+      },
+      "wheelHubsGltf": {
+        "FL": [
+          1.2086,
+          0.6147,
+          3.3778
+        ],
+        "FR": [
+          -1.1755,
+          0.6147,
+          3.3778
+        ],
+        "ML": [
+          1.1726,
+          0.6269,
+          -1.9305
+        ],
+        "MR": [
+          -1.1395,
+          0.6269,
+          -1.9305
+        ],
+        "RL": [
+          1.2086,
+          0.6147,
+          -3.7296
+        ],
+        "RR": [
+          -1.1755,
+          0.6147,
+          -3.7296
+        ]
+      },
+      "cameraAnchorsGltf": {
+        "chase": [
+          0.0,
+          5.8,
+          -14.0
+        ],
+        "hood": [
+          0.0,
+          2.35,
+          5.2
+        ],
+        "bumper": [
+          0.0,
+          1.1,
+          6.1
+        ],
+        "orbit": [
+          0.0,
+          2.3,
+          -0.0
+        ]
+      },
+      "lodUrl": "./assets/vehicles/lod/hk_bus_lod.glb",
+      "lodSizeMB": 0.083,
+      "lodPrimitiveCount": 3,
+      "triCount": 6094,
+      "lodTriCount": 4500,
+      "maxWheelHubErrorM": 0.0,
+      "axleCount": 3,
+      "hasMiddleAxle": true,
+      "isDoubleDecker": true
+    },
+    {
+      "id": "hk_bus_2",
+      "name": "HK Double-Decker 2 (Volvo B8L)",
+      "shortName": "HK Bus 2 (B8L)",
+      "category": "Double-Decker Bus",
+      "ready": true,
+      "milestone": 2,
+      "forwardAxis": "+Z",
+      "glbUrl": "./assets/vehicles/hk_bus_2.glb",
+      "sizeMB": 0.458,
+      "primitiveCount": 16,
+      "dimensionsM": {
+        "width": 2.876,
+        "length": 12.065,
+        "height": 4.8092
+      },
+      "wheelbaseM": 6.9449,
+      "trackWidthM": 2.1915,
+      "frontTrackWidthM": 2.1915,
+      "rearTrackWidthM": 2.1915,
+      "wheelRadiusM": 0.5763,
+      "wheelRadiiM": {
+        "ML": 0.5763,
+        "RL": 0.5763,
+        "FL": 0.5763,
+        "MR": 0.5763,
+        "RR": 0.5763,
+        "FR": 0.5763
+      },
+      "wheelHubsGltf": {
+        "ML": [
+          1.0957,
+          0.5763,
+          -1.9634
+        ],
+        "RL": [
+          1.0957,
+          0.5763,
+          -3.5525
+        ],
+        "FL": [
+          1.0957,
+          0.5763,
+          3.3924
+        ],
+        "MR": [
+          -1.0957,
+          0.5763,
+          -1.9634
+        ],
+        "RR": [
+          -1.0957,
+          0.5763,
+          -3.5525
+        ],
+        "FR": [
+          -1.0957,
+          0.5763,
+          3.3924
+        ]
+      },
+      "cameraAnchorsGltf": {
+        "chase": [
+          0.0,
+          5.8,
+          -14.0
+        ],
+        "hood": [
+          0.0,
+          2.15,
+          5.0
+        ],
+        "bumper": [
+          0.0,
+          1.1,
+          6.1
+        ],
+        "orbit": [
+          0.0,
+          2.3,
+          -0.0
+        ]
+      },
+      "lodUrl": "./assets/vehicles/lod/hk_bus_2_lod.glb",
+      "lodSizeMB": 0.141,
+      "lodPrimitiveCount": 3,
+      "triCount": 24164,
+      "lodTriCount": 4800,
+      "maxWheelHubErrorM": 0.0
+    },
+    {
+      "id": "toyota_fortuner",
+      "name": "Toyota Fortuner 2.8 GD-6",
+      "shortName": "Toyota Fortuner",
+      "category": "SUV",
+      "ready": true,
+      "milestone": 2,
+      "forwardAxis": "+Z",
+      "glbUrl": "./assets/vehicles/toyota_fortuner.glb",
+      "sizeMB": 1.201,
+      "primitiveCount": 12,
+      "dimensionsM": {
+        "width": 2.0716,
+        "length": 4.7939,
+        "height": 1.7936
+      },
+      "wheelbaseM": 2.7483,
+      "trackWidthM": 1.548,
+      "frontTrackWidthM": 1.542,
+      "rearTrackWidthM": 1.5539,
+      "wheelRadiusM": 0.3494,
+      "wheelRadiiM": {
+        "FL": 0.3494,
+        "FR": 0.3494,
+        "RL": 0.3494,
+        "RR": 0.3494
+      },
+      "wheelHubsGltf": {
+        "FL": [
+          0.7705,
+          0.353,
+          1.3935
+        ],
+        "FR": [
+          -0.7715,
+          0.3495,
+          1.3977
+        ],
+        "RL": [
+          0.7775,
+          0.36,
+          -1.3548
+        ],
+        "RR": [
+          -0.7765,
+          0.36,
+          -1.3508
+        ]
+      },
+      "cameraAnchorsGltf": {
+        "chase": [
+          0.0,
+          2.25,
+          -5.9
+        ],
+        "hood": [
+          0.0,
+          1.55,
+          0.55
+        ],
+        "bumper": [
+          0.0,
+          0.88,
+          2.45
+        ],
+        "orbit": [
+          0.0,
+          1.05,
+          -0.0
+        ]
+      },
+      "lodUrl": "./assets/vehicles/lod/toyota_fortuner_lod.glb",
+      "lodSizeMB": 0.135,
+      "lodPrimitiveCount": 3,
+      "triCount": 72192,
+      "lodTriCount": 5705,
+      "maxWheelHubErrorM": 0.0
+    },
+    {
+      "id": "toyota_alphard",
+      "name": "Toyota Alphard 3.5 V6",
+      "shortName": "Toyota Alphard",
+      "category": "Executive MPV",
+      "ready": true,
+      "milestone": 2,
+      "forwardAxis": "+Z",
+      "glbUrl": "./assets/vehicles/toyota_alphard.glb",
+      "sizeMB": 1.647,
+      "primitiveCount": 12,
+      "dimensionsM": {
+        "width": 3.6492,
+        "length": 4.9661,
+        "height": 2.2086
+      },
+      "wheelbaseM": 2.9713,
+      "trackWidthM": 1.5841,
+      "frontTrackWidthM": 1.5833,
+      "rearTrackWidthM": 1.585,
+      "wheelRadiusM": 0.361,
+      "wheelRadiiM": {
+        "FL": 0.3606,
+        "FR": 0.3609,
+        "RL": 0.3609,
+        "RR": 0.3615
+      },
+      "wheelHubsGltf": {
+        "FL": [
+          0.7914,
+          0.3626,
+          1.5288
+        ],
+        "FR": [
+          -0.7919,
+          0.3622,
+          1.5294
+        ],
+        "RL": [
+          0.7927,
+          0.3621,
+          -1.4425
+        ],
+        "RR": [
+          -0.7923,
+          0.3615,
+          -1.4396
+        ]
+      },
+      "cameraAnchorsGltf": {
+        "chase": [
+          0.0,
+          2.35,
+          -6.1
+        ],
+        "hood": [
+          0.0,
+          1.55,
+          0.85
+        ],
+        "bumper": [
+          0.0,
+          0.88,
+          2.52
+        ],
+        "orbit": [
+          0.0,
+          1.08,
+          -0.0
+        ]
+      },
+      "lodUrl": "./assets/vehicles/lod/toyota_alphard_lod.glb",
+      "lodSizeMB": 0.77,
+      "lodPrimitiveCount": 3,
+      "triCount": 125049,
+      "lodTriCount": 56014,
+      "maxWheelHubErrorM": 0.0
+    }
+  ]
+}

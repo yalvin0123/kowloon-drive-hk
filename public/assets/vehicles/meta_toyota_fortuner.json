@@ -1,0 +1,78 @@
+{
+  "id": "toyota_fortuner",
+  "name": "Toyota Fortuner 2.8 GD-6",
+  "shortName": "Toyota Fortuner",
+  "category": "SUV",
+  "ready": true,
+  "milestone": 2,
+  "forwardAxis": "+Z",
+  "glbUrl": "./assets/vehicles/toyota_fortuner.glb",
+  "sizeMB": 1.201,
+  "primitiveCount": 12,
+  "dimensionsM": {
+    "width": 2.0716,
+    "length": 4.7939,
+    "height": 1.7936
+  },
+  "wheelbaseM": 2.7483,
+  "trackWidthM": 1.548,
+  "frontTrackWidthM": 1.542,
+  "rearTrackWidthM": 1.5539,
+  "wheelRadiusM": 0.3494,
+  "wheelRadiiM": {
+    "FL": 0.3494,
+    "FR": 0.3494,
+    "RL": 0.3494,
+    "RR": 0.3494
+  },
+  "wheelHubsGltf": {
+    "FL": [
+      0.7705,
+      0.353,
+      1.3935
+    ],
+    "FR": [
+      -0.7715,
+      0.3495,
+      1.3977
+    ],
+    "RL": [
+      0.7775,
+      0.36,
+      -1.3548
+    ],
+    "RR": [
+      -0.7765,
+      0.36,
+      -1.3508
+    ]
+  },
+  "cameraAnchorsGltf": {
+    "chase": [
+      0.0,
+      2.25,
+      -5.9
+    ],
+    "hood": [
+      0.0,
+      1.55,
+      0.55
+    ],
+    "bumper": [
+      0.0,
+      0.88,
+      2.45
+    ],
+    "orbit": [
+      0.0,
+      1.05,
+      -0.0
+    ]
+  },
+  "lodUrl": "./assets/vehicles/lod/toyota_fortuner_lod.glb",
+  "lodSizeMB": 0.135,
+  "lodPrimitiveCount": 3,
+  "triCount": 72192,
+  "lodTriCount": 5705,
+  "maxWheelHubErrorM": 0.0
+}

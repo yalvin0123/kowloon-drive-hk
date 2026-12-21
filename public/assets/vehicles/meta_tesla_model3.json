@@ -1,0 +1,79 @@
+{
+  "id": "tesla_model3",
+  "name": "Tesla Model 3 Long Range",
+  "shortName": "Tesla Model 3",
+  "category": "EV Sedan",
+  "ready": true,
+  "milestone": 2,
+  "forwardAxis": "+Z",
+  "glbUrl": "./assets/vehicles/tesla_model3.glb",
+  "sizeMB": 0.439,
+  "primitiveCount": 12,
+  "dimensionsM": {
+    "width": 2.1946,
+    "length": 4.7183,
+    "height": 1.4172
+  },
+  "wheelbaseM": 2.8759,
+  "trackWidthM": 1.6715,
+  "frontTrackWidthM": 1.6714,
+  "rearTrackWidthM": 1.6716,
+  "wheelRadiusM": 0.338,
+  "wheelRadiiM": {
+    "RL": 0.341,
+    "RR": 0.341,
+    "FL": 0.3349,
+    "FR": 0.3349
+  },
+  "wheelHubsGltf": {
+    "FL": [
+      0.836,
+      0.341,
+      1.5683
+    ],
+    "FR": [
+      -0.8355,
+      0.341,
+      1.5683
+    ],
+    "RL": [
+      0.836,
+      0.341,
+      -1.3076
+    ],
+    "RR": [
+      -0.8356,
+      0.341,
+      -1.3076
+    ]
+  },
+  "cameraAnchorsGltf": {
+    "chase": [
+      0.0,
+      1.8,
+      -5.7
+    ],
+    "hood": [
+      0.0,
+      1.25,
+      0.75
+    ],
+    "bumper": [
+      0.0,
+      0.72,
+      2.42
+    ],
+    "orbit": [
+      0.0,
+      0.9,
+      -0.0
+    ]
+  },
+  "lodUrl": "./assets/vehicles/lod/tesla_model3_lod.glb",
+  "lodSizeMB": 0.104,
+  "lodPrimitiveCount": 3,
+  "triCount": 37599,
+  "lodTriCount": 5850,
+  "maxWheelHubErrorM": 0.0015,
+  "isElectric": true
+}

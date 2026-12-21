@@ -1,0 +1,93 @@
+{
+  "id": "hk_bus",
+  "name": "HK Double-Decker (Enviro500)",
+  "shortName": "HK Bus (E500)",
+  "category": "Double-Decker Bus",
+  "ready": true,
+  "milestone": 2,
+  "forwardAxis": "+Z",
+  "glbUrl": "./assets/vehicles/hk_bus.glb",
+  "sizeMB": 0.09,
+  "primitiveCount": 13,
+  "dimensionsM": {
+    "width": 3.3937,
+    "length": 12.0,
+    "height": 5.1652
+  },
+  "wheelbaseM": 7.1074,
+  "trackWidthM": 2.384,
+  "frontTrackWidthM": 2.384,
+  "rearTrackWidthM": 2.384,
+  "wheelRadiusM": 0.6188,
+  "wheelRadiiM": {
+    "FL": 0.6147,
+    "FR": 0.6147,
+    "ML": 0.6269,
+    "MR": 0.6269,
+    "RL": 0.6147,
+    "RR": 0.6147
+  },
+  "wheelHubsGltf": {
+    "FL": [
+      1.2086,
+      0.6147,
+      3.3778
+    ],
+    "FR": [
+      -1.1755,
+      0.6147,
+      3.3778
+    ],
+    "ML": [
+      1.1726,
+      0.6269,
+      -1.9305
+    ],
+    "MR": [
+      -1.1395,
+      0.6269,
+      -1.9305
+    ],
+    "RL": [
+      1.2086,
+      0.6147,
+      -3.7296
+    ],
+    "RR": [
+      -1.1755,
+      0.6147,
+      -3.7296
+    ]
+  },
+  "cameraAnchorsGltf": {
+    "chase": [
+      0.0,
+      5.8,
+      -14.0
+    ],
+    "hood": [
+      0.0,
+      2.35,
+      5.2
+    ],
+    "bumper": [
+      0.0,
+      1.1,
+      6.1
+    ],
+    "orbit": [
+      0.0,
+      2.3,
+      -0.0
+    ]
+  },
+  "lodUrl": "./assets/vehicles/lod/hk_bus_lod.glb",
+  "lodSizeMB": 0.083,
+  "lodPrimitiveCount": 3,
+  "triCount": 6094,
+  "lodTriCount": 4500,
+  "maxWheelHubErrorM": 0.0,
+  "axleCount": 3,
+  "hasMiddleAxle": true,
+  "isDoubleDecker": true
+}

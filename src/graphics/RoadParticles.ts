@@ -16,19 +16,20 @@ export interface RoadParticleSystem {
 }
 
 /**
- * Tiny soft circular grain sprite for subtle rear-tire road grit & dust wake at highway speeds.
+ * Soft billowing radial puff sprite for drift smoke & high-speed rear-tire wake.
  */
-function createTinyGritTexture(): THREE.CanvasTexture {
-  const S = 16;
+function createSmokePuffTexture(): THREE.CanvasTexture {
+  const S = 64;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, S, S);
-  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, 0.5, S * 0.5, S * 0.5, S * 0.48);
-  g.addColorStop(0.0, 'rgba(235, 232, 226, 0.85)');
-  g.addColorStop(0.55, 'rgba(180, 178, 174, 0.42)');
-  g.addColorStop(1.0, 'rgba(120, 120, 120, 0.0)');
+  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, 2, S * 0.5, S * 0.5, S * 0.49);
+  g.addColorStop(0.0, 'rgba(248, 246, 242, 0.72)');
+  g.addColorStop(0.35, 'rgba(225, 222, 218, 0.48)');
+  g.addColorStop(0.70, 'rgba(180, 178, 174, 0.16)');
+  g.addColorStop(1.0, 'rgba(140, 140, 140, 0.0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
   const tex = new THREE.CanvasTexture(c);
@@ -38,15 +39,17 @@ function createTinyGritTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Ultra-lightweight single-draw-call rear-tire grit & dust wake (64 tiny particles).
- * Only activates behind the rear tires at speed (> 28 km/h) or under tire slip — zero strange floating dots!
+ * Single-draw-call drift tire smoke & highway wake (96 soft puffs, 0.22–0.44m).
+ * Triggers on slipRatio > 0.16 at ANY speed (including standing burnouts!) and
+ * adopts a subtle warm headlight tint at night (B100).
  */
 export function createRoadParticleSystem(): RoadParticleSystem {
-  const WAKE_COUNT = 64;
+  const WAKE_COUNT = 96;
 
   const positions = new Float32Array(WAKE_COUNT * 3);
   const wakeVel = new Float32Array(WAKE_COUNT * 3);
   const wakeLife = new Float32Array(WAKE_COUNT);
+  const wakeMaxLife = new Float32Array(WAKE_COUNT);
 
   let seed = 90210;
   const rnd = () => {
@@ -57,6 +60,7 @@ export function createRoadParticleSystem(): RoadParticleSystem {
   for (let i = 0; i < WAKE_COUNT; i++) {
     positions[i * 3 + 1] = -999;
     wakeLife[i] = 0;
+    wakeMaxLife[i] = 0.5;
   }
 
   const geo = new THREE.BufferGeometry();
@@ -64,10 +68,13 @@ export function createRoadParticleSystem(): RoadParticleSystem {
   posAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', posAttr);
 
+  const dayColor = new THREE.Color(0xd8d6d0);
+  const nightColor = new THREE.Color(0x9b8d7a);
+
   const mat = new THREE.PointsMaterial({
-    map: createTinyGritTexture(),
-    color: 0xc2c0ba,
-    size: 0.048,
+    map: createSmokePuffTexture(),
+    color: dayColor.clone(),
+    size: 0.34, // 0.22–0.44m visual envelope with soft radial edge
     sizeAttenuation: true,
     transparent: true,
     opacity: 0.42,
@@ -94,7 +101,8 @@ export function createRoadParticleSystem(): RoadParticleSystem {
     isNight: boolean,
   ): void {
     const speed2 = vx * vx + vz * vz;
-    const emitting = speed2 > 64 || (slipRatio > 0.14 && speed2 > 16); // > ~28 km/h or drifting
+    const isDrifting = slipRatio > 0.36; // Only emit on strong drift/burnout; dial back mild TCS cornering puffs
+    const emitting = isDrifting;
 
     if (!emitting && activeCount === 0) {
       points.visible = false;
@@ -102,7 +110,12 @@ export function createRoadParticleSystem(): RoadParticleSystem {
     }
 
     points.visible = true;
-    mat.opacity = isNight ? 0.22 : 0.42;
+    mat.color.copy(isNight ? nightColor : dayColor);
+
+    // Grow puff size slightly during strong drift
+    const targetSize = 0.26 + Math.min(0.16, (slipRatio - 0.30) * 0.22);
+    mat.size += (targetSize - mat.size) * Math.min(1, dt * 6);
+    mat.opacity = isNight ? 0.20 : 0.28;
 
     const speed = Math.sqrt(speed2);
     const fx = -Math.sin(carYaw);
@@ -111,8 +124,7 @@ export function createRoadParticleSystem(): RoadParticleSystem {
     const rz = -Math.sin(carYaw);
 
     if (emitting) {
-      const speedFactor = Math.max(0, Math.min(1, (speed - 8.0) / 30.0));
-      const emitRate = speedFactor * 48 + (slipRatio > 0.14 ? slipRatio * 55 : 0);
+      const emitRate = 16 + Math.min(1.0, slipRatio) * 42;
       spawnAccum += emitRate * dt;
 
       while (spawnAccum >= 1.0) {
@@ -120,23 +132,26 @@ export function createRoadParticleSystem(): RoadParticleSystem {
         const wi = spawnCursor;
         spawnCursor = (spawnCursor + 1) % WAKE_COUNT;
         const i3 = wi * 3;
-        const side = wi % 2 === 0 ? -0.84 : 0.84;
+        const side = wi % 2 === 0 ? -0.82 : 0.82;
 
-        positions[i3] = carX - fx * 1.52 + rx * side + (rnd() - 0.5) * 0.18;
-        positions[i3 + 1] = carY + 0.03 + rnd() * 0.04;
-        positions[i3 + 2] = carZ - fz * 1.52 + rz * side + (rnd() - 0.5) * 0.18;
+        // Rear tires in world space
+        positions[i3] = carX - fx * 1.38 + rx * side + (rnd() - 0.5) * 0.22;
+        positions[i3 + 1] = carY + 0.08 + rnd() * 0.08;
+        positions[i3 + 2] = carZ - fz * 1.38 + rz * side + (rnd() - 0.5) * 0.22;
 
-        const kickBack = 1.4 + speed * 0.14 + rnd() * 1.4;
-        wakeVel[i3] = vx * 0.28 - fx * kickBack + rx * (rnd() - 0.5) * 1.1;
-        wakeVel[i3 + 1] = 0.28 + rnd() * (0.55 + speedFactor * 0.45);
-        wakeVel[i3 + 2] = vz * 0.28 - fz * kickBack + rz * (rnd() - 0.5) * 1.1;
+        const kickBack = (isDrifting ? 0.9 : 1.5) + speed * 0.10 + rnd() * 1.1;
+        wakeVel[i3] = vx * 0.22 - fx * kickBack + rx * (rnd() - 0.5) * (isDrifting ? 1.8 : 0.9);
+        wakeVel[i3 + 1] = (isDrifting ? 0.65 : 0.32) + rnd() * 0.55;
+        wakeVel[i3 + 2] = vz * 0.22 - fz * kickBack + rz * (rnd() - 0.5) * (isDrifting ? 1.8 : 0.9);
 
-        wakeLife[wi] = 0.22 + rnd() * 0.24;
+        const ml = (isDrifting ? 0.42 : 0.26) + rnd() * 0.34;
+        wakeLife[wi] = ml;
+        wakeMaxLife[wi] = ml;
       }
     }
 
     let alive = 0;
-    const drag = 1 - Math.min(0.85, dt * 3.0);
+    const drag = 1 - Math.min(0.85, dt * 2.4);
     for (let i = 0; i < WAKE_COUNT; i++) {
       const i3 = i * 3;
       if (wakeLife[i] <= 0) {
@@ -154,10 +169,11 @@ export function createRoadParticleSystem(): RoadParticleSystem {
       positions[i3 + 2] += wakeVel[i3 + 2] * dt;
       wakeVel[i3] *= drag;
       wakeVel[i3 + 2] *= drag;
-      wakeVel[i3 + 1] -= 3.6 * dt;
-      if (positions[i3 + 1] < carY + 0.015) {
-        positions[i3 + 1] = carY + 0.015;
-        wakeVel[i3 + 1] = 0;
+      // Gentle buoyancy for warm drift smoke
+      wakeVel[i3 + 1] = Math.max(-0.25, wakeVel[i3 + 1] - 0.85 * dt);
+      if (positions[i3 + 1] < carY + 0.04) {
+        positions[i3 + 1] = carY + 0.04;
+        wakeVel[i3 + 1] = Math.max(0, wakeVel[i3 + 1]);
       }
     }
     activeCount = alive;

@@ -1,4 +1,12 @@
 node_modules/
 dist/
+LandsD_3D/
+*.zip
 .DS_Store
 *.log
+.system_generated/
+assets/source/
+assets/osm/
+__pycache__/
+*.pyc
+*.blend1

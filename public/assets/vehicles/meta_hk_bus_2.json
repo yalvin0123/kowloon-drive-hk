@@ -1,0 +1,90 @@
+{
+  "id": "hk_bus_2",
+  "name": "HK Double-Decker 2 (Volvo B8L)",
+  "shortName": "HK Bus 2 (B8L)",
+  "category": "Double-Decker Bus",
+  "ready": true,
+  "milestone": 2,
+  "forwardAxis": "+Z",
+  "glbUrl": "./assets/vehicles/hk_bus_2.glb",
+  "sizeMB": 0.458,
+  "primitiveCount": 16,
+  "dimensionsM": {
+    "width": 2.876,
+    "length": 12.065,
+    "height": 4.8092
+  },
+  "wheelbaseM": 6.9449,
+  "trackWidthM": 2.1915,
+  "frontTrackWidthM": 2.1915,
+  "rearTrackWidthM": 2.1915,
+  "wheelRadiusM": 0.5763,
+  "wheelRadiiM": {
+    "ML": 0.5763,
+    "RL": 0.5763,
+    "FL": 0.5763,
+    "MR": 0.5763,
+    "RR": 0.5763,
+    "FR": 0.5763
+  },
+  "wheelHubsGltf": {
+    "ML": [
+      1.0957,
+      0.5763,
+      -1.9634
+    ],
+    "RL": [
+      1.0957,
+      0.5763,
+      -3.5525
+    ],
+    "FL": [
+      1.0957,
+      0.5763,
+      3.3924
+    ],
+    "MR": [
+      -1.0957,
+      0.5763,
+      -1.9634
+    ],
+    "RR": [
+      -1.0957,
+      0.5763,
+      -3.5525
+    ],
+    "FR": [
+      -1.0957,
+      0.5763,
+      3.3924
+    ]
+  },
+  "cameraAnchorsGltf": {
+    "chase": [
+      0.0,
+      5.8,
+      -14.0
+    ],
+    "hood": [
+      0.0,
+      2.15,
+      5.0
+    ],
+    "bumper": [
+      0.0,
+      1.1,
+      6.1
+    ],
+    "orbit": [
+      0.0,
+      2.3,
+      -0.0
+    ]
+  },
+  "lodUrl": "./assets/vehicles/lod/hk_bus_2_lod.glb",
+  "lodSizeMB": 0.141,
+  "lodPrimitiveCount": 3,
+  "triCount": 24164,
+  "lodTriCount": 4800,
+  "maxWheelHubErrorM": 0.0
+}

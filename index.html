@@ -3,142 +3,174 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Kowloon Drive HK — Three.js + TypeScript Simulator (GT-R R35 &amp; BMW X3)</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d5c38'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-weight='900' font-size='16'%3EHK%3C/text%3E%3C/svg%3E" />
-  <meta name="description" content="High-fidelity TypeScript + Three.js PBR driving simulator across Kowloon, Hong Kong (TST, West Kowloon, Jordan, Mong Kok, Sham Shui Po, Mei Foo) with physical sky IBL, 4x MSAA UnrealBloom, live mirrors, GT-R R35, BMW X3, and GLB CAD importer." />
+  <title>Hong Kong Drive 3D — GT-R R35 · Blender + Rapier3D Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a5d36'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-weight='900' font-size='15'%3EHK%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
   <div id="app"></div>
-  <div class="vignette"></div>
+  <div id="loadingOverlay">
+    <div class="load-card">
+      <div class="load-title">HONG KONG DRIVE 3D</div>
+      <div class="load-sub" id="loadingText">Initializing Rapier3D &amp; streaming Kowloon corridor...</div>
+      <div class="load-bar"><div id="loadingFill"></div></div>
+    </div>
+  </div>
   <div id="cameraFlash"></div>
-  <div id="toastBanner"></div>
-  <div id="dropOverlay">Drop a .GLB / .GLTF 3D Car Model (GT-R R35 / BMW X3) to Drive in Kowloon</div>
-  <input id="glbFileInput" type="file" accept=".glb,.gltf" style="display:none" />
 
-  <!-- Full-Screen Apple Maps Dark-Mode Hong Kong Kowloon Map Overlay (Key N or Map button) -->
+  <!-- Full-Screen Interactive HK Map Teleport Modal (Key N) -->
   <div id="fullMapOverlay">
     <div class="fullmap-card">
       <div class="fullmap-header">
         <div>
-          <span class="fullmap-title">Hong Kong · Kowloon Peninsula Map (5.7 km × 5.8 km)</span>
-          <span class="fullmap-sub">Click anywhere on the map to drive there · Press N or Esc to close</span>
+          <span class="fullmap-title">Hong Kong Corridor Map · 15.6 km × 10.4 km (22,469 Real OSM Ways)</span>
+          <span class="fullmap-sub">Click anywhere to teleport &amp; drive · Press N or Esc to close</span>
         </div>
-        <button class="seg-btn active" id="btnCloseFullMap">Close (N)</button>
+        <button class="pill-btn active" id="btnCloseFullMap">Close (N)</button>
       </div>
-      <div class="fullmap-canvas-wrap">
-        <canvas id="fullMapCanvas" width="1100" height="820"></canvas>
-      </div>
+      <canvas id="fullMapCanvas" width="1240" height="820"></canvas>
       <div class="fullmap-legend">
-        <span><i style="background:#e63946"></i> Tsuen Wan Line</span>
-        <span><i style="background:#22c55e"></i> Kwun Tong Line</span>
-        <span><i style="background:#d97706"></i> Tuen Ma Line</span>
-        <span><i style="background:#38bdf8"></i> East Rail Line</span>
-        <span><i style="background:#f59e0b"></i> Tung Chung Line</span>
-        <span><i style="background:#155346"></i> Parks</span>
-        <span><i style="background:#3b3760"></i> Buildings</span>
+        <span><i style="background:#06b6d4"></i> Route 3</span>
+        <span><i style="background:#f59e0b"></i> Route 4</span>
+        <span><i style="background:#10b981"></i> Route 5</span>
+        <span><i style="background:#8b5cf6"></i> Route 7</span>
+        <span><i style="background:#14b8a6"></i> Route 8</span>
+        <span><i style="background:#94a3b8"></i> Urban Arterials</span>
+        <span><i style="background:#ef4444"></i> MTR Stations</span>
       </div>
     </div>
   </div>
 
-  <!-- Top HUD -->
-  <div class="hud-top">
-    <div class="glass-panel street-card">
-      <div class="street-top">
-        <span class="hk-speed-badge" id="speedLimitBadge" title="Hong Kong Statutory Speed Limit">50</span>
-        <span class="hk-sign-badge urban" id="streetNameBadge">荔枝角道 Lai Chi Kok Rd</span>
-        <span class="district-tag" id="districtTag">Mei Foo · 美孚</span>
-      </div>
-      <div class="signal-row">
-        <div class="signal-indicator">
-          <span class="signal-lamp">
-            <span class="lamp-dot" id="hudLampR"></span>
-            <span class="lamp-dot" id="hudLampA"></span>
-            <span class="lamp-dot" id="hudLampG"></span>
-            <span class="lamp-arrow" id="hudLampFilter" title="Green Filter Arrow">◀</span>
-          </span>
-          <span id="signalText">Signal Ahead</span>
+  <!-- TOP HUD: Dynamic Official HK TD52 Badge + Bilingual Street/District Banner + Drawers -->
+  <header class="hud-top">
+    <div class="hud-left-top">
+      <img id="hudTd52" class="td52-sign" src="./assets/signs/TD52_Speed_Limit_50_Urban.png" alt="HK TD52 Speed Limit" />
+      <div class="glass street-banner">
+        <div class="street-main">
+          <span id="hudRouteShield" class="route-shield"></span>
+          <span id="hudRoadEn">Kwai Chung Road</span>
+          <span id="hudRoadZh" class="zh">葵涌道</span>
         </div>
-        <span id="violationCounter" style="color:rgba(235,240,248,0.74);font-variant-numeric:tabular-nums;">HK$0</span>
+        <div class="street-sub">
+          <span id="hudDistrict">Mei Foo · 美孚</span>
+          <span id="hudLayer" class="layer-chip">L2 · R5</span>
+          <span id="hudFines" class="fines-chip">Fines HK$0</span>
+        </div>
+      </div>
+      <div id="hudCamAlert" class="cam-alert">
+        <img src="./assets/signs/Warning_Speed_Camera_Enforcement_HKGov.png" alt="Speed Camera" />
+        <span>CAMERA</span>
       </div>
     </div>
 
-    <div class="toolbar">
-      <div class="glass-panel seg-group" role="group" aria-label="Vehicle">
-        <button class="seg-btn active" id="btnGTR">GT-R R35</button>
-        <button class="seg-btn" id="btnX3">BMW X3</button>
-        <button class="seg-btn" id="btnLoadGLB" title="Import any real high-poly .glb 3D car model">Load .GLB</button>
-        <button class="seg-btn" id="btnFlipGLB" style="display:none" title="Flip imported GLB 180°">Flip 180°</button>
-        <div class="divider"></div>
-        <span class="paint-dot active" id="paint0"></span>
-        <span class="paint-dot" id="paint1"></span>
-        <span class="paint-dot" id="paint2"></span>
-      </div>
+    <div id="hudWrongWay" class="wrong-way-banner">WRONG WAY · 逆線行車 (LHT)</div>
 
-      <div class="glass-panel seg-group" role="group" aria-label="Camera">
-        <button class="seg-btn active" id="btnCamOut">Outside</button>
-        <button class="seg-btn" id="btnCamIn">Interior (RHD)</button>
+    <div class="hud-right-top">
+      <div class="glass perf-pill" id="hudPerfPill" title="Live FPS &amp; active draw calls (Targets: 60 FPS, &lt;= 150 dc)">
+        <span class="perf-item"><i id="perfFpsDot" class="perf-dot ok"></i><strong id="hudFpsVal">60</strong> FPS</span>
+        <span class="perf-sep">·</span>
+        <span class="perf-item"><i id="perfDcDot" class="perf-dot ok"></i><strong id="hudDcVal">0</strong>/150 dc</span>
       </div>
+      <button class="glass pill-btn" id="btnFleetToggle">Fleet ▾</button>
+      <button class="glass pill-btn" id="btnTeleportToggle">Districts ▾</button>
+      <button class="glass pill-btn" id="btnSettingsToggle">Settings ▾</button>
+    </div>
+  </header>
 
-      <div class="glass-panel seg-group" role="group" aria-label="Lighting">
-        <button class="seg-btn active" id="btnLightDay">Daylight</button>
-        <button class="seg-btn" id="btnLightSunset">Sunset</button>
-        <button class="seg-btn" id="btnLightNight">Neon Night</button>
-      </div>
+  <!-- Collapsible 7-Vehicle Fleet Selector Drawer -->
+  <aside id="fleetDrawer" class="glass drawer fleet-drawer">
+    <div class="drawer-title">HK Vehicle Fleet (7 Vehicles · Keys 1–7)</div>
+    <div id="fleetList" class="fleet-list"></div>
+  </aside>
 
-      <div class="glass-panel seg-group" role="group" aria-label="Kowloon District">
-        <button class="seg-btn" id="btnSpotHighway">Highway</button>
-        <button class="seg-btn active" id="btnSpotMeiFoo">Mei Foo</button>
-        <button class="seg-btn" id="btnSpotLCK">Lai Chi Kok</button>
-        <button class="seg-btn" id="btnSpotCSW">Cheung Sha Wan</button>
-        <button class="seg-btn" id="btnSpotSSP">Sham Shui Po</button>
-        <button class="seg-btn" id="btnSpotPrinceEdward">Prince Edward</button>
-        <button class="seg-btn" id="btnSpotMongKok">Mong Kok</button>
-        <button class="seg-btn" id="btnSpotYauMaTei">Yau Ma Tei</button>
-        <button class="seg-btn" id="btnSpotNathan">TST Nathan</button>
-        <button class="seg-btn" id="btnSpotHarbour">Harbour</button>
-        <button class="seg-btn" id="btnSpotCanton">Canton Rd</button>
-        <button class="seg-btn" id="btnSpotWestKowloon">West Kowloon</button>
-      </div>
+  <!-- Collapsible District Teleport Drawer -->
+  <aside id="teleportDrawer" class="glass drawer teleport-drawer">
+    <div class="drawer-title">Milestone 1 Vertical Slice + All Districts (14 Spawns)</div>
+    <div id="teleportM1Row" class="tp-m1-grid"></div>
+    <div class="drawer-subtitle">All Districts &amp; Bridges</div>
+    <div id="teleportGrid" class="tp-grid"></div>
+  </aside>
 
-      <div class="glass-panel seg-group">
-        <button class="seg-btn" id="btnFullMap" title="Open Full Hong Kong Map (Key N)">Map (N)</button>
-        <button class="seg-btn" id="btnAudio">Sound: Off</button>
-        <button class="seg-btn" id="btnHelp">Keys</button>
+  <!-- Collapsible Settings & Telemetry Drawer -->
+  <aside id="settingsDrawer" class="glass drawer settings-drawer">
+    <div class="drawer-row">
+      <label>Time of Day</label>
+      <div class="seg">
+        <button class="seg-btn active" data-light="day">Day</button>
+        <button class="seg-btn" data-light="sunset">Golden</button>
+        <button class="seg-btn" data-light="night">Night</button>
       </div>
     </div>
-  </div>
-
-  <!-- Bottom HUD: Apple Maps Dark-Mode Hong Kong Kowloon Minimap + Analog Tachometer Dial -->
-  <div class="hud-bottom">
-    <div class="bottom-left">
-      <div class="osm-map-wrap" id="minimapWrap" title="Click to open Full Hong Kong Map (N)">
-        <canvas id="minimapCanvas" width="270" height="236"></canvas>
-        <div class="osm-badge">HK Kowloon · LHT</div>
-      </div>
-      <div class="glass-panel controls-hint" id="controlsHint">
-        <div><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> / Arrows Drive &nbsp;·&nbsp; <span class="kbd">Space</span> Handbrake</div>
-        <div><span class="kbd">C</span> Outside / Interior (Live Mirrors) &nbsp;·&nbsp; <span class="kbd">1</span>/<span class="kbd">2</span> GT-R / X3</div>
-        <div><span class="kbd">N</span> Full HK Map &nbsp;·&nbsp; <span class="kbd">T</span> Day/Sunset/Night &nbsp;·&nbsp; <span class="kbd">L</span> Lights &nbsp;·&nbsp; <span class="kbd">H</span> Horn</div>
-        <div><span class="kbd">M</span> Auto/Man (<span class="kbd">Q</span>/<span class="kbd">E</span>) &nbsp;·&nbsp; <span class="kbd">R</span> Reset &nbsp;·&nbsp; <span class="kbd">Z</span>/<span class="kbd">X</span> Signals</div>
+    <div class="drawer-row">
+      <label>Camera (C)</label>
+      <div class="seg">
+        <button class="seg-btn active" data-cam="chase">Chase</button>
+        <button class="seg-btn" data-cam="hood">Hood</button>
+        <button class="seg-btn" data-cam="bumper">Bumper</button>
+        <button class="seg-btn" data-cam="orbit">Orbit</button>
       </div>
     </div>
+    <div class="drawer-row">
+      <label>Quality</label>
+      <div class="seg">
+        <button class="seg-btn" data-qual="low">Low</button>
+        <button class="seg-btn" data-qual="med">Med</button>
+        <button class="seg-btn active" data-qual="high">High</button>
+      </div>
+    </div>
+    <div class="drawer-row">
+      <label>LHT Traffic: <strong id="trafficVal">36</strong></label>
+      <input id="trafficSlider" type="range" min="0" max="60" value="36" />
+    </div>
+    <div class="toggle-grid">
+      <button class="tog-btn active" id="togAbs">ABS</button>
+      <button class="tog-btn active" id="togTcs">TCS</button>
+      <button class="tog-btn active" id="togAuto">Auto DCT</button>
+      <button class="tog-btn" id="togLights">Lights (L)</button>
+      <button class="tog-btn" id="togPatrol">Patrol (P)</button>
+      <button class="tog-btn" id="togAudio">Audio</button>
+    </div>
+    <div id="hudTelemetry" class="telemetry-line">60 FPS · 16.6 ms · 0 dc · 0 chunks</div>
+    <div class="keys-mini">WASD/Arrows Drive · Space Handbrake · C Cam · N Map · M/Q/E Gear · R Reset</div>
+  </aside>
 
-    <div class="tach-wrap" id="tachWrap">
-      <canvas id="tachCanvas" width="240" height="240"></canvas>
+  <!-- BOTTOM HUD: Rotating High-Density Minimap + Forza/ETS2 Speed Cluster -->
+  <footer class="hud-bottom">
+    <div class="minimap-wrap" id="minimapWrap" title="Click or press N for full HK map">
+      <canvas id="minimapCanvas" width="260" height="220"></canvas>
+      <div class="map-district-tag" id="minimapDistrictTag">Mei Foo</div>
+      <div class="map-tag">HK LHT · N</div>
     </div>
-  </div>
 
-  <!-- Mobile Touch Controls -->
-  <div class="touch-controls">
-    <div class="touch-pad">
-      <button class="t-btn" id="touchLeft">◀</button>
-      <button class="t-btn" id="touchRight">▶</button>
+    <div class="glass speed-cluster">
+      <div class="cluster-top">
+        <div class="ind-row">
+          <span id="indSigL" class="ind-sig">◀</span>
+          <span id="indLights" class="ind-chip">HL</span>
+          <span id="indPatrol" class="ind-chip patrol">PTL</span>
+          <span id="indAbs" class="ind-chip">ABS</span>
+          <span id="indTcs" class="ind-chip">TCS</span>
+          <span id="indMode" class="ind-chip on">AT</span>
+          <span id="indSigR" class="ind-sig">▶</span>
+        </div>
+      </div>
+      <div class="cluster-main">
+        <div class="gear-box" id="hudGear">1</div>
+        <div class="speed-box">
+          <span id="hudSpeed">0</span>
+          <small>KM/H</small>
+        </div>
+      </div>
+      <div class="shift-leds" id="hudShiftLeds">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="rpm-track"><div id="hudRpmBar"></div></div>
+      <div class="boost-row">
+        <span class="boost-lbl">BOOST</span>
+        <div class="boost-track"><div id="hudBoostBar"></div></div>
+        <span id="hudBoostVal" class="boost-val">0.0</span>
+      </div>
     </div>
-    <div class="touch-pad">
-      <button class="t-btn brake" id="touchBrake">BRK</button>
-      <button class="t-btn gas" id="touchGas">GAS</button>
-    </div>
-  </div>
+  </footer>
 
   <script type="module" src="/src/main.ts"></script>
 </body>
