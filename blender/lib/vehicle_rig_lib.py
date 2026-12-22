@@ -850,10 +850,69 @@ def _classify_lod_role(mat_name: str, obj_name: str) -> str:
     return "body"
 
 
+def _exact_vertex_bbox(objs: list[bpy.types.Object]) -> tuple[Vector, Vector]:
+    """Computes exact world-space AABB from vertices (immune to stale bound_box)."""
+    mn = Vector((1e9, 1e9, 1e9))
+    mx = Vector((-1e9, -1e9, -1e9))
+    found = False
+    for o in objs:
+        if o is None or o.type != "MESH" or not o.data or len(o.data.vertices) == 0:
+            continue
+        wm = o.matrix_world
+        for v in o.data.vertices:
+            wc = wm @ v.co
+            mn.x = min(mn.x, wc.x)
+            mn.y = min(mn.y, wc.y)
+            mn.z = min(mn.z, wc.z)
+            mx.x = max(mx.x, wc.x)
+            mx.y = max(mx.y, wc.y)
+            mx.z = max(mx.z, wc.z)
+            found = True
+    if not found:
+        return Vector((0.0, 0.0, 0.0)), Vector((0.0, 0.0, 0.0))
+    return mn, mx
+
+
+def _ensure_single_uvmap(obj: bpy.types.Object) -> None:
+    """Keeps strictly ONE UV layer named 'UVMap' so joins/atlas remaps never collide."""
+    me = obj.data
+    if not me.uv_layers:
+        me.uv_layers.new(name="UVMap")
+        return
+    keep_idx = max(0, min(len(me.uv_layers) - 1, me.uv_layers.active_index))
+    keep_name = me.uv_layers[keep_idx].name
+    for uvl in list(me.uv_layers):
+        if uvl.name != keep_name:
+            me.uv_layers.remove(uvl)
+    me.uv_layers[0].name = "UVMap"
+    me.uv_layers.active_index = 0
+
+
+def _weld_vertices_for_lod(obj: bpy.types.Object, dist: float = 0.002) -> None:
+    """Welds split seam vertices so COLLAPSE decimation keeps panels watertight."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=dist)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+
+def _classify_body_subrole(mat_name: str, obj_name: str) -> str:
+    s = f"{mat_name} {obj_name}".lower()
+    if "wheel" in s or "tire" in s or "tyre" in s or "rim" in s:
+        return "wheel"
+    if "glass" in s or "window" in s:
+        return "glass"
+    if "paint" in s or "livery" in s or "body" in s or "red" in s or "silver" in s:
+        return "paint"
+    return "trim"
+
+
 def build_traffic_lod(
     root_objs: list[bpy.types.Object],
     lod_glb_path: str,
-    max_tris: int = 5000,
+    max_tris: int = 8500,
     max_tex_px: int = 512,
     draco_level: int = 6,
     image_format: str = "JPEG",
@@ -862,10 +921,10 @@ def build_traffic_lod(
     """Builds a standalone <= 3-primitive traffic LOD .glb without mutating root_objs.
 
     Exports:
-      - LOD_Body (single-material atlas of all non-emitter materials, decimated)
+      - LOD_Body (single-material atlas of all non-emitter materials, per-part welded & decimated)
       - LOD_Headlights (single mat_veh_headlight material)
       - LOD_Taillights (single mat_veh_taillight material)
-    Guaranteed: +Z glTF forward, grounded Y=0, ZERO KHR_materials_transmission, Draco level=6.
+    Guaranteed: +Z glTF forward, grounded Y=0, single UVMap per mesh, ZERO KHR_materials_transmission.
     """
     os.makedirs(os.path.dirname(os.path.abspath(lod_glb_path)), exist_ok=True)
     bpy.context.view_layer.update()
@@ -893,7 +952,6 @@ def build_traffic_lod(
     tmp_col = bpy.data.collections.new("__LOD_TEMP__")
     bpy.context.scene.collection.children.link(tmp_col)
 
-    temp_objs: list[bpy.types.Object] = []
     temp_mats: list[bpy.types.Material] = []
     temp_imgs: list[bpy.types.Image] = []
 
@@ -905,14 +963,16 @@ def build_traffic_lod(
         # Duplicate + bake world transform + split multi-material meshes into single-mat chunks
         for so in src_meshes:
             me_copy = so.data.copy()
-            me_copy.transform(so.matrix_world.copy())
-            if so.matrix_world.determinant() < 0.0:
+            wm = so.matrix_world.copy()
+            me_copy.transform(wm)
+            if wm.determinant() < 0.0:
                 bm = bmesh.new()
                 bm.from_mesh(me_copy)
                 bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
                 bm.to_mesh(me_copy)
                 bm.free()
             dup = bpy.data.objects.new(f"__lod_{so.name}", me_copy)
+            dup.matrix_world = Matrix.Identity(4)
             tmp_col.objects.link(dup)
 
             if len(dup.data.materials) > 1:
@@ -922,6 +982,7 @@ def build_traffic_lod(
                 pieces = [dup]
 
             for pc in pieces:
+                _ensure_single_uvmap(pc)
                 mat = pc.data.materials[0] if pc.data.materials else None
                 mname = mat.name if mat else ""
                 role = _classify_lod_role(mname, so.name)
@@ -931,7 +992,6 @@ def build_traffic_lod(
                     tail_parts.append(pc)
                 else:
                     body_parts.append(pc)
-                temp_objs.append(pc)
 
         # Build single-material atlas for LOD_Body so it exports as EXACTLY 1 primitive
         unique_mats: list[bpy.types.Material | None] = []
@@ -958,6 +1018,94 @@ def build_traffic_lod(
             reverse=True,
         )
 
+        # Reserve modest tri budgets for headlights/taillights and allocate body budget by role
+        light_tris = count_tris(head_parts) + count_tris(tail_parts)
+        head_budget = min(count_tris(head_parts), max(200, int(max_tris * 0.08))) if head_parts else 0
+        tail_budget = min(count_tris(tail_parts), max(200, int(max_tris * 0.08))) if tail_parts else 0
+        body_budget = max(800, max_tris - (head_budget + tail_budget if light_tris > 0 else 0))
+
+        # Per-part welding + decimation BEFORE atlas UV remapping and BEFORE joining
+        role_shares = {"paint": 0.42, "trim": 0.24, "wheel": 0.24, "glass": 0.10}
+        by_subrole: dict[str, list[tuple[bpy.types.Object, int, bool]]] = {
+            "paint": [], "trim": [], "wheel": [], "glass": []
+        }
+        for bp in body_parts:
+            m = bp.data.materials[0] if bp.data.materials else None
+            mname = m.name if m else ""
+            subrole = _classify_body_subrole(mname, bp.name)
+            has_img = (get_base_color_image(m) is not None) and ("glass" not in mname.lower()) and ("window" not in mname.lower())
+            # Weld split seam verts gently (tighter for textured parts to protect UV seams)
+            _weld_vertices_for_lod(bp, dist=0.001 if has_img else 0.0025)
+            tris = count_tris([bp])
+            by_subrole[subrole].append((bp, tris, has_img))
+
+        # Redistribute unused budget from absent roles to present roles
+        active_shares = {r: role_shares[r] for r, lst in by_subrole.items() if lst}
+        share_sum = sum(active_shares.values()) or 1.0
+        for r, lst in by_subrole.items():
+            if not lst:
+                continue
+            role_budget = max(120, int(body_budget * (active_shares[r] / share_sum)))
+            total_r_tris = sum(t for _, t, _ in lst) or 1
+            for bp, tris, _has_img in lst:
+                part_target = max(min(tris, 80), int(round(role_budget * (tris / total_r_tris))))
+                if tris > part_target:
+                    orig_mn, orig_mx = _exact_vertex_bbox([bp])
+                    pre_me = bp.data.copy()
+                    ratio = max(0.20, min(0.99, float(part_target) / float(tris)))
+                    tol = 0.03
+
+                    def _bbox_ok(mnv: Vector, mxv: Vector) -> bool:
+                        return all(
+                            mnv[i] >= orig_mn[i] - tol and mxv[i] <= orig_mx[i] + tol
+                            for i in range(3)
+                        )
+
+                    def _apply_dec(target_ratio: float) -> None:
+                        mod = bp.modifiers.new(name="DecimateLOD", type="DECIMATE")
+                        mod.decimate_type = "COLLAPSE"
+                        mod.ratio = min(0.99, target_ratio)
+                        mod.use_collapse_triangulate = True
+                        bpy.ops.object.select_all(action="DESELECT")
+                        bp.select_set(True)
+                        bpy.context.view_layer.objects.active = bp
+                        bpy.ops.object.modifier_apply(modifier=mod.name)
+
+                    _apply_dec(ratio)
+                    post_mn, post_mx = _exact_vertex_bbox([bp])
+                    if not _bbox_ok(post_mn, post_mx):
+                        old_me = bp.data
+                        bp.data = pre_me.copy()
+                        if old_me.users == 0:
+                            bpy.data.meshes.remove(old_me)
+                        _apply_dec(max(0.30, ratio * 1.8))
+                        post_mn, post_mx = _exact_vertex_bbox([bp])
+                        if not _bbox_ok(post_mn, post_mx):
+                            bm = bmesh.new()
+                            bm.from_mesh(bp.data)
+                            wm = bp.matrix_world
+                            bad_verts = [
+                                v for v in bm.verts
+                                if any(
+                                    (wm @ v.co)[i] < orig_mn[i] - tol or (wm @ v.co)[i] > orig_mx[i] + tol
+                                    for i in range(3)
+                                )
+                            ]
+                            if bad_verts:
+                                bad_faces = list({f for v in bad_verts for f in v.link_faces})
+                                if bad_faces:
+                                    bmesh.ops.delete(bm, geom=bad_faces, context="FACES")
+                                bmesh.ops.delete(bm, geom=bad_verts, context="VERTS")
+                            bm.to_mesh(bp.data)
+                            bm.free()
+                            bp.data.update()
+                    if pre_me.users == 0:
+                        bpy.data.meshes.remove(pre_me)
+                # Ensure smooth shading for clean car silhouettes and valid mesh topology
+                bp.data.validate(verbose=False)
+                for p in bp.data.polygons:
+                    p.use_smooth = True
+
         # Fast-path: if LOD_Body has 1 textured material and no others, just clone + cap tex
         atlas_size = min(512, max(128, int(max_tex_px)))
         if len(unique_mats) == 1:
@@ -970,12 +1118,14 @@ def build_traffic_lod(
                 lod_img.pixels.foreach_set(patch.ravel())
                 lod_img.pack()
                 temp_imgs.append(lod_img)
-                lod_body_mat = make_standard_mat("__mat_lod_body__", rough=0.42, metal=0.25, image=lod_img, reuse=False)
+                lod_body_mat = make_standard_mat("__mat_lod_body__", rough=0.38, metal=0.28, image=lod_img, reuse=False)
             else:
                 rgba = get_base_color_rgba(m0, (0.45, 0.45, 0.48, 1.0))
-                lod_body_mat = make_standard_mat("__mat_lod_body__", base_rgba=rgba, rough=0.42, metal=0.25, reuse=False)
+                lod_body_mat = make_standard_mat("__mat_lod_body__", base_rgba=rgba, rough=0.38, metal=0.28, reuse=False)
+            lod_body_mat.use_backface_culling = False
             temp_mats.append(lod_body_mat)
             for bp in body_parts:
+                _ensure_single_uvmap(bp)
                 set_single_material(bp, lod_body_mat)
         else:
             max_tiles = 16
@@ -1001,9 +1151,10 @@ def build_traffic_lod(
                 size=atlas_size,
                 grid_n=grid_n,
                 tiles=tiles,
-                rough=0.40,
+                rough=0.38,
                 metal=0.28,
             )
+            lod_body_mat.use_backface_culling = False
             temp_mats.append(lod_body_mat)
             for n in lod_body_mat.node_tree.nodes:
                 if n.type == "TEX_IMAGE" and n.image:
@@ -1011,9 +1162,11 @@ def build_traffic_lod(
 
             fallback_key = tiles[0][0]
             for bp in body_parts:
+                _ensure_single_uvmap(bp)
                 m = bp.data.materials[0] if bp.data.materials else None
                 key = m.name if m else "__default__"
                 tkey = mat_to_key.get(key, fallback_key)
+                # Remap single UVMap AFTER decimation so no triangle ever bleeds across tiles!
                 remap_obj_uv_to_rect(bp, rects[tkey], solid_center=mat_is_solid.get(tkey, True), wrap_per_face=True)
                 set_single_material(bp, lod_body_mat)
 
@@ -1022,12 +1175,7 @@ def build_traffic_lod(
 
         lod_body = join_objects(body_parts, "LOD_Body")
         if lod_body:
-            # Reserve modest tri budget for headlights/taillights
-            light_tris = count_tris(head_parts) + count_tris(tail_parts)
-            head_budget = min(count_tris(head_parts), max(120, int(max_tris * 0.08)))
-            tail_budget = min(count_tris(tail_parts), max(120, int(max_tris * 0.08)))
-            body_budget = max(400, max_tris - (head_budget + tail_budget if light_tris > 0 else 0))
-            decimate_mesh(lod_body, body_budget)
+            _ensure_single_uvmap(lod_body)
             set_single_material(lod_body, lod_body_mat)
             exported_objs.append(lod_body)
 
@@ -1042,11 +1190,16 @@ def build_traffic_lod(
                 alpha=1.0,
                 reuse=False,
             )
+            lod_head_mat.use_backface_culling = False
             temp_mats.append(lod_head_mat)
+            for hp in head_parts:
+                _ensure_single_uvmap(hp)
+                _weld_vertices_for_lod(hp, dist=0.001)
             lod_head = join_objects(head_parts, "LOD_Headlights")
             if lod_head:
-                if count_tris([lod_head]) > max(200, int(max_tris * 0.10)):
-                    decimate_mesh(lod_head, max(200, int(max_tris * 0.08)))
+                if head_budget > 0 and count_tris([lod_head]) > head_budget:
+                    decimate_mesh(lod_head, head_budget)
+                _ensure_single_uvmap(lod_head)
                 set_single_material(lod_head, lod_head_mat)
                 exported_objs.append(lod_head)
 
@@ -1061,17 +1214,22 @@ def build_traffic_lod(
                 alpha=1.0,
                 reuse=False,
             )
+            lod_tail_mat.use_backface_culling = False
             temp_mats.append(lod_tail_mat)
+            for tp in tail_parts:
+                _ensure_single_uvmap(tp)
+                _weld_vertices_for_lod(tp, dist=0.001)
             lod_tail = join_objects(tail_parts, "LOD_Taillights")
             if lod_tail:
-                if count_tris([lod_tail]) > max(200, int(max_tris * 0.10)):
-                    decimate_mesh(lod_tail, max(200, int(max_tris * 0.08)))
+                if tail_budget > 0 and count_tris([lod_tail]) > tail_budget:
+                    decimate_mesh(lod_tail, tail_budget)
+                _ensure_single_uvmap(lod_tail)
                 set_single_material(lod_tail, lod_tail_mat)
                 exported_objs.append(lod_tail)
 
-        # Ground LOD flush at Z = ground_z
+        # Ground LOD flush at Z = ground_z using exact vertex min.z
         bpy.context.view_layer.update()
-        mn, _mx = world_bbox(exported_objs)
+        mn, _mx = _exact_vertex_bbox(exported_objs)
         if abs(mn.z - ground_z) > 1e-4:
             lift = Matrix.Translation((0.0, 0.0, ground_z - mn.z))
             for eo in exported_objs:
@@ -1086,8 +1244,10 @@ def build_traffic_lod(
         prim_count = count_primitives(exported_objs)
         assert prim_count <= 3, f"LOD exceeded 3 primitives: {prim_count}"
 
-        # Rename internal LOD materials cleanly right before export
+        # Rename internal LOD materials cleanly right before export & validate meshes
         for eo in exported_objs:
+            eo.data.validate(verbose=False)
+            eo.data.update()
             if eo.name == "LOD_Headlights" and eo.data.materials:
                 eo.data.materials[0].name = "mat_veh_headlight"
             elif eo.name == "LOD_Taillights" and eo.data.materials:
@@ -1105,7 +1265,6 @@ def build_traffic_lod(
             use_selection=True,
         )
 
-        # Restore original material names before cleanup
         return {
             "path": lod_glb_path,
             "sizeMB": round(size_mb, 3),

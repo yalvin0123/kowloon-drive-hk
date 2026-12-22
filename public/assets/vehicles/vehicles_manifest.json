@@ -149,10 +149,10 @@
         ]
       },
       "lodUrl": "./assets/vehicles/lod/tesla_model3_lod.glb",
-      "lodSizeMB": 0.104,
+      "lodSizeMB": 0.129,
       "lodPrimitiveCount": 3,
       "triCount": 37599,
-      "lodTriCount": 5850,
+      "lodTriCount": 13030,
       "maxWheelHubErrorM": 0.0015,
       "isElectric": true
     },
@@ -489,10 +489,10 @@
         ]
       },
       "lodUrl": "./assets/vehicles/lod/toyota_fortuner_lod.glb",
-      "lodSizeMB": 0.135,
+      "lodSizeMB": 0.169,
       "lodPrimitiveCount": 3,
       "triCount": 72192,
-      "lodTriCount": 5705,
+      "lodTriCount": 17028,
       "maxWheelHubErrorM": 0.0
     },
     {

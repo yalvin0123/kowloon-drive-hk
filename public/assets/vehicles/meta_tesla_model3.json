@@ -70,10 +70,10 @@
     ]
   },
   "lodUrl": "./assets/vehicles/lod/tesla_model3_lod.glb",
-  "lodSizeMB": 0.104,
+  "lodSizeMB": 0.129,
   "lodPrimitiveCount": 3,
   "triCount": 37599,
-  "lodTriCount": 5850,
+  "lodTriCount": 13030,
   "maxWheelHubErrorM": 0.0015,
   "isElectric": true
 }

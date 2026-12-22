@@ -70,9 +70,9 @@
     ]
   },
   "lodUrl": "./assets/vehicles/lod/toyota_fortuner_lod.glb",
-  "lodSizeMB": 0.135,
+  "lodSizeMB": 0.169,
   "lodPrimitiveCount": 3,
   "triCount": 72192,
-  "lodTriCount": 5705,
+  "lodTriCount": 17028,
   "maxWheelHubErrorM": 0.0
 }
