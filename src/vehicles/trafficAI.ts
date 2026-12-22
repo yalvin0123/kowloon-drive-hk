@@ -39,6 +39,7 @@ export interface TrafficStats {
   stoppedAtRed: number;
   laneChangesCompleted: number;
   brakingCount: number;
+  spawnViolations: number;
   archetypeCounts: Record<string, number>;
   sampleSpeedsKmh: number[];
 }
@@ -99,6 +100,10 @@ const MAX_PER_ARCH = 20;
 const MIN_GAP_M = 4.2;
 const LANE_CHANGE_GAP_M = 18.0;
 const LANE_CHANGE_DURATION_S = 2.5;
+const NO_SPAWN_FWD_DIST_M = 200.0;
+const SPAWN_AHEAD_MIN_M = 220.0;
+const SPAWN_AHEAD_MAX_M = 450.0;
+const DESPAWN_DIST_M = 520.0;
 
 /**
  * Milestone 2 Instanced LHT AI Traffic System:
@@ -120,6 +125,10 @@ export class TrafficAI {
   private kinBodies: RAPIER.RigidBody[] = [];
   private lastNightState: boolean | null = null;
   private laneChangesCompleted = 0;
+  private spawnViolations = 0;
+  private readonly frustum = new THREE.Frustum();
+  private readonly projScreenMat = new THREE.Matrix4();
+  private readonly tmpSphere = new THREE.Sphere();
 
   constructor(private net: RoadNetworkData, private rapier?: RapierWorld) {
     this.group.name = 'TrafficAI_System';
@@ -355,57 +364,142 @@ export class TrafficAI {
     ag.pitch = Math.atan2(dy, horiz);
   }
 
-  public respawnAround(px: number, pz: number, _playerYaw: number): void {
+  private updateCameraFrustum(camera?: THREE.Camera): THREE.Frustum | null {
+    if (!camera) return null;
+    camera.updateMatrixWorld();
+    this.projScreenMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.projScreenMat);
+    return this.frustum;
+  }
+
+  private canSpawnAgent(
+    ag: Agent,
+    px: number,
+    py: number,
+    pz: number,
+    playerYaw: number,
+    frustum: THREE.Frustum | null,
+  ): boolean {
+    const cfg = this.archetypes[ag.archIdx];
+    const seg = ag.seg;
+    // Keep vehicle strictly inside drivable carriageway width (zero barrier spawn collision)
+    if (Math.abs(ag.laneOffsetM) + cfg.halfW > seg.width * 0.5 - 0.15) {
+      return false;
+    }
+
+    const dx = ag.x - px;
+    const dz = ag.z - pz;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 55.0) return false;
+
+    const pfx = -Math.sin(playerYaw);
+    const pfz = -Math.cos(playerYaw);
+    const fwdDot = (dx * pfx + dz * pfz) / Math.max(1e-4, dist);
+
+    // HARD BAN: never spawn < 200m ahead of the player car
+    if (dist < NO_SPAWN_FWD_DIST_M && fwdDot > 0) return false;
+
+    // HARD BAN: never spawn inside active camera sightline frustum
+    if (frustum) {
+      this.tmpSphere.set(new THREE.Vector3(ag.x, ag.y + cfg.halfH, ag.z), cfg.halfL + 3.0);
+      if (frustum.intersectsSphere(this.tmpSphere)) return false;
+    }
+
+    // Verify safe clearance from all existing AI cars on the same vertical level
+    if (Math.abs(ag.y - py) < 4.0 && dist < 12.0) return false;
+    for (const o of this.agents) {
+      if (Math.abs(o.y - ag.y) > 4.0) continue;
+      const oCfg = this.archetypes[o.archIdx];
+      const minSep = Math.max(20.0, cfg.halfL + oCfg.halfL + 10.0);
+      if (Math.hypot(o.x - ag.x, o.z - ag.z) < minSep) return false;
+    }
+    return true;
+  }
+
+  private trySpawnOne(
+    px: number,
+    py: number,
+    pz: number,
+    playerYaw: number,
+    frustum: THREE.Frustum | null,
+    randomAlongSeg: boolean,
+  ): boolean {
+    const pfx = -Math.sin(playerYaw);
+    const pfz = -Math.cos(playerYaw);
+    const aheadPool: typeof this.driveableSegs = [];
+    const fallbackPool: typeof this.driveableSegs = [];
+    for (const e of this.driveableSegs) {
+      const m = e.seg.pts[Math.floor(e.seg.pts.length * 0.5)];
+      const dx = m[0] - px;
+      const dz = m[2] - pz;
+      const d = Math.hypot(dx, dz);
+      if (d > DESPAWN_DIST_M - 30) continue;
+      const fwdDot = (dx * pfx + dz * pfz) / Math.max(1e-4, d);
+      if (d >= SPAWN_AHEAD_MIN_M && d <= SPAWN_AHEAD_MAX_M && fwdDot > 0.15) {
+        aheadPool.push(e);
+      } else if (d >= 65 && d <= 360 && (fwdDot <= 0.0 || Math.abs(fwdDot) <= 0.35)) {
+        fallbackPool.push(e);
+      }
+    }
+    if (aheadPool.length === 0 && fallbackPool.length === 0) return false;
+
+    const useAhead = aheadPool.length > 0 && (fallbackPool.length === 0 || Math.random() < 0.65);
+    const pool = useAhead ? aheadPool : fallbackPool;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const seg = pick.seg;
+    const archIdx = this.pickArchetypeIndex();
+    const cfg = this.archetypes[archIdx];
+    const dir: 1 | -1 = seg.oneWay ? 1 : (Math.random() < 0.5 ? 1 : -1);
+    const laneCount = this.getLhtLaneCount(seg);
+    // Buses bias strictly to left slow lane 0
+    const laneIdx = cfg.isBus ? 0 : Math.floor(Math.random() * laneCount);
+    const s = randomAlongSeg
+      ? 12 + Math.random() * Math.max(1, pick.total - 24)
+      : (dir === 1 ? 8 : pick.total - 8);
+    const speedLimMs = (seg.speedLimit || 50) / 3.6;
+    const baseCruise = cfg.cruiseMinMs + Math.random() * (cfg.cruiseMaxMs - cfg.cruiseMinMs);
+    const cruise = Math.min(baseCruise, speedLimMs * (cfg.isBus ? 0.85 : 0.98));
+
+    const ag: Agent = {
+      archIdx,
+      seg,
+      cumLen: pick.cum,
+      totalLen: pick.total,
+      s,
+      dir,
+      laneIdx,
+      targetLaneIdx: laneIdx,
+      laneOffsetM: this.computeLaneOffset(seg, laneIdx),
+      laneChangeTimer: 0,
+      speed: cruise * 0.72,
+      cruiseSpeed: cruise,
+      braking: false,
+      stoppedAtRed: false,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+    };
+    this.samplePose(ag);
+    if (!this.canSpawnAgent(ag, px, py, pz, playerYaw, frustum)) return false;
+
+    // Double-check invariant for debug telemetry
+    const checkD = Math.hypot(ag.x - px, ag.z - pz);
+    const checkDot = ((ag.x - px) * pfx + (ag.z - pz) * pfz) / Math.max(1e-4, checkD);
+    if (checkD < NO_SPAWN_FWD_DIST_M && checkDot > 0) this.spawnViolations++;
+
+    this.agents.push(ag);
+    return true;
+  }
+
+  public respawnAround(px: number, pz: number, playerYaw: number, camera?: THREE.Camera, py = 4.5): void {
     this.agents = [];
     this.laneChangesCompleted = 0;
-    const nearby = this.driveableSegs.filter((e) => {
-      const m = e.seg.pts[Math.floor(e.seg.pts.length * 0.5)];
-      return Math.hypot(m[0] - px, m[2] - pz) < 340;
-    });
-    if (nearby.length === 0) return;
-
-    const tries = this.targetCount * 3;
+    const frustum = this.updateCameraFrustum(camera);
+    const tries = this.targetCount * 10;
     for (let k = 0; k < tries && this.agents.length < this.targetCount; k++) {
-      const pick = nearby[Math.floor(Math.random() * nearby.length)];
-      const seg = pick.seg;
-      const archIdx = this.pickArchetypeIndex();
-      const cfg = this.archetypes[archIdx];
-      const dir: 1 | -1 = seg.oneWay ? 1 : (Math.random() < 0.5 ? 1 : -1);
-      const laneCount = this.getLhtLaneCount(seg);
-      // Buses bias strictly to left slow lane 0
-      const laneIdx = cfg.isBus ? 0 : Math.floor(Math.random() * laneCount);
-      const s = 12 + Math.random() * Math.max(1, pick.total - 24);
-      const speedLimMs = (seg.speedLimit || 50) / 3.6;
-      const baseCruise = cfg.cruiseMinMs + Math.random() * (cfg.cruiseMaxMs - cfg.cruiseMinMs);
-      const cruise = Math.min(baseCruise, speedLimMs * (cfg.isBus ? 0.85 : 0.98));
-
-      const ag: Agent = {
-        archIdx,
-        seg,
-        cumLen: pick.cum,
-        totalLen: pick.total,
-        s,
-        dir,
-        laneIdx,
-        targetLaneIdx: laneIdx,
-        laneOffsetM: this.computeLaneOffset(seg, laneIdx),
-        laneChangeTimer: 0,
-        speed: cruise * 0.72,
-        cruiseSpeed: cruise,
-        braking: false,
-        stoppedAtRed: false,
-        x: 0,
-        y: 0,
-        z: 0,
-        yaw: 0,
-        pitch: 0,
-      };
-      this.samplePose(ag);
-      if (Math.hypot(ag.x - px, ag.z - pz) < 22) continue;
-
-      const tooClose = this.agents.some((o) => Math.hypot(o.x - ag.x, o.z - ag.z) < 16);
-      if (tooClose) continue;
-      this.agents.push(ag);
+      this.trySpawnOne(px, py, pz, playerYaw, frustum, true);
     }
   }
 
@@ -430,56 +524,23 @@ export class TrafficAI {
     simTime: number,
     isNight: boolean,
     playerInfo?: { x: number; y: number; z: number; yaw: number; speedMs: number },
+    camera?: THREE.Camera,
   ): void {
+    const py = playerInfo?.y ?? 4.5;
+    const pYaw = playerInfo?.yaw ?? 0;
+    const frustum = this.updateCameraFrustum(camera);
     if (this.agents.length === 0 && this.targetCount > 0) {
-      this.respawnAround(px, pz, 0);
+      this.respawnAround(px, pz, pYaw, camera, py);
     }
 
-    // Trim or gently refill around player
+    // Trim or gently refill around player with strict 200m forward & camera-frustum no-spawn guard
     if (this.agents.length > this.targetCount) {
       this.agents.length = this.targetCount;
     }
-    this.agents = this.agents.filter((a) => Math.hypot(a.x - px, a.z - pz) < 420);
-    if (this.agents.length < this.targetCount && Math.random() < 0.08) {
-      const nearby = this.driveableSegs.filter((e) => {
-        const m = e.seg.pts[Math.floor(e.seg.pts.length * 0.5)];
-        const d = Math.hypot(m[0] - px, m[2] - pz);
-        return d > 110 && d < 320;
-      });
-      if (nearby.length > 0) {
-        const pick = nearby[Math.floor(Math.random() * nearby.length)];
-        const seg = pick.seg;
-        const archIdx = this.pickArchetypeIndex();
-        const cfg = this.archetypes[archIdx];
-        const dir: 1 | -1 = seg.oneWay ? 1 : (Math.random() < 0.5 ? 1 : -1);
-        const laneCount = this.getLhtLaneCount(seg);
-        const laneIdx = cfg.isBus ? 0 : Math.floor(Math.random() * laneCount);
-        const speedLimMs = (seg.speedLimit || 50) / 3.6;
-        const cruise = Math.min(cfg.cruiseMinMs + Math.random() * (cfg.cruiseMaxMs - cfg.cruiseMinMs), speedLimMs * (cfg.isBus ? 0.85 : 0.98));
-        const ag: Agent = {
-          archIdx,
-          seg,
-          cumLen: pick.cum,
-          totalLen: pick.total,
-          s: dir === 1 ? 8 : pick.total - 8,
-          dir,
-          laneIdx,
-          targetLaneIdx: laneIdx,
-          laneOffsetM: this.computeLaneOffset(seg, laneIdx),
-          laneChangeTimer: 0,
-          speed: cruise * 0.65,
-          cruiseSpeed: cruise,
-          braking: false,
-          stoppedAtRed: false,
-          x: 0,
-          y: 0,
-          z: 0,
-          yaw: 0,
-          pitch: 0,
-        };
-        this.samplePose(ag);
-        const tooClose = this.agents.some((o) => Math.hypot(o.x - ag.x, o.z - ag.z) < 16);
-        if (!tooClose) this.agents.push(ag);
+    this.agents = this.agents.filter((a) => Math.hypot(a.x - px, a.z - pz) < DESPAWN_DIST_M);
+    if (this.agents.length < this.targetCount && Math.random() < 0.25) {
+      for (let t = 0; t < 4 && this.agents.length < this.targetCount; t++) {
+        if (this.trySpawnOne(px, py, pz, pYaw, frustum, false)) break;
       }
     }
 
@@ -682,6 +743,7 @@ export class TrafficAI {
       stoppedAtRed,
       laneChangesCompleted: this.laneChangesCompleted,
       brakingCount,
+      spawnViolations: this.spawnViolations,
       archetypeCounts,
       sampleSpeedsKmh,
     };

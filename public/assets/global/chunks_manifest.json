@@ -10,7 +10,7 @@
     "west": 114.047,
     "east": 114.199
   },
-  "totalSegments": 21151,
+  "totalSegments": 21148,
   "chunkCount": 13,
   "chunks": [
     {
@@ -29,7 +29,7 @@
       "buildingDrawCalls": 5,
       "buildingDraco": true,
       "roadSegments": 370,
-      "signCount": 162,
+      "signCount": 161,
       "signalCount": 0,
       "files": {
         "roads": "./assets/chunks/mei_foo/roads_mei_foo.glb",
@@ -39,9 +39,9 @@
         "signsJson": "./assets/chunks/mei_foo/signs_mei_foo.json"
       },
       "sizeMB": {
-        "roads": 0.69,
+        "roads": 0.82,
         "buildings": 1.65,
-        "colliders": 0.14,
+        "colliders": 0.22,
         "signs": 0.72
       }
     },
@@ -61,8 +61,8 @@
       "buildingDrawCalls": 6,
       "buildingDraco": true,
       "roadSegments": 1410,
-      "signCount": 137,
-      "signalCount": 70,
+      "signCount": 129,
+      "signalCount": 68,
       "files": {
         "roads": "./assets/chunks/west_kowloon/roads_west_kowloon.glb",
         "buildings": "./assets/chunks/west_kowloon/buildings_west_kowloon.glb",
@@ -71,9 +71,9 @@
         "signsJson": "./assets/chunks/west_kowloon/signs_west_kowloon.json"
       },
       "sizeMB": {
-        "roads": 1.15,
+        "roads": 1.41,
         "buildings": 5.1,
-        "colliders": 0.56,
+        "colliders": 0.68,
         "signs": 0.78
       }
     },
@@ -103,9 +103,9 @@
         "signsJson": "./assets/chunks/lai_chi_kok/signs_lai_chi_kok.json"
       },
       "sizeMB": {
-        "roads": 0.77,
+        "roads": 0.93,
         "buildings": 2.98,
-        "colliders": 0.2,
+        "colliders": 0.27,
         "signs": 0.73
       }
     },
@@ -125,7 +125,7 @@
       "buildingDrawCalls": 6,
       "buildingDraco": true,
       "roadSegments": 682,
-      "signCount": 176,
+      "signCount": 171,
       "signalCount": 36,
       "files": {
         "roads": "./assets/chunks/cheung_sha_wan/roads_cheung_sha_wan.glb",
@@ -135,9 +135,9 @@
         "signsJson": "./assets/chunks/cheung_sha_wan/signs_cheung_sha_wan.json"
       },
       "sizeMB": {
-        "roads": 0.92,
+        "roads": 1.1,
         "buildings": 5.83,
-        "colliders": 0.32,
+        "colliders": 0.41,
         "signs": 0.77
       }
     },
@@ -157,7 +157,7 @@
       "buildingDrawCalls": 6,
       "buildingDraco": true,
       "roadSegments": 584,
-      "signCount": 102,
+      "signCount": 100,
       "signalCount": 34,
       "files": {
         "roads": "./assets/chunks/sham_shui_po/roads_sham_shui_po.glb",
@@ -167,9 +167,9 @@
         "signsJson": "./assets/chunks/sham_shui_po/signs_sham_shui_po.json"
       },
       "sizeMB": {
-        "roads": 0.8,
+        "roads": 0.83,
         "buildings": 7.45,
-        "colliders": 0.45,
+        "colliders": 0.48,
         "signs": 0.75
       }
     },
@@ -189,8 +189,8 @@
       "buildingDrawCalls": 6,
       "buildingDraco": true,
       "roadSegments": 712,
-      "signCount": 93,
-      "signalCount": 99,
+      "signCount": 89,
+      "signalCount": 98,
       "files": {
         "roads": "./assets/chunks/prince_edward/roads_prince_edward.glb",
         "buildings": "./assets/chunks/prince_edward/buildings_prince_edward.glb",
@@ -199,9 +199,9 @@
         "signsJson": "./assets/chunks/prince_edward/signs_prince_edward.json"
       },
       "sizeMB": {
-        "roads": 0.88,
+        "roads": 0.98,
         "buildings": 10.51,
-        "colliders": 0.52,
+        "colliders": 0.57,
         "signs": 0.81
       }
     },
@@ -222,7 +222,7 @@
       "buildingDraco": true,
       "roadSegments": 585,
       "signCount": 85,
-      "signalCount": 77,
+      "signalCount": 76,
       "files": {
         "roads": "./assets/chunks/mong_kok/roads_mong_kok.glb",
         "buildings": "./assets/chunks/mong_kok/buildings_mong_kok.glb",
@@ -231,9 +231,9 @@
         "signsJson": "./assets/chunks/mong_kok/signs_mong_kok.json"
       },
       "sizeMB": {
-        "roads": 0.74,
+        "roads": 0.82,
         "buildings": 10.28,
-        "colliders": 0.55,
+        "colliders": 0.6,
         "signs": 0.79
       }
     },
@@ -254,7 +254,7 @@
       "buildingDraco": true,
       "roadSegments": 892,
       "signCount": 110,
-      "signalCount": 76,
+      "signalCount": 75,
       "files": {
         "roads": "./assets/chunks/yau_ma_tei/roads_yau_ma_tei.glb",
         "buildings": "./assets/chunks/yau_ma_tei/buildings_yau_ma_tei.glb",
@@ -263,9 +263,9 @@
         "signsJson": "./assets/chunks/yau_ma_tei/signs_yau_ma_tei.json"
       },
       "sizeMB": {
-        "roads": 1.0,
+        "roads": 1.22,
         "buildings": 4.94,
-        "colliders": 0.71,
+        "colliders": 0.81,
         "signs": 0.79
       }
     },
@@ -285,8 +285,8 @@
       "buildingDrawCalls": 5,
       "buildingDraco": true,
       "roadSegments": 976,
-      "signCount": 131,
-      "signalCount": 33,
+      "signCount": 118,
+      "signalCount": 34,
       "files": {
         "roads": "./assets/chunks/tst/roads_tst.glb",
         "buildings": "./assets/chunks/tst/buildings_tst.glb",
@@ -295,9 +295,9 @@
         "signsJson": "./assets/chunks/tst/signs_tst.json"
       },
       "sizeMB": {
-        "roads": 0.83,
+        "roads": 0.95,
         "buildings": 4.87,
-        "colliders": 0.58,
+        "colliders": 0.64,
         "signs": 0.75
       }
     },
@@ -316,9 +316,9 @@
       "buildingCount": 221,
       "buildingDrawCalls": 5,
       "buildingDraco": true,
-      "roadSegments": 757,
-      "signCount": 72,
-      "signalCount": 24,
+      "roadSegments": 755,
+      "signCount": 63,
+      "signalCount": 25,
       "files": {
         "roads": "./assets/chunks/sai_ying_pun/roads_sai_ying_pun.glb",
         "buildings": "./assets/chunks/sai_ying_pun/buildings_sai_ying_pun.glb",
@@ -327,9 +327,9 @@
         "signsJson": "./assets/chunks/sai_ying_pun/signs_sai_ying_pun.json"
       },
       "sizeMB": {
-        "roads": 0.88,
+        "roads": 1.16,
         "buildings": 2.25,
-        "colliders": 0.3,
+        "colliders": 0.4,
         "signs": 0.73
       }
     },
@@ -349,7 +349,7 @@
       "buildingDrawCalls": 5,
       "buildingDraco": true,
       "roadSegments": 1057,
-      "signCount": 109,
+      "signCount": 105,
       "signalCount": 25,
       "files": {
         "roads": "./assets/chunks/sheung_wan/roads_sheung_wan.glb",
@@ -359,9 +359,9 @@
         "signsJson": "./assets/chunks/sheung_wan/signs_sheung_wan.json"
       },
       "sizeMB": {
-        "roads": 0.87,
+        "roads": 0.98,
         "buildings": 5.52,
-        "colliders": 0.54,
+        "colliders": 0.59,
         "signs": 0.74
       }
     },
@@ -380,9 +380,9 @@
       "buildingCount": 1400,
       "buildingDrawCalls": 6,
       "buildingDraco": true,
-      "roadSegments": 8478,
-      "signCount": 124,
-      "signalCount": 104,
+      "roadSegments": 8477,
+      "signCount": 118,
+      "signalCount": 103,
       "files": {
         "roads": "./assets/chunks/highway_kowloon_whc/roads_highway_kowloon_whc.glb",
         "buildings": "./assets/chunks/highway_kowloon_whc/buildings_highway_kowloon_whc.glb",
@@ -391,9 +391,9 @@
         "signsJson": "./assets/chunks/highway_kowloon_whc/signs_highway_kowloon_whc.json"
       },
       "sizeMB": {
-        "roads": 3.95,
+        "roads": 5.8,
         "buildings": 5.29,
-        "colliders": 1.64,
+        "colliders": 2.43,
         "signs": 0.8
       }
     },
@@ -413,8 +413,8 @@
       "buildingDrawCalls": 8,
       "buildingDraco": true,
       "roadSegments": 4189,
-      "signCount": 77,
-      "signalCount": 79,
+      "signCount": 72,
+      "signalCount": 80,
       "files": {
         "roads": "./assets/chunks/highway_tsing_yi/roads_highway_tsing_yi.glb",
         "buildings": "./assets/chunks/highway_tsing_yi/buildings_highway_tsing_yi.glb",
@@ -423,9 +423,9 @@
         "signsJson": "./assets/chunks/highway_tsing_yi/signs_highway_tsing_yi.json"
       },
       "sizeMB": {
-        "roads": 3.14,
+        "roads": 4.31,
         "buildings": 2.2,
-        "colliders": 1.06,
+        "colliders": 1.55,
         "signs": 0.78
       }
     }

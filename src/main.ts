@@ -446,7 +446,7 @@ async function main(): Promise<void> {
     await streamer.ensureLoadedAt(tx, tz);
     roadTracker.resetWrongWay();
     vehicle.teleport(new THREE.Vector3(tx, ty, tz), tyaw);
-    traffic.respawnAround(tx, tz, tyaw);
+    traffic.respawnAround(tx, tz, tyaw, camera, ty);
     lastSpawn = { x: tx, y: ty, z: tz, yaw: tyaw };
     // B165/B207: Reset orbit angles & revert cleanly to chase cam on teleport
     orbitYaw = 0;
@@ -720,6 +720,7 @@ async function main(): Promise<void> {
       simTime,
       lightPreset === 'night' || lightPreset === 'sunset',
       { x: tel.position.x, y: tel.position.y, z: tel.position.z, yaw: tel.headingYaw, speedMs: tel.speedMs },
+      camera,
     );
     const road = roadTracker.query(tel.position.x, tel.position.y, tel.position.z, tel.headingYaw, tel.speedKmh, simTime);
     if (road.cameraTriggered) audio.playCameraShutter();

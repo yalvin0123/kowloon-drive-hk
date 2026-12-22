@@ -14,7 +14,7 @@ from lib.config import CHUNK_IDS, MASTER_BOUNDS, PUBLIC_GLOBAL, OSM_DIR, chunk_d
 from lib.projection import setup_metric_scene, wgs84_to_blender
 
 URBAN_CHUNKS = [c for c in CHUNK_IDS if not c.startswith("highway_")]
-FOCUS_CHUNKS = ("mei_foo", "lai_chi_kok", "west_kowloon")
+FOCUS_CHUNKS = ("mei_foo", "lai_chi_kok", "west_kowloon", "sai_ying_pun", "sheung_wan", "highway_kowloon_whc")
 
 
 def _pip(x: float, y: float, ring) -> bool:
@@ -118,9 +118,10 @@ def count_tjunction_drops(net: dict) -> tuple[int, float]:
                             continue
                         if (vx - p[0]) ** 2 + (vz - p[2]) ** 2 <= 0.35 ** 2:
                             dy = abs(vy - p[1])
-                            if dy > max_dy:
-                                max_dy = dy
-                            if dy > 0.5:
+                            # Ignore legal multi-level grade-separated overpasses (dy >= 5.1m)
+                            if 0.5 < dy < 5.1:
+                                if dy > max_dy:
+                                    max_dy = dy
                                 drops += 1
     return drops, max_dy
 
@@ -534,10 +535,45 @@ def main():
     print(f"  [T_JUNCTIONS] drops(dy>0.5m,<=0.35m)={tjs} max_dy={tj_max:.2f}m")
     assert tjs == 0, f"Found {tjs} T-junction drops (max_dy={tj_max:.2f}m)!"
 
-    # Check 0 extreme grades (> 10%)
-    steep, worst_g = count_extreme_grades(net, 0.10)
-    print(f"  [GRADES] spans(>10%)={steep} max_grade={worst_g*100:.2f}%")
-    assert steep == 0, f"Found {steep} spans exceeding 10% grade (max={worst_g*100:.2f}%)!"
+    # Check 0 steep grades (> 8.0%)
+    steep, worst_g = count_extreme_grades(net, 0.08)
+    print(f"  [GRADES] spans(>8%)={steep} max_grade={worst_g*100:.2f}%")
+    assert steep == 0, f"Found {steep} spans exceeding 8.0% grade (max={worst_g*100:.2f}%)!"
+
+    # Check 0 bridge piers intruding into lower carriageway envelopes across focus chunks
+    pier_hits = []
+    p_cell = 64.0
+    low_grid: dict[tuple[int, int], list[tuple[float, float, float, float, float, float, float]]] = {}
+    for s in net["segments"]:
+        pts = s["pts"]
+        hw = float(s["width"]) * 0.5 + 0.45
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            ax, ay, az = a[0], -a[2], a[1]
+            bx, by, bz = b[0], -b[2], b[1]
+            ent = (ax, ay, az, bx, by, bz, hw)
+            for cx in range(int(math.floor((min(ax, bx) - hw) / p_cell)), int(math.floor((max(ax, bx) + hw) / p_cell)) + 1):
+                for cy in range(int(math.floor((min(ay, by) - hw) / p_cell)), int(math.floor((max(ay, by) + hw) / p_cell)) + 1):
+                    low_grid.setdefault((cx, cy), []).append(ent)
+    for cid in FOCUS_CHUNKS:
+        pp = os.path.join(OSM_DIR, f"piers_{cid}.json")
+        if not os.path.exists(pp):
+            continue
+        for pr in json.load(open(pp, "r", encoding="utf-8")):
+            px, py, z1, rad = pr["x"], pr["y"], pr["z1"], pr["r"]
+            for ax, ay, az, bx, by, bz, hw in low_grid.get((int(math.floor(px / p_cell)), int(math.floor(py / p_cell))), ()):
+                dx, dy = bx - ax, by - ay
+                l2 = dx * dx + dy * dy
+                t = 0.0 if l2 < 1e-4 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+                d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+                yz = az + t * (bz - az)
+                if d < hw + rad * 0.5 and -2.0 <= yz <= z1 + 0.3:
+                    pier_hits.append((cid, round(px, 1), round(py, 1), round(yz, 1), round(z1, 1), round(d, 2)))
+                    break
+    print(f"  [PIER_CLEARANCE] focus_chunks={FOCUS_CHUNKS} intrusions={len(pier_hits)}")
+    for ph in pier_hits[:10]:
+        print(f"    PIER_HIT: {ph}")
+    assert len(pier_hits) == 0, f"Found {len(pier_hits)} bridge piers intruding into carriageways!"
 
     # Check 0 severe non-adjacent vertical deck-clipping crossings in focus chunks
     clips = count_deck_clipping_crossings(net, FOCUS_CHUNKS)
@@ -616,8 +652,8 @@ def main():
         print(f"  [{cid}] bldgs={cnt} OVERLAPPING_BLDG_PAIRS={ov}")
         assert ov == 0, f"{cid} has {ov} overlapping building pairs!"
 
-    # Spot-verify COL_BUILDING & upward road normals on Mong Kok + Mei Foo + Lai Chi Kok + West Kowloon + Tsing Ma
-    for cid in ("mong_kok", "mei_foo", "lai_chi_kok", "west_kowloon", "highway_tsing_yi"):
+    # Spot-verify COL_BUILDING & upward road normals across all focus chunks + Mong Kok + Tsing Ma
+    for cid in ("mong_kok", "mei_foo", "lai_chi_kok", "west_kowloon", "sai_ying_pun", "sheung_wan", "highway_kowloon_whc", "highway_tsing_yi"):
         setup_metric_scene(clear_objects=True)
         bpy.ops.import_scene.gltf(filepath=os.path.join(chunk_dir(cid), f"colliders_{cid}.glb"))
         names = {o.name for o in bpy.data.objects if o.type == "MESH"}

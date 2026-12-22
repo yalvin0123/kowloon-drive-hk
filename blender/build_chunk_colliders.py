@@ -418,6 +418,46 @@ def build_chunk_colliders(
                 return True
         return False
 
+    # Build merge/diverge endpoint proximity set so barrier tips never protrude into adjacent ramp openings
+    elev_ep_counts: dict[tuple[int, int, int], int] = {}
+    ramp_tips: list[tuple[float, float, float]] = []
+    for ts in net["segments"]:
+        if ts.get("tunnel"):
+            continue
+        t_elev = ts["layer"] >= 2 or ts.get("bridge")
+        if not t_elev and ts.get("kind") != "ramp":
+            continue
+        for ep_i in (0, -1):
+            eb = _t2b(ts["pts"][ep_i])
+            if ts.get("kind") == "ramp":
+                ramp_tips.append((eb.x, eb.y, eb.z))
+            ek = (int(round(eb.x / 1.5)), int(round(eb.y / 1.5)), int(round(eb.z / 2.2)))
+            elev_ep_counts[ek] = elev_ep_counts.get(ek, 0) + 1
+    merge_tips: list[tuple[float, float, float]] = list(ramp_tips)
+    for ts in net["segments"]:
+        if ts.get("tunnel"):
+            continue
+        if ts["layer"] < 2 and not ts.get("bridge"):
+            continue
+        for ep_i in (0, -1):
+            eb = _t2b(ts["pts"][ep_i])
+            ek = (int(round(eb.x / 1.5)), int(round(eb.y / 1.5)), int(round(eb.z / 2.2)))
+            if elev_ep_counts.get(ek, 0) >= 3:
+                merge_tips.append((eb.x, eb.y, eb.z))
+    merge_grid: dict[tuple[int, int], list[tuple[float, float, float]]] = {}
+    for mx, my, mz in merge_tips:
+        merge_grid.setdefault((int(math.floor(mx / 16.0)), int(math.floor(my / 16.0))), []).append((mx, my, mz))
+
+    def _near_merge_tip(x: float, y: float, z: float, rad: float = 3.2) -> bool:
+        r2 = rad * rad
+        gx, gy = int(math.floor(x / 16.0)), int(math.floor(y / 16.0))
+        for dx_c in (-1, 0, 1):
+            for dy_c in (-1, 0, 1):
+                for mx, my, mz in merge_grid.get((gx + dx_c, gy + dy_c), ()):
+                    if abs(z - mz) < 2.2 and (x - mx) ** 2 + (y - my) ** 2 < r2:
+                        return True
+        return False
+
     min_x = min_y = 1e9
     max_x = max_y = -1e9
 
@@ -453,12 +493,17 @@ def build_chunk_colliders(
                     t.normalize()
                     r = Vector((t.y, -t.x, 0.0))
                     mid = (pa + pb) * 0.5
+                    pa_b = pa + r * b_off
                     mid_b = mid + r * b_off
+                    pb_b = pb + r * b_off
                     ok_l1 = (mid.z >= 9.5) or (not _hits_other_l1(mid_b.x, mid_b.y, sid, l1_grid, pad=3.2))
                     if (
                         mid.z >= 7.0
                         and ok_l1
-                        and not _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=0.65)
+                        and not _hits_other_elev(pa_b.x, pa_b.y, pa.z, sid, elev_grid, pad=1.35)
+                        and not _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=1.35)
+                        and not _hits_other_elev(pb_b.x, pb_b.y, pb.z, sid, elev_grid, pad=1.35)
+                        and not _near_merge_tip(mid_b.x, mid_b.y, mid.z, 3.2)
                         and not _near_true_portal(mid_b.x, mid_b.y, mid_b.z, 12.0)
                     ):
                         if not run:

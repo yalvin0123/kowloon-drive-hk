@@ -1440,11 +1440,11 @@ def main():
                     next_v.append((nd, ny))
             for nd, ny in next_v:
                 node_y[nd] = ny
-        # Iterative grade clamp (<= 7.9% target during clearance push, <= 8.5% hard safety)
-        for _it in range(80):
+        # Iterative grade clamp (<= 7.6% target during clearance push, <= 7.8% final safety)
+        for _it in range(100):
             chg = 0
             for u, v, hl in edges:
-                max_dy = 0.079 * max(hl, 0.25)
+                max_dy = 0.076 * max(hl, 0.25)
                 yu, yv = node_y[u], node_y[v]
                 diff = yu - yv
                 if abs(diff) <= max_dy:
@@ -1466,11 +1466,11 @@ def main():
             if chg == 0:
                 break
 
-    # Final hard safety grade clamp (0 segments > 9.5% — clamped to <= 8.5%)
-    for _pass in range(160):
+    # Final hard safety grade clamp (0 segments > 8.0% — clamped to <= 7.8%)
+    for _pass in range(240):
         chg = 0
         for u, v, hl in edges:
-            max_dy = 0.085 * max(hl, 0.25)
+            max_dy = 0.078 * max(hl, 0.25)
             yu, yv = node_y[u], node_y[v]
             diff = yu - yv
             if abs(diff) <= max_dy:
@@ -1655,6 +1655,212 @@ def main():
         taper_count += 1
     print(f"[GRAPH] Width taper nodes applied={taper_count}", flush=True)
 
+    # --- Adaptive Centripetal Catmull-Rom (alpha=0.5) Spline Smoothing ---
+    # Preserves endpoints bit-for-bit (C0 max_dy=0.0000m), keeps straight segments untouched,
+    # and adds adaptive subdivisions by turn angle on curves, ramps, loops, and roundabouts.
+    def _corner_angle_deg(a, b, c) -> float:
+        d0x, d0z = b[0] - a[0], b[2] - a[2]
+        d1x, d1z = c[0] - b[0], c[2] - b[2]
+        l0, l1 = math.hypot(d0x, d0z), math.hypot(d1x, d1z)
+        if l0 < 0.05 or l1 < 0.05:
+            return 0.0
+        dot = max(-1.0, min(1.0, (d0x * d1x + d0z * d1z) / (l0 * l1)))
+        return math.degrees(math.acos(dot))
+
+    def _phantom_guard(nid: int, seg_i: int, end_idx: int):
+        inc = node_end_post.get(nid, ())
+        if len(inc) == 2:
+            other_si, other_end = inc[0] if inc[0][0] != seg_i else inc[1]
+            opts = segments[other_si]["pts"]
+            if len(opts) >= 2:
+                p_here = segments[seg_i]["pts"][end_idx]
+                p_in = segments[seg_i]["pts"][1 if end_idx == 0 else -2]
+                p_oth = opts[1] if other_end == 0 else opts[-2]
+                d0x, d0z = p_in[0] - p_here[0], p_in[2] - p_here[2]
+                d1x, d1z = p_oth[0] - p_here[0], p_oth[2] - p_here[2]
+                l0, l1 = math.hypot(d0x, d0z), math.hypot(d1x, d1z)
+                if l0 >= 0.1 and l1 >= 0.1 and (d0x * d1x + d0z * d1z) / (l0 * l1) < -0.55:
+                    return [float(p_oth[0]), float(p_oth[1]), float(p_oth[2])]
+        pts_s = segments[seg_i]["pts"]
+        p0 = pts_s[0] if end_idx == 0 else pts_s[-1]
+        p1 = pts_s[1] if end_idx == 0 else pts_s[-2]
+        return [2.0 * p0[0] - p1[0], 2.0 * p0[1] - p1[1], 2.0 * p0[2] - p1[2]]
+
+    def _catmull_rom_pt(p0, p1, p2, p3, u: float):
+        def _tj(ti, pa, pb):
+            d = math.sqrt((pb[0] - pa[0]) ** 2 + (pb[2] - pa[2]) ** 2)
+            return ti + max(0.05, d) ** 0.5
+
+        t0 = 0.0
+        t1 = _tj(t0, p0, p1)
+        t2 = _tj(t1, p1, p2)
+        t3 = _tj(t2, p2, p3)
+        t = t1 + u * (t2 - t1)
+
+        def _lerp(pa, pb, ta, tb):
+            dt = tb - ta
+            if dt < 1e-6:
+                return pa
+            wa = (tb - t) / dt
+            wb = (t - ta) / dt
+            return (
+                wa * pa[0] + wb * pb[0],
+                wa * pa[1] + wb * pb[1],
+                wa * pa[2] + wb * pb[2],
+            )
+
+        a1 = _lerp(p0, p1, t0, t1)
+        a2 = _lerp(p1, p2, t1, t2)
+        a3 = _lerp(p2, p3, t2, t3)
+        b1 = _lerp(a1, a2, t0, t2)
+        b2 = _lerp(a2, a3, t1, t3)
+        return _lerp(b1, b2, t1, t2)
+
+    smoothed_segs = 0
+    added_spline_pts = 0
+    MAX_SMOOTH_PTS = 96
+    for si, s in enumerate(segments):
+        pts = s["pts"]
+        n_p = len(pts)
+        if n_p <= 2:
+            continue
+        is_special = bool(s.get("roundabout") or s.get("kind") in ("ramp", "expressway", "trunk"))
+        bends = [0.0] * n_p
+        for i in range(1, n_p - 1):
+            bends[i] = _corner_angle_deg(pts[i - 1], pts[i], pts[i + 1])
+        max_bend = max(bends)
+        if max_bend < 4.0:
+            continue
+
+        nids = seg_nids[si]
+        g_start = _phantom_guard(nids[0], si, 0)
+        g_end = _phantom_guard(nids[-1], si, -1)
+        # Include endpoint bend with phantom guard so roundabouts/ramps curve seamlessly at joins
+        bends[0] = _corner_angle_deg(g_start, pts[0], pts[1]) if (is_special and len(node_end_post.get(nids[0], ())) == 2) else 0.0
+        bends[-1] = _corner_angle_deg(pts[-2], pts[-1], g_end) if (is_special and len(node_end_post.get(nids[-1], ())) == 2) else 0.0
+
+        chord_steps = []
+        for i in range(n_p - 1):
+            p1, p2 = pts[i], pts[i + 1]
+            chord_len = math.hypot(p2[0] - p1[0], p2[2] - p1[2])
+            theta = max(bends[i], bends[i + 1])
+            if chord_len < 2.2 or theta < 4.0:
+                steps = 1
+            elif theta >= 28.0 or (is_special and theta >= 10.0 and s.get("kind") in ("ramp",) or s.get("roundabout")):
+                steps = max(2, min(8, int(math.ceil(chord_len / 1.5)), int(math.ceil(theta / 6.0)) + 1))
+            elif theta >= 12.0:
+                steps = max(2, min(6, int(math.ceil(chord_len / 2.5)), int(math.ceil(theta / 7.5)) + 1))
+            else:
+                steps = max(2, min(4, int(math.ceil(chord_len / 4.0))))
+            chord_steps.append(steps)
+
+        tot_new = 1 + sum(chord_steps)
+        if tot_new == n_p:
+            continue
+        if tot_new > MAX_SMOOTH_PTS:
+            scale = (MAX_SMOOTH_PTS - 1) / max(1, sum(chord_steps))
+            chord_steps = [max(1, int(round(st * scale))) for st in chord_steps]
+
+        new_pts = [pts[0]]
+        new_nids = [nids[0]]
+        for i in range(n_p - 1):
+            steps = chord_steps[i]
+            p0 = g_start if i == 0 else pts[i - 1]
+            p1 = pts[i]
+            p2 = pts[i + 1]
+            p3 = g_end if i == n_p - 2 else pts[i + 2]
+            ymin, ymax = (p1[1], p2[1]) if p1[1] <= p2[1] else (p2[1], p1[1])
+            if steps > 1:
+                sub_pts = []
+                bad_slope = False
+                prev_pt = p1
+                for k in range(1, steps):
+                    u = k / steps
+                    cx, cy, cz = _catmull_rom_pt(p0, p1, p2, p3, u)
+                    cy = max(ymin, min(ymax, cy))
+                    hd = math.hypot(cx - prev_pt[0], cz - prev_pt[2])
+                    if hd >= 0.5 and abs(cy - prev_pt[1]) / hd > 0.079:
+                        bad_slope = True
+                    sub_pts.append([round(cx, 2), round(cy, 2), round(cz, 2)])
+                    prev_pt = sub_pts[-1]
+                hd_end = math.hypot(p2[0] - prev_pt[0], p2[2] - prev_pt[2])
+                if hd_end >= 0.5 and abs(p2[1] - prev_pt[1]) / hd_end > 0.079:
+                    bad_slope = True
+                if bad_slope:
+                    # Keep smooth XZ curve but enforce strictly monotonic linear Y interpolation
+                    for k in range(1, steps):
+                        u = k / steps
+                        sub_pts[k - 1][1] = round(p1[1] + (p2[1] - p1[1]) * u, 2)
+                for sp in sub_pts:
+                    new_pts.append(sp)
+                    new_nids.append(-1)  # interior spline vertex (endpoints stay tied to graph node IDs)
+            new_pts.append(p2)
+            new_nids.append(nids[i + 1])
+
+        added_spline_pts += len(new_pts) - n_p
+        smoothed_segs += 1
+        s["pts"] = new_pts
+        seg_nids[si] = new_nids
+
+    print(f"[GRAPH] Catmull-Rom smoothing: smoothed_segs={smoothed_segs} added_pts={added_spline_pts}", flush=True)
+
+    # Final post-smoothing grade clamp using exact monotonic arc-length Y (mm precision eliminates rounding spikes)
+    post_clamped = 0
+    for si, s in enumerate(segments):
+        pts = s["pts"]
+        nids = seg_nids[si]
+        if len(pts) < 3:
+            continue
+        # Only re-distribute Y strictly along each original [a, b] span (keeping endpoints exact for C0=0.00m)
+        anchors = [i for i, nid in enumerate(nids) if nid >= 0]
+        for ai in range(len(anchors) - 1):
+            i0, i1 = anchors[ai], anchors[ai + 1]
+            if i1 - i0 <= 1:
+                continue
+            cum = [0.0]
+            for k in range(i0, i1):
+                cum.append(cum[-1] + math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][2] - pts[k][2]))
+            tot = cum[-1]
+            if tot < 1e-4:
+                continue
+            y0, y1 = pts[i0][1], pts[i1][1]
+            for k in range(i0 + 1, i1):
+                u = cum[k - i0] / tot
+                ny = round(y0 + (y1 - y0) * u, 3)
+                if ny != pts[k][1]:
+                    pts[k][1] = ny
+                    post_clamped += 1
+        # Enforce <= 0.079 on every chord of this segment by clamping movable interior points
+        for _ in range(40):
+            changed = False
+            for i in range(len(pts) - 1):
+                hd = math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][2] - pts[i][2])
+                if hd < 0.25:
+                    continue
+                max_dy = 0.079 * hd
+                diff = pts[i + 1][1] - pts[i][1]
+                if abs(diff) <= max_dy:
+                    continue
+                a_fix = (nids[i] >= 0)
+                b_fix = (nids[i + 1] >= 0)
+                if a_fix and b_fix:
+                    continue
+                excess = abs(diff) - max_dy
+                sgn = 1.0 if diff > 0 else -1.0
+                if a_fix:
+                    pts[i + 1][1] = round(pts[i + 1][1] - sgn * excess, 3)
+                elif b_fix:
+                    pts[i][1] = round(pts[i][1] + sgn * excess, 3)
+                else:
+                    pts[i][1] = round(pts[i][1] + sgn * excess * 0.5, 3)
+                    pts[i + 1][1] = round(pts[i + 1][1] - sgn * excess * 0.5, 3)
+                changed = True
+                post_clamped += 1
+            if not changed:
+                break
+    if post_clamped:
+        print(f"[GRAPH] Post-spline interior grade clamps={post_clamped}", flush=True)
+
     # Recompute logical layer/bridge flags, minimap tiles, & junction hits!
     layer_counts = defaultdict(int)
     chunk_counts = defaultdict(int)
@@ -1717,7 +1923,8 @@ def main():
         nids = seg_nids[si]
         pts = s["pts"]
         for vi, nid in enumerate(nids):
-            ep_ys[nid].append(pts[vi][1])
+            if nid >= 0:
+                ep_ys[nid].append(pts[vi][1])
         for i in range(len(pts) - 1):
             hd = math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][2] - pts[i][2])
             if hd >= 1.0:

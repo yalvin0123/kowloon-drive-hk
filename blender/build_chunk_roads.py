@@ -1155,10 +1155,75 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                 return False
         return True
 
+    # Deterministic deck elevation priority offsets (<= 0.012m << 0.05m) eliminate Z-fighting at merges/diverges
     kind_z_bias = {
-        "service": -0.024, "local": -0.016, "tertiary": -0.008, "secondary": 0.0,
-        "arterial": 0.010, "busway": 0.015, "ramp": 0.020, "trunk": 0.025, "expressway": 0.030,
+        "service": 0.000, "local": 0.000, "tertiary": 0.002, "secondary": 0.002,
+        "arterial": 0.004, "busway": 0.005, "ramp": 0.006, "trunk": 0.010, "expressway": 0.012,
     }
+
+    # Build merge/diverge endpoint proximity set so barrier tips never protrude into adjacent ramp openings
+    elev_ep_counts: dict[tuple[int, int, int], int] = {}
+    ramp_tips: list[tuple[float, float, float]] = []
+    for ts in net["segments"]:
+        if ts.get("tunnel"):
+            continue
+        t_elev = ts["layer"] >= 2 or ts.get("bridge")
+        if not t_elev and ts.get("kind") != "ramp":
+            continue
+        for ep_i in (0, -1):
+            eb = _t2b(ts["pts"][ep_i])
+            if ts.get("kind") == "ramp":
+                ramp_tips.append((eb.x, eb.y, eb.z))
+            ek = (int(round(eb.x / 1.5)), int(round(eb.y / 1.5)), int(round(eb.z / 2.2)))
+            elev_ep_counts[ek] = elev_ep_counts.get(ek, 0) + 1
+    merge_tips: list[tuple[float, float, float]] = list(ramp_tips)
+    for ts in net["segments"]:
+        if ts.get("tunnel"):
+            continue
+        if ts["layer"] < 2 and not ts.get("bridge"):
+            continue
+        for ep_i in (0, -1):
+            eb = _t2b(ts["pts"][ep_i])
+            ek = (int(round(eb.x / 1.5)), int(round(eb.y / 1.5)), int(round(eb.z / 2.2)))
+            if elev_ep_counts.get(ek, 0) >= 3:
+                merge_tips.append((eb.x, eb.y, eb.z))
+    merge_grid: dict[tuple[int, int], list[tuple[float, float, float]]] = {}
+    for mx, my, mz in merge_tips:
+        merge_grid.setdefault((int(math.floor(mx / 16.0)), int(math.floor(my / 16.0))), []).append((mx, my, mz))
+
+    def _near_merge_tip(x: float, y: float, z: float, rad: float = 3.2) -> bool:
+        r2 = rad * rad
+        gx, gy = int(math.floor(x / 16.0)), int(math.floor(y / 16.0))
+        for dx_c in (-1, 0, 1):
+            for dy_c in (-1, 0, 1):
+                for mx, my, mz in merge_grid.get((gx + dx_c, gy + dy_c), ()):
+                    if abs(z - mz) < 2.2 and (x - mx) ** 2 + (y - my) ** 2 < r2:
+                        return True
+        return False
+
+    # Spatial grid of ALL lower/tunnel road spans (L0/depressed) so elevated piers NEVER pierce tunnel bores or ramps
+    all_road_pier_grid: dict[tuple[int, int], list[tuple[float, float, float, float, float, float, float]]] = {}
+    for _s in net["segments"]:
+        _pts = _s["pts"]
+        _hw = float(_s["width"]) * 0.5 + 1.6
+        for _i in range(len(_pts) - 1):
+            _a, _b = _pts[_i], _pts[_i + 1]
+            _ax, _ay, _az = _a[0], -_a[2], _a[1]
+            _bx, _by, _bz = _b[0], -_b[2], _b[1]
+            _ent = (_ax, _ay, _az, _bx, _by, _bz, _hw)
+            for _cx in range(int(math.floor((min(_ax, _bx) - _hw) / 64.0)), int(math.floor((max(_ax, _bx) + _hw) / 64.0)) + 1):
+                for _cy in range(int(math.floor((min(_ay, _by) - _hw) / 64.0)), int(math.floor((max(_ay, _by) + _hw) / 64.0)) + 1):
+                    all_road_pier_grid.setdefault((_cx, _cy), []).append(_ent)
+
+    def _pier_hits_any_lower_road(px: float, py: float, top_z: float) -> bool:
+        for _ax, _ay, _az, _bx, _by, _bz, _hw in all_road_pier_grid.get((int(math.floor(px / 64.0)), int(math.floor(py / 64.0))), ()):
+            _dx, _dy = _bx - _ax, _by - _ay
+            _l2 = _dx * _dx + _dy * _dy
+            _t = 0.0 if _l2 < 1e-4 else max(0.0, min(1.0, ((px - _ax) * _dx + (py - _ay) * _dy) / _l2))
+            _yz = _az + _t * (_bz - _az)
+            if -2.0 <= _yz <= top_z + 0.5 and math.hypot(px - (_ax + _t * _dx), py - (_ay + _t * _dy)) < _hw:
+                return True
+        return False
 
     piers_out = []
     for s in segs:
@@ -1172,11 +1237,8 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
         kind = s["kind"]
         layer = s["layer"]
         dir_v = pts_b[-1] - pts_b[0]
-        ns_boost = 0.006 if abs(dir_v.y) >= abs(dir_v.x) else 0.0
-        if layer == 1:
-            z_bias = kind_z_bias.get(kind, 0.0) + ns_boost + (sid % 11) * 0.0018
-        else:
-            z_bias = (sid % 11) * 0.0018
+        ns_boost = 0.002 if abs(dir_v.y) >= abs(dir_v.x) else 0.0
+        z_bias = kind_z_bias.get(kind, 0.0) + ns_boost + (sid % 5) * 0.0005
 
         # 1. Asphalt deck (+Z UP verified, bowtie-safe & tapered!)
         if layer >= 3 or kind in ("expressway", "trunk"):
@@ -1311,7 +1373,7 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                         yel_keep.append(ok)
                     _emit_kept_runs(
                         pts_sub, yel_keep, 2.5,
-                        lambda run, o=y_off, zb=z_bias: _sweep_ribbon(bm_yel, uv_yel, run, 0.09, z_off=zb + 0.048, x_off=o),
+                        lambda run, o=y_off, zb=z_bias: _sweep_ribbon(bm_yel, uv_yel, run, 0.09, z_off=zb + 0.032, x_off=o),
                     )
 
         # 3. Raised Central Concrete Median & Subtropical Green HK Hedge (clipped clear of crossing streets, junctions & 12m true portals!)
@@ -1355,10 +1417,10 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                     bl_keep.append(ok)
                 _emit_kept_runs(
                     pts_sub, bl_keep, 2.5,
-                    lambda run, o=bline_off, zb=z_bias: _sweep_ribbon(bm_wht, uv_wht, run, 0.11, z_off=zb + 0.048, x_off=o),
+                    lambda run, o=bline_off, zb=z_bias: _sweep_ribbon(bm_wht, uv_wht, run, 0.11, z_off=zb + 0.022, x_off=o),
                 )
             else:
-                _sweep_ribbon(bm_wht, uv_wht, pts_b, 0.11, z_off=z_bias + 0.048, x_off=bline_off)
+                _sweep_ribbon(bm_wht, uv_wht, pts_b, 0.11, z_off=z_bias + 0.022, x_off=bline_off)
             # Dashed entry taper over the first 10m of the bus lane
             if len(pts_b) >= 2:
                 seg0_d = pts_b[1] - pts_b[0]; seg0_d.z = 0.0
@@ -1366,7 +1428,7 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                     t0 = seg0_d.normalized()
                     _add_dashed_line_clipped(
                         bm_wht, uv_wht, [pts_b[0], pts_b[0] + t0 * 10.0],
-                        z_bias + 0.048, bline_off, sid, global_l1_grid, merged_boxes,
+                        z_bias + 0.022, bline_off, sid, global_l1_grid, merged_boxes,
                         dash_len=1.8, gap_len=1.6, line_hw=0.095,
                     )
 
@@ -1393,21 +1455,21 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                                 and not _hits_other_l1(mid.x, mid.y, sid, global_l1_grid, pad=1.2, crossing_only=True, self_dir=sdir)
                             )
                             cw_keep.append(ok)
-                        _emit_kept_runs(pts_sub, cw_keep, 2.0, lambda run, o=lx - 0.14, zb=z_bias: _sweep_ribbon(bm_wht, uv_wht, run, 0.08, z_off=zb + 0.048, x_off=o))
-                        _emit_kept_runs(pts_sub, cw_keep, 2.0, lambda run, o=lx + 0.14, zb=z_bias: _sweep_ribbon(bm_wht, uv_wht, run, 0.08, z_off=zb + 0.048, x_off=o))
+                        _emit_kept_runs(pts_sub, cw_keep, 2.0, lambda run, o=lx - 0.14, zb=z_bias: _sweep_ribbon(bm_wht, uv_wht, run, 0.08, z_off=zb + 0.022, x_off=o))
+                        _emit_kept_runs(pts_sub, cw_keep, 2.0, lambda run, o=lx + 0.14, zb=z_bias: _sweep_ribbon(bm_wht, uv_wht, run, 0.08, z_off=zb + 0.022, x_off=o))
                     else:
-                        _sweep_ribbon(bm_wht, uv_wht, pts_b, 0.08, z_off=z_bias + 0.048, x_off=lx - 0.14)
-                        _sweep_ribbon(bm_wht, uv_wht, pts_b, 0.08, z_off=z_bias + 0.048, x_off=lx + 0.14)
+                        _sweep_ribbon(bm_wht, uv_wht, pts_b, 0.08, z_off=z_bias + 0.022, x_off=lx - 0.14)
+                        _sweep_ribbon(bm_wht, uv_wht, pts_b, 0.08, z_off=z_bias + 0.022, x_off=lx + 0.14)
                 else:
                     if layer == 1:
-                        _add_dashed_line_clipped(bm_wht, uv_wht, pts_b, z_bias + 0.048, lx, sid, global_l1_grid, merged_boxes)
+                        _add_dashed_line_clipped(bm_wht, uv_wht, pts_b, z_bias + 0.022, lx, sid, global_l1_grid, merged_boxes)
                     else:
-                        _add_dashed_line(bm_wht, uv_wht, pts_b, z_bias + 0.048, lx, [])
+                        _add_dashed_line(bm_wht, uv_wht, pts_b, z_bias + 0.022, lx, [])
         elif not s["oneWay"] and kind in ("secondary", "tertiary"):
             if layer == 1:
-                _add_dashed_line_clipped(bm_wht, uv_wht, pts_b, z_bias + 0.048, 0.0, sid, global_l1_grid, merged_boxes)
+                _add_dashed_line_clipped(bm_wht, uv_wht, pts_b, z_bias + 0.022, 0.0, sid, global_l1_grid, merged_boxes)
             else:
-                _add_dashed_line(bm_wht, uv_wht, pts_b, z_bias + 0.048, 0.0, [])
+                _add_dashed_line(bm_wht, uv_wht, pts_b, z_bias + 0.022, 0.0, [])
 
         # 6. L2/L3 Viaduct box girders (tapered >= 7.2m!), L1-safe barriers & deeply grounded hammerhead piers
         if layer >= 2 or s.get("bridge"):
@@ -1457,13 +1519,18 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                         bar_keep.append(False); continue
                     _, r_dir, _ = meta
                     mid = (pa + pb) * 0.5
+                    pa_bar = pa + r_dir * b_off
                     mid_bar = mid + r_dir * b_off
-                    # Strictly clear of other elevated decks AND clear of L1 carriageways+sidewalks on low ramps (z < 9.5)
+                    pb_bar = pb + r_dir * b_off
+                    # Strictly clear of other elevated decks (1.35m 3-point check), merge tips & L1 decks
                     ok_l1 = (mid.z >= 9.5) or (not _hits_other_l1(mid_bar.x, mid_bar.y, sid, global_l1_grid, pad=3.2))
                     ok = (
                         mid.z >= 7.0
                         and ok_l1
-                        and not _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=0.65)
+                        and not _hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=1.35)
+                        and not _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=1.35)
+                        and not _hits_other_elev(pb_bar.x, pb_bar.y, pb.z, sid, global_elev_grid, pad=1.35)
+                        and not _near_merge_tip(mid_bar.x, mid_bar.y, mid.z, 3.2)
                         and not _near_true_portal(mid_bar.x, mid_bar.y, mid_bar.z, 12.0)
                     )
                     bar_keep.append(ok)
@@ -1483,12 +1550,28 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                     lambda run: _sweep_solid_strip(bm_kerb, uv_kerb, run, 0.30, 0.0, 0.92, x_off=0.0),
                 )
 
-            # Clean tapered ramp nose crash-cushion on low-to-high ramp transitions (B157)
+            # Flat painted white gore chevron marking at ramp noses (zero-height obstacle, +0.026m above deck — clear carriageway!)
             if kind == "ramp" and len(pts_b) >= 2:
                 r0, r1 = pts_b[0], pts_b[1]
                 rd_v = r1 - r0; rd_v.z = 0.0
-                if rd_v.length > 6.0 and r0.z >= 7.0 and not _hits_other_l1(r0.x, r0.y, sid, global_l1_grid, pad=3.2):
-                    _sweep_solid_strip(bm_kerb, uv_kerb, [r0, r0 + rd_v.normalized() * 3.5], 0.45, 0.0, 0.72, x_off=0.0)
+                if rd_v.length > 4.0 and r0.z >= 4.0:
+                    tf = rd_v.normalized()
+                    tr = Vector((tf.y, -tf.x, 0.0))
+                    gz = z_bias + 0.026
+                    for k_chev in range(3):
+                        base_c = Vector((r0.x, r0.y, r0.z + gz)) + tf * (1.2 + k_chev * 2.1)
+                        tip_c = base_c + tf * 1.1
+                        hw_c = max(0.35, 1.15 - k_chev * 0.25)
+                        for s_c in (-1.0, 1.0):
+                            e_c = base_c + tr * (s_c * hw_c)
+                            f_ch = _add_quad(
+                                bm_wht, uv_wht,
+                                e_c - tr * (s_c * 0.14), e_c + tr * (s_c * 0.14),
+                                tip_c + tr * (s_c * 0.14), tip_c - tr * (s_c * 0.14),
+                            )
+                            if f_ch:
+                                f_ch.normal_update()
+                                if f_ch.normal.z < 0: f_ch.normal_flip()
 
             pier_step = 62.0 if is_hwy_chunk else 42.0
             acc_p = pier_step * 0.45
@@ -1510,13 +1593,14 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                     if acc_p >= pier_step:
                         acc_p = 0.0
                         pt = a.lerp(b, s_pos / seg_l)
-                        near_portal = any(math.hypot(pt.x - px, pt.y - py) < 10.0 for px, py in tunnel_portals)
+                        near_portal = any(math.hypot(pt.x - px, pt.y - py) < 12.0 for px, py in tunnel_portals)
                         if (
                             pt.z >= 8.5
                             and not near_portal
                             and not _in_major_bridge_water_span(pt.x, pt.y)
-                            and not _hits_other_l1(pt.x, pt.y, -1, global_l1_grid, pad=3.5)
-                            and not _hits_lower_elev(pt.x, pt.y, pt.z, sid, global_elev_grid, pad=2.5, min_below=2.0)
+                            and not _hits_other_l1(pt.x, pt.y, -1, global_l1_grid, pad=4.0)
+                            and not _hits_lower_elev(pt.x, pt.y, pt.z, sid, global_elev_grid, pad=3.2, min_below=1.5)
+                            and not _pier_hits_any_lower_road(pt.x, pt.y, pt.z - 1.5)
                         ):
                             rad = 0.95 if layer >= 3 else 0.78
                             _add_pier(bm_via, uv_via, pt.x, pt.y, -2.0, pt.z - 1.5, radius=rad, deck_right=rd, deck_hw=hw)
