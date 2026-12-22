@@ -1,0 +1,433 @@
+{
+  "schemaVersion": 1,
+  "origin": {
+    "lat": 22.315,
+    "lon": 114.165
+  },
+  "bounds": {
+    "south": 22.278,
+    "north": 22.372,
+    "west": 114.047,
+    "east": 114.199
+  },
+  "totalSegments": 21151,
+  "chunkCount": 13,
+  "chunks": [
+    {
+      "id": "mei_foo",
+      "nameEn": "Mei Foo",
+      "nameZh": "美孚",
+      "bounds": {
+        "south": 22.331,
+        "north": 22.3455,
+        "west": 114.126,
+        "east": 114.14
+      },
+      "milestone": 1,
+      "buildingSource": "landsd",
+      "buildingCount": 113,
+      "buildingDrawCalls": 5,
+      "buildingDraco": true,
+      "roadSegments": 370,
+      "signCount": 162,
+      "signalCount": 0,
+      "files": {
+        "roads": "./assets/chunks/mei_foo/roads_mei_foo.glb",
+        "buildings": "./assets/chunks/mei_foo/buildings_mei_foo.glb",
+        "colliders": "./assets/chunks/mei_foo/colliders_mei_foo.glb",
+        "signs": "./assets/chunks/mei_foo/signs_mei_foo.glb",
+        "signsJson": "./assets/chunks/mei_foo/signs_mei_foo.json"
+      },
+      "sizeMB": {
+        "roads": 0.69,
+        "buildings": 1.65,
+        "colliders": 0.14,
+        "signs": 0.72
+      }
+    },
+    {
+      "id": "west_kowloon",
+      "nameEn": "West Kowloon",
+      "nameZh": "西九龍",
+      "bounds": {
+        "south": 22.296,
+        "north": 22.3235,
+        "west": 114.15,
+        "east": 114.1665
+      },
+      "milestone": 1,
+      "buildingSource": "landsd",
+      "buildingCount": 771,
+      "buildingDrawCalls": 6,
+      "buildingDraco": true,
+      "roadSegments": 1410,
+      "signCount": 137,
+      "signalCount": 70,
+      "files": {
+        "roads": "./assets/chunks/west_kowloon/roads_west_kowloon.glb",
+        "buildings": "./assets/chunks/west_kowloon/buildings_west_kowloon.glb",
+        "colliders": "./assets/chunks/west_kowloon/colliders_west_kowloon.glb",
+        "signs": "./assets/chunks/west_kowloon/signs_west_kowloon.glb",
+        "signsJson": "./assets/chunks/west_kowloon/signs_west_kowloon.json"
+      },
+      "sizeMB": {
+        "roads": 1.15,
+        "buildings": 5.1,
+        "colliders": 0.56,
+        "signs": 0.78
+      }
+    },
+    {
+      "id": "lai_chi_kok",
+      "nameEn": "Lai Chi Kok",
+      "nameZh": "荔枝角",
+      "bounds": {
+        "south": 22.3335,
+        "north": 22.3465,
+        "west": 114.1355,
+        "east": 114.1465
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 279,
+      "buildingDrawCalls": 3,
+      "buildingDraco": true,
+      "roadSegments": 459,
+      "signCount": 133,
+      "signalCount": 8,
+      "files": {
+        "roads": "./assets/chunks/lai_chi_kok/roads_lai_chi_kok.glb",
+        "buildings": "./assets/chunks/lai_chi_kok/buildings_lai_chi_kok.glb",
+        "colliders": "./assets/chunks/lai_chi_kok/colliders_lai_chi_kok.glb",
+        "signs": "./assets/chunks/lai_chi_kok/signs_lai_chi_kok.glb",
+        "signsJson": "./assets/chunks/lai_chi_kok/signs_lai_chi_kok.json"
+      },
+      "sizeMB": {
+        "roads": 0.77,
+        "buildings": 2.98,
+        "colliders": 0.2,
+        "signs": 0.73
+      }
+    },
+    {
+      "id": "cheung_sha_wan",
+      "nameEn": "Cheung Sha Wan",
+      "nameZh": "長沙灣",
+      "bounds": {
+        "south": 22.329,
+        "north": 22.342,
+        "west": 114.143,
+        "east": 114.1555
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 591,
+      "buildingDrawCalls": 6,
+      "buildingDraco": true,
+      "roadSegments": 682,
+      "signCount": 176,
+      "signalCount": 36,
+      "files": {
+        "roads": "./assets/chunks/cheung_sha_wan/roads_cheung_sha_wan.glb",
+        "buildings": "./assets/chunks/cheung_sha_wan/buildings_cheung_sha_wan.glb",
+        "colliders": "./assets/chunks/cheung_sha_wan/colliders_cheung_sha_wan.glb",
+        "signs": "./assets/chunks/cheung_sha_wan/signs_cheung_sha_wan.glb",
+        "signsJson": "./assets/chunks/cheung_sha_wan/signs_cheung_sha_wan.json"
+      },
+      "sizeMB": {
+        "roads": 0.92,
+        "buildings": 5.83,
+        "colliders": 0.32,
+        "signs": 0.77
+      }
+    },
+    {
+      "id": "sham_shui_po",
+      "nameEn": "Sham Shui Po",
+      "nameZh": "深水埗",
+      "bounds": {
+        "south": 22.3235,
+        "north": 22.3365,
+        "west": 114.152,
+        "east": 114.1645
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 1042,
+      "buildingDrawCalls": 6,
+      "buildingDraco": true,
+      "roadSegments": 584,
+      "signCount": 102,
+      "signalCount": 34,
+      "files": {
+        "roads": "./assets/chunks/sham_shui_po/roads_sham_shui_po.glb",
+        "buildings": "./assets/chunks/sham_shui_po/buildings_sham_shui_po.glb",
+        "colliders": "./assets/chunks/sham_shui_po/colliders_sham_shui_po.glb",
+        "signs": "./assets/chunks/sham_shui_po/signs_sham_shui_po.glb",
+        "signsJson": "./assets/chunks/sham_shui_po/signs_sham_shui_po.json"
+      },
+      "sizeMB": {
+        "roads": 0.8,
+        "buildings": 7.45,
+        "colliders": 0.45,
+        "signs": 0.75
+      }
+    },
+    {
+      "id": "prince_edward",
+      "nameEn": "Prince Edward",
+      "nameZh": "太子",
+      "bounds": {
+        "south": 22.3235,
+        "north": 22.3315,
+        "west": 114.162,
+        "east": 114.182
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 1354,
+      "buildingDrawCalls": 6,
+      "buildingDraco": true,
+      "roadSegments": 712,
+      "signCount": 93,
+      "signalCount": 99,
+      "files": {
+        "roads": "./assets/chunks/prince_edward/roads_prince_edward.glb",
+        "buildings": "./assets/chunks/prince_edward/buildings_prince_edward.glb",
+        "colliders": "./assets/chunks/prince_edward/colliders_prince_edward.glb",
+        "signs": "./assets/chunks/prince_edward/signs_prince_edward.glb",
+        "signsJson": "./assets/chunks/prince_edward/signs_prince_edward.json"
+      },
+      "sizeMB": {
+        "roads": 0.88,
+        "buildings": 10.51,
+        "colliders": 0.52,
+        "signs": 0.81
+      }
+    },
+    {
+      "id": "mong_kok",
+      "nameEn": "Mong Kok",
+      "nameZh": "旺角",
+      "bounds": {
+        "south": 22.3155,
+        "north": 22.3235,
+        "west": 114.1645,
+        "east": 114.182
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 1204,
+      "buildingDrawCalls": 6,
+      "buildingDraco": true,
+      "roadSegments": 585,
+      "signCount": 85,
+      "signalCount": 77,
+      "files": {
+        "roads": "./assets/chunks/mong_kok/roads_mong_kok.glb",
+        "buildings": "./assets/chunks/mong_kok/buildings_mong_kok.glb",
+        "colliders": "./assets/chunks/mong_kok/colliders_mong_kok.glb",
+        "signs": "./assets/chunks/mong_kok/signs_mong_kok.glb",
+        "signsJson": "./assets/chunks/mong_kok/signs_mong_kok.json"
+      },
+      "sizeMB": {
+        "roads": 0.74,
+        "buildings": 10.28,
+        "colliders": 0.55,
+        "signs": 0.79
+      }
+    },
+    {
+      "id": "yau_ma_tei",
+      "nameEn": "Yau Ma Tei",
+      "nameZh": "油麻地",
+      "bounds": {
+        "south": 22.3045,
+        "north": 22.3155,
+        "west": 114.1665,
+        "east": 114.183
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 1316,
+      "buildingDrawCalls": 5,
+      "buildingDraco": true,
+      "roadSegments": 892,
+      "signCount": 110,
+      "signalCount": 76,
+      "files": {
+        "roads": "./assets/chunks/yau_ma_tei/roads_yau_ma_tei.glb",
+        "buildings": "./assets/chunks/yau_ma_tei/buildings_yau_ma_tei.glb",
+        "colliders": "./assets/chunks/yau_ma_tei/colliders_yau_ma_tei.glb",
+        "signs": "./assets/chunks/yau_ma_tei/signs_yau_ma_tei.glb",
+        "signsJson": "./assets/chunks/yau_ma_tei/signs_yau_ma_tei.json"
+      },
+      "sizeMB": {
+        "roads": 1.0,
+        "buildings": 4.94,
+        "colliders": 0.71,
+        "signs": 0.79
+      }
+    },
+    {
+      "id": "tst",
+      "nameEn": "Tsim Sha Tsui",
+      "nameZh": "尖沙咀",
+      "bounds": {
+        "south": 22.2915,
+        "north": 22.3045,
+        "west": 114.1665,
+        "east": 114.186
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 1053,
+      "buildingDrawCalls": 5,
+      "buildingDraco": true,
+      "roadSegments": 976,
+      "signCount": 131,
+      "signalCount": 33,
+      "files": {
+        "roads": "./assets/chunks/tst/roads_tst.glb",
+        "buildings": "./assets/chunks/tst/buildings_tst.glb",
+        "colliders": "./assets/chunks/tst/colliders_tst.glb",
+        "signs": "./assets/chunks/tst/signs_tst.glb",
+        "signsJson": "./assets/chunks/tst/signs_tst.json"
+      },
+      "sizeMB": {
+        "roads": 0.83,
+        "buildings": 4.87,
+        "colliders": 0.58,
+        "signs": 0.75
+      }
+    },
+    {
+      "id": "sai_ying_pun",
+      "nameEn": "Sai Ying Pun",
+      "nameZh": "西營盤",
+      "bounds": {
+        "south": 22.28,
+        "north": 22.2935,
+        "west": 114.132,
+        "east": 114.1475
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 221,
+      "buildingDrawCalls": 5,
+      "buildingDraco": true,
+      "roadSegments": 757,
+      "signCount": 72,
+      "signalCount": 24,
+      "files": {
+        "roads": "./assets/chunks/sai_ying_pun/roads_sai_ying_pun.glb",
+        "buildings": "./assets/chunks/sai_ying_pun/buildings_sai_ying_pun.glb",
+        "colliders": "./assets/chunks/sai_ying_pun/colliders_sai_ying_pun.glb",
+        "signs": "./assets/chunks/sai_ying_pun/signs_sai_ying_pun.glb",
+        "signsJson": "./assets/chunks/sai_ying_pun/signs_sai_ying_pun.json"
+      },
+      "sizeMB": {
+        "roads": 0.88,
+        "buildings": 2.25,
+        "colliders": 0.3,
+        "signs": 0.73
+      }
+    },
+    {
+      "id": "sheung_wan",
+      "nameEn": "Sheung Wan",
+      "nameZh": "上環",
+      "bounds": {
+        "south": 22.28,
+        "north": 22.2915,
+        "west": 114.1475,
+        "east": 114.162
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 1395,
+      "buildingDrawCalls": 5,
+      "buildingDraco": true,
+      "roadSegments": 1057,
+      "signCount": 109,
+      "signalCount": 25,
+      "files": {
+        "roads": "./assets/chunks/sheung_wan/roads_sheung_wan.glb",
+        "buildings": "./assets/chunks/sheung_wan/buildings_sheung_wan.glb",
+        "colliders": "./assets/chunks/sheung_wan/colliders_sheung_wan.glb",
+        "signs": "./assets/chunks/sheung_wan/signs_sheung_wan.glb",
+        "signsJson": "./assets/chunks/sheung_wan/signs_sheung_wan.json"
+      },
+      "sizeMB": {
+        "roads": 0.87,
+        "buildings": 5.52,
+        "colliders": 0.54,
+        "signs": 0.74
+      }
+    },
+    {
+      "id": "highway_kowloon_whc",
+      "nameEn": "Kowloon Hwy / WHC",
+      "nameZh": "西九龍公路／西隧",
+      "bounds": {
+        "south": 22.278,
+        "north": 22.372,
+        "west": 114.126,
+        "east": 114.199
+      },
+      "milestone": 3,
+      "buildingSource": "landsd",
+      "buildingCount": 1400,
+      "buildingDrawCalls": 6,
+      "buildingDraco": true,
+      "roadSegments": 8478,
+      "signCount": 124,
+      "signalCount": 104,
+      "files": {
+        "roads": "./assets/chunks/highway_kowloon_whc/roads_highway_kowloon_whc.glb",
+        "buildings": "./assets/chunks/highway_kowloon_whc/buildings_highway_kowloon_whc.glb",
+        "colliders": "./assets/chunks/highway_kowloon_whc/colliders_highway_kowloon_whc.glb",
+        "signs": "./assets/chunks/highway_kowloon_whc/signs_highway_kowloon_whc.glb",
+        "signsJson": "./assets/chunks/highway_kowloon_whc/signs_highway_kowloon_whc.json"
+      },
+      "sizeMB": {
+        "roads": 3.95,
+        "buildings": 5.29,
+        "colliders": 1.64,
+        "signs": 0.8
+      }
+    },
+    {
+      "id": "highway_tsing_yi",
+      "nameEn": "Tsing Yi / Lantau Hwy",
+      "nameZh": "青衣／大嶼山公路",
+      "bounds": {
+        "south": 22.278,
+        "north": 22.372,
+        "west": 114.047,
+        "east": 114.126
+      },
+      "milestone": 3,
+      "buildingSource": "osm_outer",
+      "buildingCount": 1200,
+      "buildingDrawCalls": 8,
+      "buildingDraco": true,
+      "roadSegments": 4189,
+      "signCount": 77,
+      "signalCount": 79,
+      "files": {
+        "roads": "./assets/chunks/highway_tsing_yi/roads_highway_tsing_yi.glb",
+        "buildings": "./assets/chunks/highway_tsing_yi/buildings_highway_tsing_yi.glb",
+        "colliders": "./assets/chunks/highway_tsing_yi/colliders_highway_tsing_yi.glb",
+        "signs": "./assets/chunks/highway_tsing_yi/signs_highway_tsing_yi.glb",
+        "signsJson": "./assets/chunks/highway_tsing_yi/signs_highway_tsing_yi.json"
+      },
+      "sizeMB": {
+        "roads": 3.14,
+        "buildings": 2.2,
+        "colliders": 1.06,
+        "signs": 0.78
+      }
+    }
+  ]
+}
