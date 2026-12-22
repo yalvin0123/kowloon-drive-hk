@@ -254,6 +254,38 @@ export class TrafficAI {
           addedPrims.push({ geo: g, mat, kind });
         });
 
+        // Normalize width (true HK bus <= 2.58m) & seat tires cleanly at local y = 0.000
+        const combinedBox = new THREE.Box3();
+        for (const p of addedPrims) {
+          p.geo.computeBoundingBox();
+          if (p.geo.boundingBox) combinedBox.union(p.geo.boundingBox);
+        }
+        if (!combinedBox.isEmpty()) {
+          const sz = new THREE.Vector3();
+          combinedBox.getSize(sz);
+          let sx = 1.0;
+          let sy = 1.0;
+          if (cfg.isBus && sz.x > 2.65) {
+            sx = 2.58 / sz.x;
+            sy = Math.min(1.0, 4.45 / Math.max(0.1, sz.y));
+          }
+          const shiftY = -combinedBox.min.y * sy;
+          for (const p of addedPrims) {
+            if (sx !== 1.0 || sy !== 1.0) p.geo.scale(sx, sy, 1.0);
+            if (Math.abs(shiftY) > 1e-4) p.geo.translate(0, shiftY, 0);
+            p.geo.computeBoundingBox();
+          }
+          const finalBox = new THREE.Box3();
+          for (const p of addedPrims) {
+            if (p.geo.boundingBox) finalBox.union(p.geo.boundingBox);
+          }
+          const fsz = new THREE.Vector3();
+          finalBox.getSize(fsz);
+          cfg.halfW = fsz.x * 0.5;
+          cfg.halfH = fsz.y * 0.5;
+          cfg.halfL = fsz.z * 0.5;
+        }
+
         // Cap strictly <= 3 prims per archetype (6 * 3 = 18 max draw calls!)
         for (const p of addedPrims.slice(0, 3)) {
           const im = new THREE.InstancedMesh(p.geo, p.mat, MAX_PER_ARCH);
@@ -347,12 +379,28 @@ export class TrafficAI {
     const px = a[0] + t * (b[0] - a[0]);
     const py = a[1] + t * (b[1] - a[1]);
     const pz = a[2] + t * (b[2] - a[2]);
-    const dx = (b[0] - a[0]) * ag.dir;
-    const dy = (b[1] - a[1]) * ag.dir;
-    const dz = (b[2] - a[2]) * ag.dir;
-    const horiz = Math.hypot(dx, dz) || 1;
-    const fx = dx / horiz;
-    const fz = dz / horiz;
+    let dx = (b[0] - a[0]) * ag.dir;
+    let dy = (b[1] - a[1]) * ag.dir;
+    let dz = (b[2] - a[2]) * ag.dir;
+    let horiz = Math.hypot(dx, dz);
+    if (horiz < 0.25) {
+      for (let step = 1; step < pts.length; step++) {
+        for (const cand of [i + step, i - step]) {
+          if (cand < 0 || cand >= pts.length - 1) continue;
+          const cdx = (pts[cand + 1][0] - pts[cand][0]) * ag.dir;
+          const cdz = (pts[cand + 1][2] - pts[cand][2]) * ag.dir;
+          const ch = Math.hypot(cdx, cdz);
+          if (ch >= 0.25) {
+            dx = cdx; dy = (pts[cand + 1][1] - pts[cand][1]) * ag.dir; dz = cdz; horiz = ch;
+            break;
+          }
+        }
+        if (horiz >= 0.25) break;
+      }
+    }
+    const normH = horiz || 1;
+    const fx = dx / normH;
+    const fz = dz / normH;
 
     // Three.js (+X East, -Z North): LEFT of forward (fx, fz) is (fz, -fx)
     const lx = fz;
@@ -361,7 +409,7 @@ export class TrafficAI {
     ag.y = py;
     ag.z = pz + lz * ag.laneOffsetM;
     ag.yaw = Math.atan2(-fx, -fz);
-    ag.pitch = Math.atan2(dy, horiz);
+    ag.pitch = Math.atan2(dy, normH);
   }
 
   private updateCameraFrustum(camera?: THREE.Camera): THREE.Frustum | null {
@@ -382,8 +430,10 @@ export class TrafficAI {
   ): boolean {
     const cfg = this.archetypes[ag.archIdx];
     const seg = ag.seg;
-    // Keep vehicle strictly inside drivable carriageway width (zero barrier spawn collision)
-    if (Math.abs(ag.laneOffsetM) + cfg.halfW > seg.width * 0.5 - 0.15) {
+    // Keep vehicle strictly inside drivable carriageway width (zero barrier/podium spawn collision)
+    const edgePad = cfg.isBus ? 0.35 : 0.20;
+    if (cfg.isBus && (seg.kind === 'ramp' || ag.totalLen < 60.0)) return false;
+    if (Math.abs(ag.laneOffsetM) + cfg.halfW > seg.width * 0.5 - edgePad) {
       return false;
     }
 
@@ -453,9 +503,11 @@ export class TrafficAI {
     const laneCount = this.getLhtLaneCount(seg);
     // Buses bias strictly to left slow lane 0
     const laneIdx = cfg.isBus ? 0 : Math.floor(Math.random() * laneCount);
+    const marginS = cfg.halfL + 2.5;
+    if (pick.total <= marginS * 2 + 4) return false;
     const s = randomAlongSeg
-      ? 12 + Math.random() * Math.max(1, pick.total - 24)
-      : (dir === 1 ? 8 : pick.total - 8);
+      ? marginS + Math.random() * (pick.total - marginS * 2)
+      : (dir === 1 ? marginS : pick.total - marginS);
     const speedLimMs = (seg.speedLimit || 50) / 3.6;
     const baseCruise = cfg.cruiseMinMs + Math.random() * (cfg.cruiseMaxMs - cfg.cruiseMinMs);
     const cruise = Math.min(baseCruise, speedLimMs * (cfg.isBus ? 0.85 : 0.98));
@@ -659,11 +711,13 @@ export class TrafficAI {
       }
 
       ag.s += ag.speed * ag.dir * dt;
-      if (ag.s > ag.totalLen - 4) {
-        ag.s = 6;
+      const wrapMin = cfg.halfL + 2.5;
+      const wrapMax = Math.max(wrapMin, ag.totalLen - cfg.halfL - 2.5);
+      if (ag.s > wrapMax) {
+        ag.s = wrapMin;
         ag.dir = 1;
-      } else if (ag.s < 4) {
-        ag.s = ag.totalLen - 6;
+      } else if (ag.s < wrapMin) {
+        ag.s = wrapMax;
         ag.dir = -1;
       }
       this.samplePose(ag);
@@ -675,7 +729,7 @@ export class TrafficAI {
       if (slot >= MAX_PER_ARCH) continue;
       counts[ag.archIdx] = slot + 1;
 
-      this.dummy.position.set(ag.x, ag.y + 0.03, ag.z);
+      this.dummy.position.set(ag.x, ag.y + 0.015, ag.z);
       this.dummy.rotation.set(ag.pitch, ag.yaw, 0);
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();

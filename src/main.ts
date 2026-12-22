@@ -315,11 +315,21 @@ async function main(): Promise<void> {
   const [chtA, chtB] = deriveTunnelCorridor(roadNet.segments, /cross.?harbour/i, [1601, 1656], [1852, 3453]);
   streamer.setTunnelCorridors(whcA, whcB, chtA, chtB, whcC);
 
-  // Milestone 1 default spawn: Mei Foo (Route 5 Exits 9/9A)
+  // Milestone 1 default spawn: Mei Foo (Route 5 Exits 9/9A), with optional URL query override (?x=&y=&z=&yaw=)
   const initialSpot = SPAWN_SPOTS.find((s) => s.id === 'mei_foo') ?? SPAWN_SPOTS[0];
-  const [sx0, sz0] = llToThree(initialSpot.lat, initialSpot.lon);
+  const [sxDef, szDef] = llToThree(initialSpot.lat, initialSpot.lon);
+  const qParams = new URLSearchParams(window.location.search);
+  const qx = qParams.has('x') ? Number(qParams.get('x')) : NaN;
+  const qy = qParams.has('y') ? Number(qParams.get('y')) : NaN;
+  const qz = qParams.has('z') ? Number(qParams.get('z')) : NaN;
+  const qyaw = qParams.has('yaw') ? Number(qParams.get('yaw')) : NaN;
+  const useUrlSpawn = Number.isFinite(qx) && Number.isFinite(qz);
+  const sx0 = useUrlSpawn ? qx : sxDef;
+  const sz0 = useUrlSpawn ? qz : szDef;
+  const sy0 = useUrlSpawn && Number.isFinite(qy) ? qy : initialSpot.y;
+  const syaw0 = useUrlSpawn && Number.isFinite(qyaw) ? qyaw : initialSpot.yawDeg;
   const snapped0 =
-    roadTracker.snapToNearestRoad(sx0, sz0, initialSpot.y, initialSpot.yawDeg) ?? { x: sx0, y: 12.6, z: sz0, yaw: 0 };
+    roadTracker.snapToNearestRoad(sx0, sz0, sy0, syaw0) ?? { x: sx0, y: sy0 ?? 12.6, z: sz0, yaw: 0 };
   await streamer.ensureLoadedAt(snapped0.x, snapped0.z);
 
   let vehicle = new RaycastVehicle(

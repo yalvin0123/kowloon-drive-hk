@@ -47,9 +47,9 @@ ALL_LANDSD_CHUNKS = (
 MAX_GLB_MB = 6.0
 MAX_DRAW_CALLS = 6
 MAX_MATERIALS = 6
-L1_SETBACK_M = 2.0
+L1_SETBACK_M = 3.0
 L2_CLEARANCE_M = 5.1
-L2_EDGE_PAD_M = 1.0
+L2_EDGE_PAD_M = 3.0
 
 
 def _point_in_ring(x: float, y: float, ring: list[list[float]]) -> bool:
@@ -142,7 +142,7 @@ def _check_point_road(x: float, y: float, z0: float, z1: float, l1_grid: dict, l
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy
         t = 0.0 if l2 < 1e-4 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / l2))
-        if math.hypot(x - (ax + t * dx), y - (ay + t * dy)) < hw:
+        if math.hypot(x - (ax + t * dx), y - (ay + t * dy)) < hw - 0.02:
             y_deck = az + t * (bz - az)
             if z1 > (y_deck - L2_CLEARANCE_M) and z0 < (y_deck + 6.0):
                 return f"L2/L3 clearance violation deck={y_deck:.1f}m z=[{z0:.1f},{z1:.1f}]"

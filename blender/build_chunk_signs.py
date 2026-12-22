@@ -37,6 +37,58 @@ def _t2b(p: list[float]) -> Vector:
     return Vector((p[0], -p[2], p[1]))
 
 
+def _sign_shape(fname: str) -> str:
+    if fname.startswith(("TD52_", "TD03_", "TD04_", "TD05_", "TD07_", "TD09_", "TD40_", "TD41_")):
+        return "circle"
+    if fname.startswith("TD01_"):
+        return "tri_inv"
+    if fname.startswith("Warning_") and not fname.startswith("Warning_Speed_Camera_"):
+        return "tri"
+    if fname.startswith(("Route_Shield_", "TD02_")):
+        return "shield"
+    return "rect"
+
+
+def _add_disc_aligned(bm, center: Vector, right: Vector, fwd: Vector, radius: float, depth: float, sides: int = 16):
+    hd = depth * 0.5
+    up = Vector((0, 0, 1))
+    ang_off = math.pi / sides if sides == 8 else 0.0
+    vf = [
+        bm.verts.new(
+            center - fwd * hd + right * (math.cos(k / sides * math.tau + ang_off) * radius) + up * (math.sin(k / sides * math.tau + ang_off) * radius)
+        )
+        for k in range(sides)
+    ]
+    vb = [
+        bm.verts.new(
+            center + fwd * hd + right * (math.cos(k / sides * math.tau + ang_off) * radius) + up * (math.sin(k / sides * math.tau + ang_off) * radius)
+        )
+        for k in range(sides)
+    ]
+    bm.faces.new(list(reversed(vf)))
+    bm.faces.new(vb)
+    for k in range(sides):
+        nk = (k + 1) % sides
+        bm.faces.new([vf[k], vf[nk], vb[nk], vb[k]])
+
+
+def _add_tri_aligned(bm, center: Vector, right: Vector, fwd: Vector, w: float, h: float, depth: float, inverted: bool = False):
+    hd = depth * 0.5
+    hw, hh = w * 0.5, h * 0.5
+    up = Vector((0, 0, 1))
+    if inverted:
+        pts_2d = [(-hw, hh), (hw, hh), (0.0, -hh)]
+    else:
+        pts_2d = [(-hw, -hh), (hw, -hh), (0.0, hh)]
+    vf = [bm.verts.new(center - fwd * hd + right * ox + up * oz) for ox, oz in pts_2d]
+    vb = [bm.verts.new(center + fwd * hd + right * ox + up * oz) for ox, oz in pts_2d]
+    bm.faces.new([vf[0], vf[2], vf[1]])
+    bm.faces.new([vb[0], vb[1], vb[2]])
+    for k in range(3):
+        nk = (k + 1) % 3
+        bm.faces.new([vf[k], vf[nk], vb[nk], vb[k]])
+
+
 def _add_box_aligned(bm, center: Vector, right: Vector, fwd: Vector, w: float, d: float, h: float):
     hw, hd, hh = w * 0.5, d * 0.5, h * 0.5
     up = Vector((0, 0, 1))
@@ -208,6 +260,41 @@ def _build_global_l1_grid(net: dict, cell: float = 64.0) -> dict:
     return grid
 
 
+def _build_global_elev_grid(net: dict, cell: float = 64.0) -> dict:
+    grid: dict[tuple[int, int], list] = {}
+    for s in net["segments"]:
+        if s["layer"] < 2 and not s.get("bridge"):
+            continue
+        hw = s["width"] * 0.5
+        sid = s["id"]
+        pts = s["pts"]
+        for i in range(len(pts) - 1):
+            ax, az_y, az_z = pts[i]
+            bx, bz_y, bz_z = pts[i + 1]
+            ay, by = -az_z, -bz_z
+            z_mid = (az_y + bz_y) * 0.5
+            pad = hw + 3.0
+            c0x, c1x = int(math.floor((min(ax, bx) - pad) / cell)), int(math.floor((max(ax, bx) + pad) / cell))
+            c0y, c1y = int(math.floor((min(ay, by) - pad) / cell)), int(math.floor((max(ay, by) + pad) / cell))
+            entry = (ax, ay, bx, by, z_mid, hw, sid)
+            for cx in range(c0x, c1x + 1):
+                for cy in range(c0y, c1y + 1):
+                    grid.setdefault((cx, cy), []).append(entry)
+    return grid
+
+
+def _hits_other_elev_sign(x: float, y: float, z: float, self_id: int, grid: dict, pad: float = 1.2, dz_tol: float = 3.5, cell: float = 64.0) -> bool:
+    for ax, ay, bx, by, zm, hw, sid in grid.get((int(math.floor(x / cell)), int(math.floor(y / cell))), ()):
+        if sid == self_id or abs(zm - z) >= dz_tol:
+            continue
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        t = 0.0 if l2 < 1e-4 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / l2))
+        if math.hypot(x - (ax + t * dx), y - (ay + t * dy)) < hw + pad:
+            return True
+    return False
+
+
 def _point_on_l1_road(x: float, y: float, grid: dict, pad: float = 0.35, cell: float = 64.0) -> bool:
     for ax, ay, bx, by, hw in grid.get((int(math.floor(x / cell)), int(math.floor(y / cell))), ()):
         dx, dy = bx - ax, by - ay
@@ -321,7 +408,14 @@ def _in_any_box(x: float, y: float, boxes: list[dict], margin: float = 3.0) -> b
     return False
 
 
-def build_chunk_signs(chunk_id: str, net: dict, atlas_png: str, atlas_meta: dict, l1_grid: dict | None = None) -> dict:
+def build_chunk_signs(
+    chunk_id: str,
+    net: dict,
+    atlas_png: str,
+    atlas_meta: dict,
+    l1_grid: dict | None = None,
+    elev_grid: dict | None = None,
+) -> dict:
     segs = [s for s in net["segments"] if s["chunk"] == chunk_id]
     junctions = [j for j in net["junctions"] if j["chunk"] == chunk_id]
     cameras = [c for c in net["speedCameras"] if c["chunk"] == chunk_id]
@@ -331,6 +425,8 @@ def build_chunk_signs(chunk_id: str, net: dict, atlas_png: str, atlas_meta: dict
         return {"chunk": chunk_id, "signs": 0}
     if l1_grid is None:
         l1_grid = _build_global_l1_grid(net)
+    if elev_grid is None:
+        elev_grid = _build_global_elev_grid(net)
 
     bldg_grid, bldg_count = _load_building_grid(chunk_id)
     if bldg_count:
@@ -401,37 +497,52 @@ def build_chunk_signs(chunk_id: str, net: dict, atlas_png: str, atlas_meta: dict
         fname: str, pos: Vector, right: Vector, fwd: Vector,
         height_m: float = MIN_SIGN_POLE_HEIGHT_M + 0.5, scale: float = 1.0,
         allow_elevated: bool = False, min_same_dir_sep: float = 12.0,
+        pole_base_z_off: float = 0.0,
     ) -> bool:
         nonlocal bldg_skips
         info = uvs_map.get(fname)
         if not info:
             return False
-        z0, z1 = pos.z, pos.z + height_m
+        pole_pos = pos + fwd * 0.085
+        z0 = pos.z + pole_base_z_off
+        z1 = pos.z + height_m - 0.02
         normal_out = -fwd
-        if min_same_dir_sep > 0.0 and too_close_same_dir(pos.x, pos.y, z0, normal_out.x, normal_out.y, min_same_dir_sep):
+        if min_same_dir_sep > 0.0 and too_close_same_dir(pole_pos.x, pole_pos.y, pos.z, normal_out.x, normal_out.y, min_same_dir_sep):
             return False
         if allow_elevated:
-            if any(math.hypot(pos.x - px, pos.y - py) < MIN_POLE_SEPARATION_M for px, py in placed_poles_xy):
+            if any(math.hypot(pole_pos.x - px, pole_pos.y - py) < MIN_POLE_SEPARATION_M for px, py in placed_poles_xy):
                 return False
-            if _pole_clips_building(pos.x, pos.y, z0, z1, bldg_grid, margin=0.35):
+            if _pole_clips_building(pole_pos.x, pole_pos.y, z0, z1, bldg_grid, margin=0.35):
                 bldg_skips += 1
                 return False
-        elif not pole_is_clear(pos.x, pos.y, z0=z0, z1=z1, bldg_margin=0.35):
+        elif not pole_is_clear(pole_pos.x, pole_pos.y, z0=z0, z1=z1, bldg_margin=0.35):
             return False
         w, h = info["w"] * scale, info["h"] * scale
         sc = pos + Vector((0, 0, height_m))
         _add_sign_plane(bm_sign, uv_sign, sc, right, normal_out, w, h, info["uv"])
-        # Dark galvanized rear backing plate behind sign (never blank flat grey rectangle)
-        _add_box_aligned(bm_sig, sc + fwd * 0.02, right, fwd, w * 0.98, 0.05, h * 0.98)
-        _add_pole(bm_steel, pos.x, pos.y, z0, z1, radius=0.068, sides=6)
-        placed_poles_xy.append((pos.x, pos.y))
-        placed_roadside_meta.append((pos.x, pos.y, z0, normal_out.x, normal_out.y, fname))
+        # Shape-matched dark galvanized backing strictly behind sign plane (zero grey square halo!)
+        backing_c = sc + fwd * 0.005
+        shape = _sign_shape(fname)
+        if shape == "circle":
+            _add_disc_aligned(bm_sig, backing_c, right, fwd, min(w, h) * 0.45, 0.024, sides=16)
+        elif shape == "tri":
+            _add_tri_aligned(bm_sig, backing_c, right, fwd, w * 0.80, h * 0.80, 0.024, inverted=False)
+        elif shape == "tri_inv":
+            _add_tri_aligned(bm_sig, backing_c, right, fwd, w * 0.80, h * 0.80, 0.024, inverted=True)
+        elif shape == "shield":
+            _add_disc_aligned(bm_sig, backing_c, right, fwd, min(w, h) * 0.34, 0.024, sides=8)
+        else:
+            _add_box_aligned(bm_sig, backing_c, right, fwd, w * 0.96, 0.024, h * 0.96)
+        # Pole sits behind backing (+0.085m, radius=0.062m -> front edge 0.063m behind sign face) and caps at center-back
+        _add_pole(bm_steel, pole_pos.x, pole_pos.y, z0, z1, radius=0.062, sides=6)
+        placed_poles_xy.append((pole_pos.x, pole_pos.y))
+        placed_roadside_meta.append((pole_pos.x, pole_pos.y, pos.z, normal_out.x, normal_out.y, fname))
         placed_records.append({
             "kind": "roadside", "sign": fname,
             "pos": [round(sc.x, 2), round(sc.z, 2), round(-sc.y, 2)],
             "frontNormal": [round(normal_out.x, 4), round(normal_out.y, 4)],
             "laneDir": [round(fwd.x, 4), round(fwd.y, 4)],
-            "poleXY": [round(pos.x, 2), round(pos.y, 2)],
+            "poleXY": [round(pole_pos.x, 2), round(pole_pos.y, 2)],
             "poleZ0": round(z0, 2),
             "poleZ1": round(z1, 2),
             "clearanceM": round(height_m, 2),
@@ -487,18 +598,34 @@ def build_chunk_signs(chunk_id: str, net: dict, atlas_png: str, atlas_meta: dict
         })
         return True
 
+    def _local_half_width(seg: dict, frac: float) -> float:
+        hw = seg["width"] * 0.5
+        sw = seg["startWidth"] * 0.5 if "startWidth" in seg else hw
+        ew = seg["endWidth"] * 0.5 if "endWidth" in seg else hw
+        return sw + (ew - sw) * max(0.0, min(1.0, frac))
+
     def try_place_along(seg: dict, fname: str, height_m: float, fracs=(0.2, 0.5, 0.8), offset_m: float = 0.0, allow_elevated: bool = False) -> bool:
         pts_b = [_t2b(p) for p in seg["pts"]]
-        hw = seg["width"] * 0.5
-        kerb = hw + 1.65
+        is_elev = (seg["layer"] >= 2) or bool(seg.get("bridge"))
         for f in fracs:
             fr = _seg_frame_at(pts_b, f)
             if not fr:
                 continue
             pt, fwd, right, _ = fr
-            pos = pt + fwd * offset_m - right * kerb
-            if place_roadside(fname, pos, right, fwd, height_m=height_m, allow_elevated=allow_elevated):
-                return True
+            hw_loc = _local_half_width(seg, f)
+            if is_elev:
+                # Mount cleanly on top of concrete outer parapet, clear of adjacent elevated decks/gores
+                kerb = hw_loc + 0.22
+                pos = pt + fwd * offset_m - right * kerb
+                if _hits_other_elev_sign(pos.x, pos.y, pt.z, seg["id"], elev_grid, pad=1.35):
+                    continue
+                if place_roadside(fname, pos, right, fwd, height_m=height_m, allow_elevated=True, pole_base_z_off=0.98):
+                    return True
+            else:
+                kerb = hw_loc + 1.65
+                pos = pt + fwd * offset_m - right * kerb
+                if place_roadside(fname, pos, right, fwd, height_m=height_m, allow_elevated=allow_elevated):
+                    return True
         return False
 
     chunk_gantry = CHUNK_GANTRY_MAP.get(chunk_id, "Location_Gantry_West_Kowloon_Hwy_Route3_Route8.png")
@@ -654,16 +781,22 @@ def build_chunk_signs(chunk_id: str, net: dict, atlas_png: str, atlas_meta: dict
         fwd = d.normalized()
         right = Vector((fwd.y, -fwd.x, 0.0))
         hw = s["width"] * 0.5
-        kerb_setback = hw + 1.65
+        is_elev = (s["layer"] >= 2) or bool(s.get("bridge"))
+        kerb_setback = (hw + 0.22) if is_elev else (hw + 1.65)
+        pole_z_off = 0.98 if is_elev else 0.0
         l_pos = p0 + fwd * 4.5 - right * kerb_setback
+        if is_elev and _hits_other_elev_sign(l_pos.x, l_pos.y, l_pos.z, s["id"], elev_grid, pad=1.35):
+            continue
 
         if s["kind"] == "arterial":
-            if place_roadside(_speed_sign_name(s["speedLimit"]), l_pos, right, fwd, height_m=2.6):
+            if place_roadside(_speed_sign_name(s["speedLimit"]), l_pos, right, fwd, height_m=2.6, allow_elevated=is_elev, pole_base_z_off=pole_z_off):
                 urban_placed += 1
-            if place_roadside("TD26_No_Stopping_7am_12midnight_Restricted_Zone.png", p0 + fwd * 15.0 - right * kerb_setback, right, fwd, height_m=2.7):
-                urban_placed += 1
+            ns_pos = p0 + fwd * 15.0 - right * kerb_setback
+            if (not is_elev) or (not _hits_other_elev_sign(ns_pos.x, ns_pos.y, ns_pos.z, s["id"], elev_grid, pad=1.35)):
+                if place_roadside("TD26_No_Stopping_7am_12midnight_Restricted_Zone.png", ns_pos, right, fwd, height_m=2.7, allow_elevated=is_elev, pole_base_z_off=pole_z_off):
+                    urban_placed += 1
         elif s["oneWay"] and s["kind"] in ("secondary", "tertiary"):
-            if place_roadside("TD10_One_Way_Traffic.png", l_pos, right, fwd, height_m=2.5):
+            if place_roadside("TD10_One_Way_Traffic.png", l_pos, right, fwd, height_m=2.5, allow_elevated=is_elev, pole_base_z_off=pole_z_off):
                 urban_placed += 1
             # Compute TD09_No_Entry facing strictly from FINAL span tangent (pts_b[-1] - pts_b[-2])!
             end_d = pts_b[-1] - pts_b[-2]
@@ -672,11 +805,12 @@ def build_chunk_signs(chunk_id: str, net: dict, atlas_png: str, atlas_meta: dict
                 end_fwd = end_d.normalized()
                 end_right = Vector((end_fwd.y, -end_fwd.x, 0.0))
                 ne_pos = pts_b[-1] - end_fwd * 4.5 + end_right * kerb_setback
-                if place_roadside("TD09_No_Entry_All_Vehicles.png", ne_pos, -end_right, -end_fwd, height_m=2.4):
-                    urban_placed += 1
+                if (not is_elev) or (not _hits_other_elev_sign(ne_pos.x, ne_pos.y, ne_pos.z, s["id"], elev_grid, pad=1.35)):
+                    if place_roadside("TD09_No_Entry_All_Vehicles.png", ne_pos, -end_right, -end_fwd, height_m=2.4, allow_elevated=is_elev, pole_base_z_off=pole_z_off):
+                        urban_placed += 1
         elif s["kind"] == "secondary" and not s.get("busLane"):
             sgn = ("TD07_No_Stopping_All_Hours.png", "TD40_No_Right_Turn.png", "Warning_Pedestrian_Crossing_Ahead.png")[urban_placed % 3]
-            if place_roadside(sgn, l_pos, right, fwd, height_m=2.5):
+            if place_roadside(sgn, l_pos, right, fwd, height_m=2.5, allow_elevated=is_elev, pole_base_z_off=pole_z_off):
                 urban_placed += 1
 
     # Snap speed-camera warning signs strictly to nearest real road tangent & kerb setback
@@ -686,8 +820,11 @@ def build_chunk_signs(chunk_id: str, net: dict, atlas_png: str, atlas_meta: dict
         if snap is None:
             continue
         q, cfwd, cright, chw = snap
-        cpos = q - cright * (chw + 1.55)
-        place_roadside("Warning_Speed_Camera_Enforcement_HKGov.png", cpos, cright, cfwd, height_m=2.8, allow_elevated=(q.z >= 6.0))
+        c_elev = q.z >= 6.0
+        cpos = q - cright * (chw + (0.22 if c_elev else 1.55))
+        if c_elev and _hits_other_elev_sign(cpos.x, cpos.y, q.z, -1, elev_grid, pad=1.35):
+            continue
+        place_roadside("Warning_Speed_Camera_Enforcement_HKGov.png", cpos, cright, cfwd, height_m=2.8, allow_elevated=c_elev, pole_base_z_off=(0.98 if c_elev else 0.0))
 
     # --- Pass 8: Lit 3-aspect HK Traffic Signal Heads (Signal_Red / Signal_Amber / Signal_Green) ---
     signals_out = []
@@ -782,5 +919,6 @@ if __name__ == "__main__":
     with open(os.path.join(PUBLIC_GLOBAL, "road_network.json"), "r", encoding="utf-8") as f:
         net = json.load(f)
     l1_grid = _build_global_l1_grid(net)
+    elev_grid = _build_global_elev_grid(net)
     for cid in target_chunks:
-        build_chunk_signs(cid, net, atlas_png, atlas_meta, l1_grid)
+        build_chunk_signs(cid, net, atlas_png, atlas_meta, l1_grid, elev_grid)

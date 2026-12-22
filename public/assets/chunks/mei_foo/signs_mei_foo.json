@@ -242,11 +242,11 @@
     -0.9003
    ],
    "poleXY": [
-    -3325.42,
-    2921.25
+    -3325.38,
+    2921.18
    ],
    "poleZ0": 4.93,
-   "poleZ1": 7.63,
+   "poleZ1": 7.61,
    "clearanceM": 2.7
   },
   {
@@ -266,11 +266,11 @@
     -0.7858
    ],
    "poleXY": [
-    -3296.23,
-    2874.61
+    -3296.18,
+    2874.54
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.2,
+   "poleZ1": 7.18,
    "clearanceM": 2.7
   },
   {
@@ -290,20 +290,20 @@
     -0.7814
    ],
    "poleXY": [
-    -3254.3,
-    2821.77
+    -3254.24,
+    2821.7
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.2,
+   "poleZ1": 7.18,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3224.72,
+    -3224.01,
     9.09,
-    -2571.42
+    -2572.66
    ],
    "frontNormal": [
     0.8663,
@@ -314,20 +314,20 @@
     0.4995
    ],
    "poleXY": [
-    -3224.72,
-    2571.42
+    -3224.08,
+    2572.7
    ],
-   "poleZ0": 6.39,
-   "poleZ1": 9.09,
+   "poleZ0": 7.37,
+   "poleZ1": 9.07,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3478.92,
+    -3477.69,
     7.1,
-    -2919.98
+    -2920.7
    ],
    "frontNormal": [
     0.507,
@@ -338,20 +338,68 @@
     0.8619
    ],
    "poleXY": [
-    -3478.92,
-    2919.98
+    -3477.73,
+    2920.77
    ],
-   "poleZ0": 4.5,
-   "poleZ1": 7.1,
+   "poleZ0": 5.48,
+   "poleZ1": 7.08,
    "clearanceM": 2.6
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD80_Expressway_Start.png",
+   "pos": [
+    -3577.88,
+    28.76,
+    -2940.05
+   ],
+   "frontNormal": [
+    0.5446,
+    -0.8387
+   ],
+   "laneDir": [
+    -0.5446,
+    0.8387
+   ],
+   "poleXY": [
+    -3577.93,
+    2940.12
+   ],
+   "poleZ0": 26.94,
+   "poleZ1": 28.74,
+   "clearanceM": 2.8
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD52_Speed_Limit_80_Expressway.png",
+   "pos": [
+    -3753.27,
+    28.7,
+    -3102.97
+   ],
+   "frontNormal": [
+    0.8651,
+    -0.5016
+   ],
+   "laneDir": [
+    -0.8651,
+    0.5016
+   ],
+   "poleXY": [
+    -3753.34,
+    3103.01
+   ],
+   "poleZ0": 26.98,
+   "poleZ1": 28.68,
+   "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3972.11,
+    -3971.29,
     28.6,
-    -3215.1
+    -3216.27
    ],
    "frontNormal": [
     0.8193,
@@ -362,44 +410,44 @@
     0.5734
    ],
    "poleXY": [
-    -3972.11,
-    3215.1
+    -3971.36,
+    3216.32
    ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.6,
+   "poleZ0": 26.98,
+   "poleZ1": 28.58,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD80_Expressway_Start.png",
    "pos": [
-    -3664.62,
+    -3771.61,
     28.8,
-    -3083.78
+    -3150.55
    ],
    "frontNormal": [
-    -0.7771,
-    0.6294
+    -0.9007,
+    0.4344
    ],
    "laneDir": [
-    0.7771,
-    -0.6294
+    0.9007,
+    -0.4344
    ],
    "poleXY": [
-    -3664.62,
-    3083.78
+    -3771.54,
+    3150.51
    ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.8,
+   "poleZ0": 26.98,
+   "poleZ1": 28.78,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_80_Expressway.png",
    "pos": [
-    -3626.06,
+    -3627.05,
     28.7,
-    -3051.14
+    -3050.11
    ],
    "frontNormal": [
     -0.7257,
@@ -410,20 +458,20 @@
     -0.688
    ],
    "poleXY": [
-    -3626.06,
-    3051.14
+    -3626.99,
+    3050.05
    ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.7,
+   "poleZ0": 26.98,
+   "poleZ1": 28.68,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3519.2,
+    -3520.44,
     28.56,
-    -2910.83
+    -2910.11
    ],
    "frontNormal": [
     -0.4978,
@@ -434,20 +482,20 @@
     -0.8673
    ],
    "poleXY": [
-    -3519.2,
-    2910.83
+    -3520.4,
+    2910.04
    ],
-   "poleZ0": 25.96,
-   "poleZ1": 28.56,
+   "poleZ0": 26.94,
+   "poleZ1": 28.54,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3423.49,
+    -3424.73,
     7.2,
-    -2885.46
+    -2884.75
    ],
    "frontNormal": [
     -0.4975,
@@ -458,20 +506,20 @@
     -0.8674
    ],
    "poleXY": [
-    -3423.49,
-    2885.46
+    -3424.69,
+    2884.67
    ],
-   "poleZ0": 4.5,
-   "poleZ1": 7.2,
+   "poleZ0": 5.48,
+   "poleZ1": 7.18,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3313.81,
+    -3315.01,
     8.0,
-    -2691.93
+    -2691.16
    ],
    "frontNormal": [
     -0.5444,
@@ -482,20 +530,20 @@
     -0.8388
    ],
    "poleXY": [
-    -3313.81,
-    2691.93
+    -3314.97,
+    2691.08
    ],
-   "poleZ0": 5.4,
-   "poleZ1": 8.0,
+   "poleZ0": 6.38,
+   "poleZ1": 7.98,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3674.09,
+    -3674.59,
     12.76,
-    -3155.38
+    -3154.05
    ],
    "frontNormal": [
     -0.9347,
@@ -506,20 +554,20 @@
     -0.3553
    ],
    "poleXY": [
-    -3674.09,
-    3155.38
+    -3674.51,
+    3154.02
    ],
-   "poleZ0": 10.06,
-   "poleZ1": 12.76,
+   "poleZ0": 11.04,
+   "poleZ1": 12.74,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3587.88,
+    -3588.54,
     14.31,
-    -3120.25
+    -3118.98
    ],
    "frontNormal": [
     -0.8859,
@@ -530,20 +578,20 @@
     -0.4639
    ],
    "poleXY": [
-    -3587.88,
-    3120.25
+    -3588.46,
+    3118.94
    ],
-   "poleZ0": 11.71,
-   "poleZ1": 14.31,
+   "poleZ0": 12.69,
+   "poleZ1": 14.29,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3263.74,
+    -3262.87,
     17.41,
-    -2580.92
+    -2582.06
    ],
    "frontNormal": [
     0.7935,
@@ -554,20 +602,20 @@
     0.6086
    ],
    "poleXY": [
-    -3263.74,
-    2580.92
+    -3262.94,
+    2582.11
    ],
-   "poleZ0": 14.71,
-   "poleZ1": 17.41,
+   "poleZ0": 15.69,
+   "poleZ1": 17.39,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3310.11,
+    -3309.1,
     14.87,
-    -2621.89
+    -2622.9
    ],
    "frontNormal": [
     0.7112,
@@ -578,20 +626,20 @@
     0.703
    ],
    "poleXY": [
-    -3310.11,
-    2621.89
+    -3309.17,
+    2622.96
    ],
-   "poleZ0": 12.27,
-   "poleZ1": 14.87,
+   "poleZ0": 13.25,
+   "poleZ1": 14.85,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD80_Expressway_Start.png",
    "pos": [
-    -3367.45,
+    -3368.72,
     28.76,
-    -2573.23
+    -2572.57
    ],
    "frontNormal": [
     -0.4631,
@@ -602,20 +650,20 @@
     -0.8863
    ],
    "poleXY": [
-    -3367.45,
-    2573.23
+    -3368.68,
+    2572.49
    ],
-   "poleZ0": 25.96,
-   "poleZ1": 28.76,
+   "poleZ0": 26.94,
+   "poleZ1": 28.74,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_80_Expressway.png",
    "pos": [
-    -3314.43,
+    -3315.62,
     28.7,
-    -2479.43
+    -2478.64
    ],
    "frontNormal": [
     -0.5528,
@@ -626,20 +674,20 @@
     -0.8333
    ],
    "poleXY": [
-    -3314.43,
-    2479.43
+    -3315.57,
+    2478.57
    ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.7,
+   "poleZ0": 26.98,
+   "poleZ1": 28.68,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3251.12,
+    -3252.24,
     28.52,
-    -2392.06
+    -2391.17
    ],
    "frontNormal": [
     -0.6232,
@@ -650,20 +698,20 @@
     -0.782
    ],
    "poleXY": [
-    -3251.12,
-    2392.06
+    -3252.18,
+    2391.1
    ],
-   "poleZ0": 25.92,
-   "poleZ1": 28.52,
+   "poleZ0": 26.9,
+   "poleZ1": 28.5,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3533.88,
+    -3534.0,
     7.2,
-    -3060.85
+    -3060.72
    ],
    "frontNormal": [
     -0.7185,
@@ -674,44 +722,20 @@
     -0.6956
    ],
    "poleXY": [
-    -3533.88,
-    3060.85
+    -3533.94,
+    3060.66
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.2,
+   "poleZ1": 7.18,
    "clearanceM": 2.7
-  },
-  {
-   "kind": "roadside",
-   "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
-   "pos": [
-    -3507.3,
-    7.1,
-    -3030.63
-   ],
-   "frontNormal": [
-    -0.6084,
-    0.7936
-   ],
-   "laneDir": [
-    0.6084,
-    -0.7936
-   ],
-   "poleXY": [
-    -3507.3,
-    3030.63
-   ],
-   "poleZ0": 4.5,
-   "poleZ1": 7.1,
-   "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3450.91,
+    -3449.66,
     10.11,
-    -2843.24
+    -2843.93
    ],
    "frontNormal": [
     0.4846,
@@ -722,20 +746,20 @@
     0.8747
    ],
    "poleXY": [
-    -3450.91,
-    2843.24
+    -3449.7,
+    2844.0
    ],
-   "poleZ0": 7.41,
-   "poleZ1": 10.11,
+   "poleZ0": 8.39,
+   "poleZ1": 10.09,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3506.03,
+    -3504.81,
     8.95,
-    -2942.77
+    -2943.51
    ],
    "frontNormal": [
     0.5155,
@@ -746,20 +770,20 @@
     0.8569
    ],
    "poleXY": [
-    -3506.03,
-    2942.77
+    -3504.85,
+    2943.58
    ],
-   "poleZ0": 6.35,
-   "poleZ1": 8.95,
+   "poleZ0": 7.33,
+   "poleZ1": 8.93,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3341.12,
+    -3342.33,
     12.62,
-    -2769.9
+    -2769.14
    ],
    "frontNormal": [
     -0.5299,
@@ -770,20 +794,20 @@
     -0.848
    ],
    "poleXY": [
-    -3341.12,
-    2769.9
+    -3342.29,
+    2769.07
    ],
-   "poleZ0": 9.92,
-   "poleZ1": 12.62,
+   "poleZ0": 10.9,
+   "poleZ1": 12.6,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3299.85,
+    -3301.03,
     10.52,
-    -2705.27
+    -2704.46
    ],
    "frontNormal": [
     -0.5691,
@@ -794,68 +818,188 @@
     -0.8223
    ],
    "poleXY": [
-    -3299.85,
-    2705.27
+    -3300.98,
+    2704.39
    ],
-   "poleZ0": 7.92,
-   "poleZ1": 10.52,
+   "poleZ0": 8.9,
+   "poleZ1": 10.5,
    "clearanceM": 2.6
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD80_Expressway_Start.png",
+   "pos": [
+    -3889.8,
+    28.65,
+    -3206.76
+   ],
+   "frontNormal": [
+    -0.8595,
+    0.5111
+   ],
+   "laneDir": [
+    0.8595,
+    -0.5111
+   ],
+   "poleXY": [
+    -3889.72,
+    3206.72
+   ],
+   "poleZ0": 26.83,
+   "poleZ1": 28.63,
+   "clearanceM": 2.8
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD52_Speed_Limit_80_Expressway.png",
+   "pos": [
+    -3862.4,
+    28.61,
+    -3192.67
+   ],
+   "frontNormal": [
+    -0.9132,
+    0.4074
+   ],
+   "laneDir": [
+    0.9132,
+    -0.4074
+   ],
+   "poleXY": [
+    -3862.32,
+    3192.64
+   ],
+   "poleZ0": 26.89,
+   "poleZ1": 28.59,
+   "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3936.08,
-    28.1,
-    -3238.8
+    -3833.43,
+    28.56,
+    -3179.26
    ],
    "frontNormal": [
-    -0.8113,
-    0.5846
+    -0.9098,
+    0.415
    ],
    "laneDir": [
-    0.8113,
-    -0.5846
+    0.9098,
+    -0.415
    ],
    "poleXY": [
-    -3936.08,
-    3238.8
+    -3833.36,
+    3179.23
    ],
-   "poleZ0": 25.5,
+   "poleZ0": 26.94,
+   "poleZ1": 28.54,
+   "clearanceM": 2.6
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD80_Expressway_Start.png",
+   "pos": [
+    -3974.63,
+    27.9,
+    -3266.63
+   ],
+   "frontNormal": [
+    -0.7771,
+    0.6294
+   ],
+   "laneDir": [
+    0.7771,
+    -0.6294
+   ],
+   "poleXY": [
+    -3974.57,
+    3266.58
+   ],
+   "poleZ0": 26.08,
+   "poleZ1": 27.88,
+   "clearanceM": 2.8
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD52_Speed_Limit_80_Expressway.png",
+   "pos": [
+    -3945.64,
+    28.12,
+    -3243.59
+   ],
+   "frontNormal": [
+    -0.8024,
+    0.5968
+   ],
+   "laneDir": [
+    0.8024,
+    -0.5968
+   ],
+   "poleXY": [
+    -3945.57,
+    3243.54
+   ],
+   "poleZ0": 26.4,
    "poleZ1": 28.1,
+   "clearanceM": 2.7
+  },
+  {
+   "kind": "roadside",
+   "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
+   "pos": [
+    -3915.99,
+    28.3,
+    -3222.12
+   ],
+   "frontNormal": [
+    -0.853,
+    0.5219
+   ],
+   "laneDir": [
+    0.853,
+    -0.5219
+   ],
+   "poleXY": [
+    -3915.92,
+    3222.08
+   ],
+   "poleZ0": 26.68,
+   "poleZ1": 28.28,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3346.77,
-    13.03,
-    -2665.65
+    -3361.99,
+    12.49,
+    -2691.43
    ],
    "frontNormal": [
-    0.6031,
-    -0.7976
+    0.5282,
+    -0.8491
    ],
    "laneDir": [
-    -0.6031,
-    0.7976
+    -0.5282,
+    0.8491
    ],
    "poleXY": [
-    -3346.77,
-    2665.65
+    -3362.04,
+    2691.5
    ],
-   "poleZ0": 10.33,
-   "poleZ1": 13.03,
+   "poleZ0": 10.77,
+   "poleZ1": 12.47,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3373.44,
+    -3372.21,
     12.03,
-    -2707.5
+    -2708.24
    ],
    "frontNormal": [
     0.5153,
@@ -866,11 +1010,11 @@
     0.857
    ],
    "poleXY": [
-    -3373.44,
-    2707.5
+    -3372.25,
+    2708.31
    ],
-   "poleZ0": 9.43,
-   "poleZ1": 12.03,
+   "poleZ0": 10.41,
+   "poleZ1": 12.01,
    "clearanceM": 2.6
   },
   {
@@ -890,11 +1034,11 @@
     -0.4679
    ],
    "poleXY": [
-    -3929.99,
-    3261.82
+    -3929.91,
+    3261.78
    ],
    "poleZ0": 4.92,
-   "poleZ1": 7.62,
+   "poleZ1": 7.6,
    "clearanceM": 2.7
   },
   {
@@ -914,68 +1058,44 @@
     -0.3963
    ],
    "poleXY": [
-    -3867.81,
-    3232.83
+    -3867.73,
+    3232.8
    ],
    "poleZ0": 5.97,
-   "poleZ1": 8.57,
+   "poleZ1": 8.55,
    "clearanceM": 2.6
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD52_Speed_Limit_70_Arterial.png",
-   "pos": [
-    -3210.89,
-    11.76,
-    -2596.99
-   ],
-   "frontNormal": [
-    -0.8754,
-    0.4834
-   ],
-   "laneDir": [
-    0.8754,
-    -0.4834
-   ],
-   "poleXY": [
-    -3210.89,
-    2596.99
-   ],
-   "poleZ0": 9.06,
-   "poleZ1": 11.76,
-   "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
    "pos": [
-    -3185.91,
-    12.58,
-    -2585.46
+    -3178.46,
+    12.86,
+    -2581.18
    ],
    "frontNormal": [
-    -0.9339,
-    0.3576
+    -0.9392,
+    0.3433
    ],
    "laneDir": [
-    0.9339,
-    -0.3576
+    0.9392,
+    -0.3433
    ],
    "poleXY": [
-    -3185.91,
-    2585.46
+    -3178.38,
+    2581.15
    ],
-   "poleZ0": 9.98,
-   "poleZ1": 12.58,
+   "poleZ0": 11.24,
+   "poleZ1": 12.84,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -3521.07,
+    -3521.94,
     15.12,
-    -3070.9
+    -3070.0
    ],
    "frontNormal": [
     -0.7174,
@@ -986,12 +1106,36 @@
     -0.6967
    ],
    "poleXY": [
-    -3521.07,
-    3070.9
+    -3521.88,
+    3069.94
    ],
-   "poleZ0": 12.42,
-   "poleZ1": 15.12,
+   "poleZ0": 13.4,
+   "poleZ1": 15.1,
    "clearanceM": 2.7
+  },
+  {
+   "kind": "roadside",
+   "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
+   "pos": [
+    -3503.52,
+    15.09,
+    -3049.95
+   ],
+   "frontNormal": [
+    -0.603,
+    0.7977
+   ],
+   "laneDir": [
+    0.603,
+    -0.7977
+   ],
+   "poleXY": [
+    -3503.47,
+    3049.88
+   ],
+   "poleZ0": 13.47,
+   "poleZ1": 15.07,
+   "clearanceM": 2.6
   },
   {
    "kind": "roadside",
@@ -1010,20 +1154,44 @@
     0.6265
    ],
    "poleXY": [
-    -3605.86,
-    3057.14
+    -3605.93,
+    3057.2
    ],
    "poleZ0": 5.35,
-   "poleZ1": 8.05,
+   "poleZ1": 8.03,
+   "clearanceM": 2.7
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD52_Speed_Limit_70_Arterial.png",
+   "pos": [
+    -3553.42,
+    8.38,
+    -3009.27
+   ],
+   "frontNormal": [
+    0.6671,
+    -0.7449
+   ],
+   "laneDir": [
+    -0.6671,
+    0.7449
+   ],
+   "poleXY": [
+    -3553.48,
+    3009.34
+   ],
+   "poleZ0": 5.68,
+   "poleZ1": 8.36,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "TD80_Expressway_Start.png",
    "pos": [
-    -3219.92,
+    -3219.41,
     28.0,
-    -2301.9
+    -2302.39
    ],
    "frontNormal": [
     0.6928,
@@ -1034,44 +1202,44 @@
     0.7211
    ],
    "poleXY": [
-    -3219.92,
-    2301.9
+    -3219.46,
+    2302.45
    ],
-   "poleZ0": 25.2,
-   "poleZ1": 28.0,
+   "poleZ0": 26.18,
+   "poleZ1": 27.98,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_80_Expressway.png",
    "pos": [
-    -3272.45,
-    28.43,
-    -2359.54
+    -3250.16,
+    28.29,
+    -2335.64
    ],
    "frontNormal": [
-    0.6391,
-    -0.7691
+    0.6743,
+    -0.7385
    ],
    "laneDir": [
-    -0.6391,
-    0.7691
+    -0.6743,
+    0.7385
    ],
    "poleXY": [
-    -3272.45,
-    2359.54
+    -3250.22,
+    2335.71
    ],
-   "poleZ0": 25.73,
-   "poleZ1": 28.43,
+   "poleZ0": 26.57,
+   "poleZ1": 28.27,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3280.67,
+    -3279.16,
     28.37,
-    -2369.44
+    -2370.69
    ],
    "frontNormal": [
     0.6391,
@@ -1082,20 +1250,20 @@
     0.7691
    ],
    "poleXY": [
-    -3280.67,
-    2369.44
+    -3279.21,
+    2370.76
    ],
-   "poleZ0": 25.77,
-   "poleZ1": 28.37,
+   "poleZ0": 26.75,
+   "poleZ1": 28.35,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD80_Expressway_Start.png",
    "pos": [
-    -3304.66,
+    -3304.15,
     28.7,
-    -2403.18
+    -2403.54
    ],
    "frontNormal": [
     0.5699,
@@ -1106,20 +1274,20 @@
     0.8217
    ],
    "poleXY": [
-    -3304.66,
-    2403.18
+    -3304.2,
+    2403.61
    ],
-   "poleZ0": 25.9,
-   "poleZ1": 28.7,
+   "poleZ0": 26.88,
+   "poleZ1": 28.68,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_80_Expressway.png",
    "pos": [
-    -3334.07,
+    -3333.29,
     28.7,
-    -2445.95
+    -2446.47
    ],
    "frontNormal": [
     0.5566,
@@ -1130,44 +1298,44 @@
     0.8308
    ],
    "poleXY": [
-    -3334.07,
-    2445.95
+    -3333.34,
+    2446.54
    ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.7,
+   "poleZ0": 26.98,
+   "poleZ1": 28.68,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3342.3,
+    -3361.43,
     28.6,
-    -2458.23
+    -2490.11
    ],
    "frontNormal": [
-    0.5566,
-    -0.8308
+    0.5383,
+    -0.8428
    ],
    "laneDir": [
-    -0.5566,
-    0.8308
+    -0.5383,
+    0.8428
    ],
    "poleXY": [
-    -3342.3,
-    2458.23
+    -3361.48,
+    2490.18
    ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.6,
+   "poleZ0": 26.98,
+   "poleZ1": 28.58,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD80_Expressway_Start.png",
    "pos": [
-    -3507.42,
+    -3506.12,
     28.27,
-    -2797.54
+    -2798.14
    ],
    "frontNormal": [
     0.4187,
@@ -1178,20 +1346,20 @@
     0.9081
    ],
    "poleXY": [
-    -3507.42,
-    2797.54
+    -3506.16,
+    2798.22
    ],
-   "poleZ0": 25.47,
-   "poleZ1": 28.27,
+   "poleZ0": 26.45,
+   "poleZ1": 28.25,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_80_Expressway.png",
    "pos": [
-    -3522.12,
+    -3520.82,
     28.37,
-    -2829.47
+    -2830.05
    ],
    "frontNormal": [
     0.4122,
@@ -1202,20 +1370,20 @@
     0.9111
    ],
    "poleXY": [
-    -3522.12,
-    2829.47
+    -3520.86,
+    2830.13
    ],
-   "poleZ0": 25.67,
-   "poleZ1": 28.37,
+   "poleZ0": 26.65,
+   "poleZ1": 28.35,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3536.58,
+    -3535.28,
     28.42,
-    -2861.43
+    -2862.01
    ],
    "frontNormal": [
     0.4122,
@@ -1226,20 +1394,20 @@
     0.9111
    ],
    "poleXY": [
-    -3536.58,
-    2861.43
+    -3535.31,
+    2862.09
    ],
-   "poleZ0": 25.82,
-   "poleZ1": 28.42,
+   "poleZ0": 26.8,
+   "poleZ1": 28.4,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD80_Expressway_Start.png",
    "pos": [
-    -3425.58,
+    -3424.28,
     28.76,
-    -2608.06
+    -2608.64
    ],
    "frontNormal": [
     0.4067,
@@ -1250,20 +1418,20 @@
     0.9136
    ],
    "poleXY": [
-    -3425.58,
-    2608.06
+    -3424.31,
+    2608.72
    ],
-   "poleZ0": 25.96,
-   "poleZ1": 28.76,
+   "poleZ0": 26.94,
+   "poleZ1": 28.74,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_80_Expressway.png",
    "pos": [
-    -3444.82,
+    -3443.5,
     28.6,
-    -2651.64
+    -2652.2
    ],
    "frontNormal": [
     0.3947,
@@ -1274,20 +1442,20 @@
     0.9188
    ],
    "poleXY": [
-    -3444.82,
-    2651.64
+    -3443.54,
+    2652.28
    ],
-   "poleZ0": 25.9,
-   "poleZ1": 28.6,
+   "poleZ0": 26.88,
+   "poleZ1": 28.58,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -3463.57,
+    -3462.25,
     28.43,
-    -2695.29
+    -2695.86
    ],
    "frontNormal": [
     0.3947,
@@ -1298,20 +1466,20 @@
     0.9188
    ],
    "poleXY": [
-    -3463.57,
-    2695.29
+    -3462.29,
+    2695.94
    ],
-   "poleZ0": 25.83,
-   "poleZ1": 28.43,
+   "poleZ0": 26.81,
+   "poleZ1": 28.41,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD80_Expressway_Start.png",
    "pos": [
-    -2548.66,
+    -2548.12,
     28.18,
-    -1937.47
+    -1938.79
    ],
    "frontNormal": [
     0.9258,
@@ -1322,20 +1490,20 @@
     0.3779
    ],
    "poleXY": [
-    -2548.66,
-    1937.47
+    -2548.2,
+    1938.82
    ],
-   "poleZ0": 25.38,
-   "poleZ1": 28.18,
+   "poleZ0": 26.36,
+   "poleZ1": 28.16,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_100_Highway.png",
    "pos": [
-    -2582.27,
-    27.66,
-    -1951.18
+    -2562.52,
+    27.9,
+    -1944.67
    ],
    "frontNormal": [
     0.9258,
@@ -1346,68 +1514,20 @@
     0.3779
    ],
    "poleXY": [
-    -2582.27,
-    1951.18
+    -2562.6,
+    1944.7
    ],
-   "poleZ0": 24.96,
-   "poleZ1": 27.66,
+   "poleZ0": 26.18,
+   "poleZ1": 27.88,
    "clearanceM": 2.7
-  },
-  {
-   "kind": "roadside",
-   "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
-   "pos": [
-    -2615.9,
-    27.07,
-    -1964.64
-   ],
-   "frontNormal": [
-    0.9297,
-    -0.3684
-   ],
-   "laneDir": [
-    -0.9297,
-    0.3684
-   ],
-   "poleXY": [
-    -2615.9,
-    1964.64
-   ],
-   "poleZ0": 24.47,
-   "poleZ1": 27.07,
-   "clearanceM": 2.6
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD80_Expressway_Start.png",
-   "pos": [
-    -2644.75,
-    27.09,
-    -1974.31
-   ],
-   "frontNormal": [
-    0.9234,
-    -0.3839
-   ],
-   "laneDir": [
-    -0.9234,
-    0.3839
-   ],
-   "poleXY": [
-    -2644.75,
-    1974.31
-   ],
-   "poleZ0": 24.29,
-   "poleZ1": 27.09,
-   "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_80_Expressway.png",
    "pos": [
-    -2675.43,
+    -2674.88,
     27.42,
-    -1987.06
+    -1988.38
    ],
    "frontNormal": [
     0.9234,
@@ -1418,20 +1538,20 @@
     0.3839
    ],
    "poleXY": [
-    -2675.43,
-    1987.06
+    -2674.95,
+    1988.41
    ],
-   "poleZ0": 24.72,
-   "poleZ1": 27.42,
+   "poleZ0": 25.7,
+   "poleZ1": 27.4,
    "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Route_Shield_3_West_Kowloon_Hwy_WHC.png",
    "pos": [
-    -2706.1,
+    -2705.55,
     27.71,
-    -1999.81
+    -2001.13
    ],
    "frontNormal": [
     0.9234,
@@ -1442,140 +1562,20 @@
     0.3838
    ],
    "poleXY": [
-    -2706.1,
-    1999.81
+    -2705.63,
+    2001.16
    ],
-   "poleZ0": 25.11,
-   "poleZ1": 27.71,
+   "poleZ0": 26.09,
+   "poleZ1": 27.69,
    "clearanceM": 2.6
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD80_Expressway_Start.png",
-   "pos": [
-    -3101.21,
-    28.28,
-    -2201.32
-   ],
-   "frontNormal": [
-    0.7836,
-    -0.6212
-   ],
-   "laneDir": [
-    -0.7836,
-    0.6212
-   ],
-   "poleXY": [
-    -3101.21,
-    2201.32
-   ],
-   "poleZ0": 25.48,
-   "poleZ1": 28.28,
-   "clearanceM": 2.8
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD52_Speed_Limit_80_Expressway.png",
-   "pos": [
-    -3126.68,
-    27.8,
-    -2221.52
-   ],
-   "frontNormal": [
-    0.7836,
-    -0.6212
-   ],
-   "laneDir": [
-    -0.7836,
-    0.6212
-   ],
-   "poleXY": [
-    -3126.68,
-    2221.52
-   ],
-   "poleZ0": 25.1,
-   "poleZ1": 27.8,
-   "clearanceM": 2.7
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD80_Expressway_Start.png",
-   "pos": [
-    -3382.98,
-    28.8,
-    -2523.03
-   ],
-   "frontNormal": [
-    0.4637,
-    -0.886
-   ],
-   "laneDir": [
-    -0.4637,
-    0.886
-   ],
-   "poleXY": [
-    -3382.98,
-    2523.03
-   ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.8,
-   "clearanceM": 2.8
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD52_Speed_Limit_80_Expressway.png",
-   "pos": [
-    -3397.58,
-    28.7,
-    -2550.92
-   ],
-   "frontNormal": [
-    0.4637,
-    -0.886
-   ],
-   "laneDir": [
-    -0.4637,
-    0.886
-   ],
-   "poleXY": [
-    -3397.58,
-    2550.92
-   ],
-   "poleZ0": 26.0,
-   "poleZ1": 28.7,
-   "clearanceM": 2.7
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD52_Speed_Limit_80_Expressway.png",
-   "pos": [
-    -3067.13,
-    28.22,
-    -2219.46
-   ],
-   "frontNormal": [
-    -0.8047,
-    0.5937
-   ],
-   "laneDir": [
-    0.8047,
-    -0.5937
-   ],
-   "poleXY": [
-    -3067.13,
-    2219.46
-   ],
-   "poleZ0": 25.52,
-   "poleZ1": 28.22,
-   "clearanceM": 2.7
   },
   {
    "kind": "roadside",
    "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
-    -2610.23,
+    -2610.43,
     26.08,
-    -1996.1
+    -1994.68
    ],
    "frontNormal": [
     -0.9899,
@@ -1586,20 +1586,20 @@
     -0.1419
    ],
    "poleXY": [
-    -2610.23,
-    1996.1
+    -2610.35,
+    1994.67
    ],
-   "poleZ0": 23.28,
-   "poleZ1": 26.08,
+   "poleZ0": 24.26,
+   "poleZ1": 26.06,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -2568.53,
+    -2568.87,
     24.29,
-    -1987.57
+    -1986.18
    ],
    "frontNormal": [
     -0.9704,
@@ -1610,20 +1610,20 @@
     -0.2416
    ],
    "poleXY": [
-    -2568.53,
-    1987.57
+    -2568.79,
+    1986.16
    ],
-   "poleZ0": 21.69,
-   "poleZ1": 24.29,
+   "poleZ0": 22.67,
+   "poleZ1": 24.27,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
    "pos": [
-    -2560.52,
+    -2559.82,
     23.37,
-    -1934.0
+    -1935.25
    ],
    "frontNormal": [
     0.8739,
@@ -1634,20 +1634,20 @@
     0.4861
    ],
    "poleXY": [
-    -2560.52,
-    1934.0
+    -2559.9,
+    1935.29
    ],
-   "poleZ0": 20.57,
-   "poleZ1": 23.37,
+   "poleZ0": 21.55,
+   "poleZ1": 23.35,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -2603.06,
+    -2602.37,
     25.31,
-    -1957.51
+    -1958.77
    ],
    "frontNormal": [
     0.8762,
@@ -1658,68 +1658,44 @@
     0.4819
    ],
    "poleXY": [
-    -2603.06,
-    1957.51
+    -2602.45,
+    1958.81
    ],
-   "poleZ0": 22.71,
-   "poleZ1": 25.31,
+   "poleZ0": 23.69,
+   "poleZ1": 25.29,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
-    -3473.66,
-    15.47,
-    -3007.97
+    -3348.01,
+    13.01,
+    -2664.82
    ],
    "frontNormal": [
-    -0.6613,
-    0.7501
+    0.7879,
+    -0.6158
    ],
    "laneDir": [
-    0.6613,
-    -0.7501
+    -0.7879,
+    0.6158
    ],
    "poleXY": [
-    -3473.66,
-    3007.97
+    -3348.07,
+    2664.88
    ],
-   "poleZ0": 12.67,
-   "poleZ1": 15.47,
-   "clearanceM": 2.8
-  },
-  {
-   "kind": "roadside",
-   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
-   "pos": [
-    -3372.22,
-    12.32,
-    -2685.7
-   ],
-   "frontNormal": [
-    0.624,
-    -0.7814
-   ],
-   "laneDir": [
-    -0.624,
-    0.7814
-   ],
-   "poleXY": [
-    -3372.22,
-    2685.7
-   ],
-   "poleZ0": 9.52,
-   "poleZ1": 12.32,
+   "poleZ0": 11.19,
+   "poleZ1": 12.99,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -3385.72,
+    -3384.52,
     11.67,
-    -2705.01
+    -2705.79
    ],
    "frontNormal": [
     0.5455,
@@ -1730,20 +1706,20 @@
     0.8381
    ],
    "poleXY": [
-    -3385.72,
-    2705.01
+    -3384.57,
+    2705.86
    ],
-   "poleZ0": 9.07,
-   "poleZ1": 11.67,
+   "poleZ0": 10.05,
+   "poleZ1": 11.65,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
+   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
    "pos": [
-    -3375.51,
+    -3376.74,
     21.14,
-    -2795.76
+    -2796.49
    ],
    "frontNormal": [
     0.5062,
@@ -1754,20 +1730,20 @@
     -0.8624
    ],
    "poleXY": [
-    -3375.51,
-    2795.76
+    -3376.78,
+    2796.41
    ],
-   "poleZ0": 18.34,
-   "poleZ1": 21.14,
+   "poleZ0": 19.32,
+   "poleZ1": 21.12,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -3457.05,
+    -3455.95,
     17.71,
-    -2797.58
+    -2798.49
    ],
    "frontNormal": [
     0.6389,
@@ -1778,16 +1754,16 @@
     0.7693
    ],
    "poleXY": [
-    -3457.05,
-    2797.58
+    -3456.01,
+    2798.56
    ],
-   "poleZ0": 15.11,
-   "poleZ1": 17.71,
+   "poleZ0": 16.09,
+   "poleZ1": 17.69,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
+   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
     -3405.02,
     8.91,
@@ -1802,11 +1778,11 @@
     0.767
    ],
    "poleXY": [
-    -3405.02,
-    2699.11
+    -3405.08,
+    2699.17
    ],
    "poleZ0": 6.11,
-   "poleZ1": 8.91,
+   "poleZ1": 8.89,
    "clearanceM": 2.8
   },
   {
@@ -1826,20 +1802,20 @@
     0.7808
    ],
    "poleXY": [
-    -3413.22,
-    2709.03
+    -3413.27,
+    2709.1
    ],
    "poleZ0": 6.17,
-   "poleZ1": 8.77,
+   "poleZ1": 8.75,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
+   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
    "pos": [
-    -3248.87,
+    -3248.35,
     16.04,
-    -2237.4
+    -2238.74
    ],
    "frontNormal": [
     0.9337,
@@ -1850,20 +1826,20 @@
     0.3582
    ],
    "poleXY": [
-    -3248.87,
-    2237.4
+    -3248.43,
+    2238.77
    ],
-   "poleZ0": 13.24,
-   "poleZ1": 16.04,
+   "poleZ0": 14.22,
+   "poleZ1": 16.02,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -3278.17,
+    -3277.37,
     16.57,
-    -2252.25
+    -2253.44
    ],
    "frontNormal": [
     0.8322,
@@ -1874,20 +1850,20 @@
     0.5545
    ],
    "poleXY": [
-    -3278.17,
-    2252.25
+    -3277.45,
+    2253.49
    ],
-   "poleZ0": 13.97,
-   "poleZ1": 16.57,
+   "poleZ0": 14.95,
+   "poleZ1": 16.55,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
+   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
-    -3195.73,
-    13.97,
-    -2592.6
+    -3209.04,
+    14.29,
+    -2599.55
    ],
    "frontNormal": [
     -0.8382,
@@ -1898,20 +1874,20 @@
     -0.5453
    ],
    "poleXY": [
-    -3195.73,
-    2592.6
+    -3208.97,
+    2599.51
    ],
-   "poleZ0": 11.17,
-   "poleZ1": 13.97,
+   "poleZ0": 12.47,
+   "poleZ1": 14.27,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
+   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
    "pos": [
-    -3436.09,
+    -3437.27,
     15.09,
-    -3058.25
+    -3059.04
    ],
    "frontNormal": [
     0.5584,
@@ -1922,20 +1898,20 @@
     -0.8296
    ],
    "poleXY": [
-    -3436.09,
-    3058.25
+    -3437.32,
+    3058.97
    ],
-   "poleZ0": 12.29,
-   "poleZ1": 15.09,
+   "poleZ0": 13.27,
+   "poleZ1": 15.07,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -3444.58,
+    -3446.01,
     16.01,
-    -3022.92
+    -3022.77
    ],
    "frontNormal": [
     -0.1004,
@@ -1946,20 +1922,20 @@
     -0.995
    ],
    "poleXY": [
-    -3444.58,
-    3022.92
+    -3446.0,
+    3022.69
    ],
-   "poleZ0": 13.41,
-   "poleZ1": 16.01,
+   "poleZ0": 14.39,
+   "poleZ1": 15.99,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
+   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
-    -2646.02,
+    -2646.62,
     8.71,
-    -2039.17
+    -2037.87
    ],
    "frontNormal": [
     -0.9065,
@@ -1970,20 +1946,20 @@
     -0.4223
    ],
    "poleXY": [
-    -2646.02,
-    2039.17
+    -2646.54,
+    2037.83
    ],
-   "poleZ0": 5.91,
-   "poleZ1": 8.71,
+   "poleZ0": 6.89,
+   "poleZ1": 8.69,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -2548.38,
+    -2548.91,
     12.56,
-    -1999.55
+    -1998.22
    ],
    "frontNormal": [
     -0.9291,
@@ -1994,20 +1970,20 @@
     -0.3699
    ],
    "poleXY": [
-    -2548.38,
-    1999.55
+    -2548.83,
+    1998.19
    ],
-   "poleZ0": 9.96,
-   "poleZ1": 12.56,
+   "poleZ0": 10.94,
+   "poleZ1": 12.54,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
+   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
    "pos": [
-    -3371.72,
+    -3372.99,
     23.22,
-    -2595.76
+    -2595.09
    ],
    "frontNormal": [
     -0.4688,
@@ -2018,20 +1994,20 @@
     -0.8833
    ],
    "poleXY": [
-    -3371.72,
-    2595.76
+    -3372.95,
+    2595.02
    ],
-   "poleZ0": 20.42,
-   "poleZ1": 23.22,
+   "poleZ0": 21.4,
+   "poleZ1": 23.2,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -3346.23,
+    -3347.46,
     21.03,
-    -2550.13
+    -2549.41
    ],
    "frontNormal": [
     -0.5088,
@@ -2042,20 +2018,20 @@
     -0.8609
    ],
    "poleXY": [
-    -3346.23,
-    2550.13
+    -3347.42,
+    2549.33
    ],
-   "poleZ0": 18.43,
-   "poleZ1": 21.03,
+   "poleZ0": 19.41,
+   "poleZ1": 21.01,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
+   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
-    -3010.95,
+    -3012.31,
     10.08,
-    -2371.92
+    -2372.36
    ],
    "frontNormal": [
     0.3059,
@@ -2066,20 +2042,20 @@
     -0.9521
    ],
    "poleXY": [
-    -3010.95,
-    2371.92
+    -3012.34,
+    2372.28
    ],
-   "poleZ0": 7.28,
-   "poleZ1": 10.08,
+   "poleZ0": 8.26,
+   "poleZ1": 10.06,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -3112.82,
+    -3113.4,
     12.9,
-    -2241.98
+    -2243.29
    ],
    "frontNormal": [
     0.9136,
@@ -2090,68 +2066,68 @@
     -0.4066
    ],
    "poleXY": [
-    -3112.82,
-    2241.98
+    -3113.48,
+    2243.25
    ],
-   "poleZ0": 10.3,
-   "poleZ1": 12.9,
-   "clearanceM": 2.6
-  },
-  {
-   "kind": "roadside",
-   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
-   "pos": [
-    -3079.49,
-    25.5,
-    -2234.61
-   ],
-   "frontNormal": [
-    -0.8775,
-    0.4796
-   ],
-   "laneDir": [
-    0.8775,
-    -0.4796
-   ],
-   "poleXY": [
-    -3079.49,
-    2234.61
-   ],
-   "poleZ0": 22.7,
-   "poleZ1": 25.5,
-   "clearanceM": 2.8
-  },
-  {
-   "kind": "roadside",
-   "sign": "Warning_Merge_Left_Highway.png",
-   "pos": [
-    -3051.98,
-    24.0,
-    -2219.58
-   ],
-   "frontNormal": [
-    -0.8775,
-    0.4796
-   ],
-   "laneDir": [
-    0.8775,
-    -0.4796
-   ],
-   "poleXY": [
-    -3051.98,
-    2219.58
-   ],
-   "poleZ0": 21.4,
-   "poleZ1": 24.0,
+   "poleZ0": 11.28,
+   "poleZ1": 12.88,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
    "pos": [
-    -3308.47,
+    -3080.52,
+    25.5,
+    -2232.73
+   ],
+   "frontNormal": [
+    -0.8775,
+    0.4796
+   ],
+   "laneDir": [
+    0.8775,
+    -0.4796
+   ],
+   "poleXY": [
+    -3080.44,
+    2232.69
+   ],
+   "poleZ0": 23.68,
+   "poleZ1": 25.48,
+   "clearanceM": 2.8
+  },
+  {
+   "kind": "roadside",
+   "sign": "Warning_Merge_Left_Highway.png",
+   "pos": [
+    -3052.81,
+    24.0,
+    -2218.06
+   ],
+   "frontNormal": [
+    -0.8775,
+    0.4796
+   ],
+   "laneDir": [
+    0.8775,
+    -0.4796
+   ],
+   "poleXY": [
+    -3052.74,
+    2218.01
+   ],
+   "poleZ0": 22.38,
+   "poleZ1": 23.98,
+   "clearanceM": 2.6
+  },
+  {
+   "kind": "roadside",
+   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
+   "pos": [
+    -3309.64,
     18.64,
-    -2493.52
+    -2492.69
    ],
    "frontNormal": [
     -0.5789,
@@ -2162,20 +2138,20 @@
     -0.8154
    ],
    "poleXY": [
-    -3308.47,
-    2493.52
+    -3309.59,
+    2492.62
    ],
-   "poleZ0": 15.84,
-   "poleZ1": 18.64,
+   "poleZ0": 16.82,
+   "poleZ1": 18.62,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
    "sign": "Warning_Merge_Left_Highway.png",
    "pos": [
-    -3261.61,
+    -3262.67,
     15.58,
-    -2433.51
+    -2432.56
    ],
    "frontNormal": [
     -0.6682,
@@ -2186,16 +2162,16 @@
     -0.7439
    ],
    "poleXY": [
-    -3261.61,
-    2433.51
+    -3262.61,
+    2432.49
    ],
-   "poleZ0": 12.98,
-   "poleZ1": 15.58,
+   "poleZ0": 13.96,
+   "poleZ1": 15.56,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
+   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
    "pos": [
     -2770.69,
     7.49,
@@ -2210,11 +2186,11 @@
     0.5946
    ],
    "poleXY": [
-    -2770.69,
-    1998.51
+    -2770.76,
+    1998.56
    ],
    "poleZ0": 4.69,
-   "poleZ1": 7.49,
+   "poleZ1": 7.47,
    "clearanceM": 2.8
   },
   {
@@ -2234,68 +2210,68 @@
     0.5946
    ],
    "poleXY": [
-    -2783.53,
-    2008.0
+    -2783.6,
+    2008.05
    ],
    "poleZ0": 5.38,
-   "poleZ1": 7.98,
-   "clearanceM": 2.6
-  },
-  {
-   "kind": "roadside",
-   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
-   "pos": [
-    -3414.34,
-    13.9,
-    -3079.23
-   ],
-   "frontNormal": [
-    0.775,
-    0.632
-   ],
-   "laneDir": [
-    -0.775,
-    -0.632
-   ],
-   "poleXY": [
-    -3414.34,
-    3079.23
-   ],
-   "poleZ0": 11.1,
-   "poleZ1": 13.9,
-   "clearanceM": 2.8
-  },
-  {
-   "kind": "roadside",
-   "sign": "Warning_Merge_Left_Highway.png",
-   "pos": [
-    -3424.62,
-    14.22,
-    -3070.85
-   ],
-   "frontNormal": [
-    0.775,
-    0.632
-   ],
-   "laneDir": [
-    -0.775,
-    -0.632
-   ],
-   "poleXY": [
-    -3424.62,
-    3070.85
-   ],
-   "poleZ0": 11.62,
-   "poleZ1": 14.22,
+   "poleZ1": 7.96,
    "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
-    -3398.44,
-    13.09,
-    -3091.9
+    -3415.25,
+    13.9,
+    -3080.34
+   ],
+   "frontNormal": [
+    0.775,
+    0.632
+   ],
+   "laneDir": [
+    -0.775,
+    -0.632
+   ],
+   "poleXY": [
+    -3415.31,
+    3080.29
+   ],
+   "poleZ0": 12.08,
+   "poleZ1": 13.88,
+   "clearanceM": 2.8
+  },
+  {
+   "kind": "roadside",
+   "sign": "Warning_Merge_Left_Highway.png",
+   "pos": [
+    -3425.53,
+    14.22,
+    -3071.96
+   ],
+   "frontNormal": [
+    0.775,
+    0.632
+   ],
+   "laneDir": [
+    -0.775,
+    -0.632
+   ],
+   "poleXY": [
+    -3425.59,
+    3071.91
+   ],
+   "poleZ0": 12.6,
+   "poleZ1": 14.2,
+   "clearanceM": 2.6
+  },
+  {
+   "kind": "roadside",
+   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
+   "pos": [
+    -3403.67,
+    13.31,
+    -3089.58
    ],
    "frontNormal": [
     0.7836,
@@ -2306,16 +2282,16 @@
     -0.6212
    ],
    "poleXY": [
-    -3398.44,
-    3091.9
+    -3403.74,
+    3089.53
    ],
-   "poleZ0": 10.29,
-   "poleZ1": 13.09,
+   "poleZ0": 11.49,
+   "poleZ1": 13.29,
    "clearanceM": 2.8
   },
   {
    "kind": "roadside",
-   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
+   "sign": "Location_Exit_9_Mei_Foo_Yellow.png",
    "pos": [
     -3290.87,
     7.3,
@@ -2330,11 +2306,11 @@
     -0.3399
    ],
    "poleXY": [
-    -3290.87,
-    2316.94
+    -3290.95,
+    2316.91
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.3,
+   "poleZ1": 7.28,
    "clearanceM": 2.8
   },
   {
@@ -2354,11 +2330,59 @@
     -0.6854
    ],
    "poleXY": [
-    -3351.98,
-    2288.29
+    -3352.04,
+    2288.23
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.1,
+   "poleZ1": 7.08,
+   "clearanceM": 2.6
+  },
+  {
+   "kind": "roadside",
+   "sign": "Location_Exit_9A_Lai_Chi_Kok_Yellow.png",
+   "pos": [
+    -3540.69,
+    9.12,
+    -2918.82
+   ],
+   "frontNormal": [
+    0.9491,
+    0.3149
+   ],
+   "laneDir": [
+    -0.9491,
+    -0.3149
+   ],
+   "poleXY": [
+    -3540.77,
+    2918.79
+   ],
+   "poleZ0": 7.3,
+   "poleZ1": 9.1,
+   "clearanceM": 2.8
+  },
+  {
+   "kind": "roadside",
+   "sign": "Warning_Merge_Left_Highway.png",
+   "pos": [
+    -3563.6,
+    8.34,
+    -2899.02
+   ],
+   "frontNormal": [
+    0.3577,
+    0.9339
+   ],
+   "laneDir": [
+    -0.3577,
+    -0.9339
+   ],
+   "poleXY": [
+    -3563.63,
+    2898.94
+   ],
+   "poleZ0": 6.72,
+   "poleZ1": 8.32,
    "clearanceM": 2.6
   },
   {
@@ -2378,11 +2402,11 @@
     -0.6703
    ],
    "poleXY": [
-    -3571.3,
-    3016.38
+    -3571.24,
+    3016.32
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2402,11 +2426,11 @@
     -0.9853
    ],
    "poleXY": [
-    -3559.28,
-    2995.65
+    -3559.26,
+    2995.57
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2426,11 +2450,11 @@
     -0.3556
    ],
    "poleXY": [
-    -2710.47,
-    1970.85
+    -2710.55,
+    1970.82
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2450,11 +2474,11 @@
     0.8497
    ],
    "poleXY": [
-    -2765.37,
-    1987.55
+    -2765.41,
+    1987.63
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2474,11 +2498,11 @@
     0.9832
    ],
    "poleXY": [
-    -3520.3,
-    2671.94
+    -3520.31,
+    2672.03
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2498,11 +2522,11 @@
     -0.1582
    ],
    "poleXY": [
-    -3589.39,
-    2952.59
+    -3589.47,
+    2952.58
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2522,11 +2546,11 @@
     0.9287
    ],
    "poleXY": [
-    -3628.4,
-    2972.47
+    -3628.43,
+    2972.55
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2546,11 +2570,11 @@
     -0.9869
    ],
    "poleXY": [
-    -2673.6,
-    2020.9
+    -2673.62,
+    2020.82
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2570,11 +2594,11 @@
     -0.866
    ],
    "poleXY": [
-    -2681.96,
-    1997.46
+    -2682.0,
+    1997.39
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2594,11 +2618,11 @@
     0.9681
    ],
    "poleXY": [
-    -2770.45,
-    2031.11
+    -2770.43,
+    2031.19
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2618,11 +2642,11 @@
     0.9238
    ],
    "poleXY": [
-    -2763.65,
-    2050.33
+    -2763.62,
+    2050.41
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2642,20 +2666,20 @@
     -0.8812
    ],
    "poleXY": [
-    -2949.15,
-    1810.26
+    -2949.19,
+    1810.19
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD10_One_Way_Traffic.png",
    "pos": [
-    -3456.68,
+    -3455.77,
     14.65,
-    -3066.69
+    -3065.59
    ],
    "frontNormal": [
     -0.7729,
@@ -2666,20 +2690,20 @@
     0.6345
    ],
    "poleXY": [
-    -3456.68,
-    3066.69
+    -3455.71,
+    3065.64
    ],
-   "poleZ0": 12.15,
-   "poleZ1": 14.65,
+   "poleZ0": 13.13,
+   "poleZ1": 14.63,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD10_One_Way_Traffic.png",
    "pos": [
-    -3441.69,
+    -3440.44,
     11.08,
-    -2792.85
+    -2793.54
    ],
    "frontNormal": [
     0.4863,
@@ -2690,20 +2714,20 @@
     0.8738
    ],
    "poleXY": [
-    -3441.69,
-    2792.85
+    -3440.48,
+    2793.62
    ],
-   "poleZ0": 8.58,
-   "poleZ1": 11.08,
+   "poleZ0": 9.56,
+   "poleZ1": 11.06,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD09_No_Entry_All_Vehicles.png",
    "pos": [
-    -3483.23,
+    -3484.48,
     13.99,
-    -2887.64
+    -2886.95
    ],
    "frontNormal": [
     -0.4863,
@@ -2714,11 +2738,11 @@
     -0.8738
    ],
    "poleXY": [
-    -3483.23,
-    2887.64
+    -3484.44,
+    2886.87
    ],
-   "poleZ0": 11.59,
-   "poleZ1": 13.99,
+   "poleZ0": 12.57,
+   "poleZ1": 13.97,
    "clearanceM": 2.4
   },
   {
@@ -2738,11 +2762,11 @@
     -0.7814
    ],
    "poleXY": [
-    -3275.14,
-    2847.87
+    -3275.09,
+    2847.81
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2762,11 +2786,11 @@
     0.4742
    ],
    "poleXY": [
-    -2886.99,
-    1884.4
+    -2886.92,
+    1884.44
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2786,11 +2810,11 @@
     -0.7204
    ],
    "poleXY": [
-    -2759.72,
-    1951.13
+    -2759.78,
+    1951.07
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2810,11 +2834,11 @@
     -0.7848
    ],
    "poleXY": [
-    -4116.12,
-    3370.07
+    -4116.07,
+    3370.01
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2834,11 +2858,11 @@
     0.1017
    ],
    "poleXY": [
-    -2995.76,
-    1797.84
+    -2995.84,
+    1797.85
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2858,11 +2882,11 @@
     -0.9515
    ],
    "poleXY": [
-    -3351.43,
-    2165.96
+    -3351.41,
+    2165.88
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2882,11 +2906,11 @@
     -0.9501
    ],
    "poleXY": [
-    -3367.03,
-    2302.18
+    -3367.06,
+    2302.1
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2906,11 +2930,11 @@
     0.95
    ],
    "poleXY": [
-    -3438.67,
-    2409.62
+    -3438.69,
+    2409.7
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -2930,11 +2954,11 @@
     -0.9542
    ],
    "poleXY": [
-    -3474.96,
-    2553.67
+    -3474.94,
+    2553.59
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2954,11 +2978,11 @@
     -0.9433
    ],
    "poleXY": [
-    -3525.2,
-    2721.93
+    -3525.18,
+    2721.85
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -2978,11 +3002,11 @@
     -0.9597
    ],
    "poleXY": [
-    -3424.87,
-    2430.86
+    -3424.84,
+    2430.77
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3003,10 +3027,10 @@
    ],
    "poleXY": [
     -3577.2,
-    2955.25
+    2955.16
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3026,11 +3050,11 @@
     0.2675
    ],
    "poleXY": [
-    -3090.39,
-    2727.24
+    -3090.31,
+    2727.26
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3050,64 +3074,16 @@
     -0.6692
    ],
    "poleXY": [
-    -2748.95,
-    1942.4
+    -2749.01,
+    1942.34
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
-   "sign": "TD10_One_Way_Traffic.png",
-   "pos": [
-    -2583.65,
-    11.46,
-    -1917.85
-   ],
-   "frontNormal": [
-    0.9098,
-    -0.415
-   ],
-   "laneDir": [
-    -0.9098,
-    0.415
-   ],
-   "poleXY": [
-    -2583.65,
-    1917.85
-   ],
-   "poleZ0": 8.96,
-   "poleZ1": 11.46,
-   "clearanceM": 2.5
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD09_No_Entry_All_Vehicles.png",
-   "pos": [
-    -2660.83,
-    8.23,
-    -1967.05
-   ],
-   "frontNormal": [
-    -0.915,
-    0.4034
-   ],
-   "laneDir": [
-    0.915,
-    -0.4034
-   ],
-   "poleXY": [
-    -2660.83,
-    1967.05
-   ],
-   "poleZ0": 5.83,
-   "poleZ1": 8.23,
-   "clearanceM": 2.4
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD40_No_Right_Turn.png",
+   "sign": "Warning_Pedestrian_Crossing_Ahead.png",
    "pos": [
     -3346.37,
     8.1,
@@ -3122,20 +3098,20 @@
     -0.9611
    ],
    "poleXY": [
-    -3346.37,
-    2981.34
+    -3346.34,
+    2981.26
    ],
    "poleZ0": 5.6,
-   "poleZ1": 8.1,
+   "poleZ1": 8.08,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
-   "sign": "Warning_Pedestrian_Crossing_Ahead.png",
+   "sign": "TD07_No_Stopping_All_Hours.png",
    "pos": [
-    -3397.17,
+    -3398.29,
     12.63,
-    -3104.11
+    -3103.22
    ],
    "frontNormal": [
     -0.6235,
@@ -3146,11 +3122,11 @@
     -0.7818
    ],
    "poleXY": [
-    -3397.17,
-    3104.11
+    -3398.24,
+    3103.15
    ],
-   "poleZ0": 10.13,
-   "poleZ1": 12.63,
+   "poleZ0": 11.11,
+   "poleZ1": 12.61,
    "clearanceM": 2.5
   },
   {
@@ -3170,20 +3146,20 @@
     0.0
    ],
    "poleXY": [
-    -3476.34,
+    -3476.26,
     2705.06
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
-   "sign": "TD40_No_Right_Turn.png",
+   "sign": "Warning_Pedestrian_Crossing_Ahead.png",
    "pos": [
-    -3675.86,
+    -3676.5,
     7.0,
-    -3260.11
+    -3258.83
    ],
    "frontNormal": [
     -0.8965,
@@ -3194,44 +3170,44 @@
     -0.443
    ],
    "poleXY": [
-    -3675.86,
-    3260.11
+    -3676.42,
+    3258.79
    ],
-   "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ0": 5.48,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
-   "sign": "TD09_No_Entry_All_Vehicles.png",
+   "sign": "TD10_One_Way_Traffic.png",
    "pos": [
-    -3492.84,
-    15.94,
-    -3019.93
+    -3504.01,
+    16.42,
+    -3018.22
    ],
    "frontNormal": [
-    0.5519,
-    0.8339
-   ],
-   "laneDir": [
     -0.5519,
     -0.8339
    ],
-   "poleXY": [
-    -3492.84,
-    3019.93
+   "laneDir": [
+    0.5519,
+    0.8339
    ],
-   "poleZ0": 13.54,
-   "poleZ1": 15.94,
-   "clearanceM": 2.4
+   "poleXY": [
+    -3503.96,
+    3018.29
+   ],
+   "poleZ0": 14.9,
+   "poleZ1": 16.4,
+   "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD10_One_Way_Traffic.png",
    "pos": [
-    -3496.17,
+    -3494.91,
     14.09,
-    -2890.76
+    -2891.45
    ],
    "frontNormal": [
     0.4841,
@@ -3242,20 +3218,20 @@
     0.875
    ],
    "poleXY": [
-    -3496.17,
-    2890.76
+    -3494.96,
+    2891.52
    ],
-   "poleZ0": 11.59,
-   "poleZ1": 14.09,
+   "poleZ0": 12.57,
+   "poleZ1": 14.07,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD09_No_Entry_All_Vehicles.png",
    "pos": [
-    -3489.72,
+    -3490.98,
     14.33,
-    -2899.35
+    -2898.66
    ],
    "frontNormal": [
     -0.4841,
@@ -3266,20 +3242,20 @@
     -0.875
    ],
    "poleXY": [
-    -3489.72,
-    2899.35
+    -3490.93,
+    2898.59
    ],
-   "poleZ0": 11.93,
-   "poleZ1": 14.33,
+   "poleZ0": 12.91,
+   "poleZ1": 14.31,
    "clearanceM": 2.4
   },
   {
    "kind": "roadside",
    "sign": "TD10_One_Way_Traffic.png",
    "pos": [
-    -3433.84,
+    -3432.58,
     10.64,
-    -2778.42
+    -2779.1
    ],
    "frontNormal": [
     0.4749,
@@ -3290,20 +3266,20 @@
     0.88
    ],
    "poleXY": [
-    -3433.84,
-    2778.42
+    -3432.62,
+    2779.18
    ],
-   "poleZ0": 8.14,
-   "poleZ1": 10.64,
+   "poleZ0": 9.12,
+   "poleZ1": 10.62,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD09_No_Entry_All_Vehicles.png",
    "pos": [
-    -3428.77,
+    -3430.03,
     10.98,
-    -2789.67
+    -2788.99
    ],
    "frontNormal": [
     -0.4749,
@@ -3314,20 +3290,20 @@
     -0.88
    ],
    "poleXY": [
-    -3428.77,
-    2789.67
+    -3429.99,
+    2788.91
    ],
-   "poleZ0": 8.58,
-   "poleZ1": 10.98,
+   "poleZ0": 9.56,
+   "poleZ1": 10.96,
    "clearanceM": 2.4
   },
   {
    "kind": "roadside",
    "sign": "TD10_One_Way_Traffic.png",
    "pos": [
-    -3427.25,
+    -3425.95,
     10.24,
-    -2764.86
+    -2765.46
    ],
    "frontNormal": [
     0.4213,
@@ -3338,20 +3314,20 @@
     0.9069
    ],
    "poleXY": [
-    -3427.25,
-    2764.86
+    -3425.99,
+    2765.54
    ],
-   "poleZ0": 7.74,
-   "poleZ1": 10.24,
+   "poleZ0": 8.72,
+   "poleZ1": 10.22,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD09_No_Entry_All_Vehicles.png",
    "pos": [
-    -3421.05,
+    -3422.35,
     10.54,
-    -2774.77
+    -2774.17
    ],
    "frontNormal": [
     -0.4213,
@@ -3362,11 +3338,11 @@
     -0.9069
    ],
    "poleXY": [
-    -3421.05,
-    2774.77
+    -3422.31,
+    2774.09
    ],
-   "poleZ0": 8.14,
-   "poleZ1": 10.54,
+   "poleZ0": 9.12,
+   "poleZ1": 10.52,
    "clearanceM": 2.4
   },
   {
@@ -3386,11 +3362,11 @@
     0.9515
    ],
    "poleXY": [
-    -3540.02,
-    2726.42
+    -3540.04,
+    2726.5
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3410,11 +3386,11 @@
     0.9545
    ],
    "poleXY": [
-    -3486.72,
-    2559.42
+    -3486.74,
+    2559.5
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3434,11 +3410,11 @@
     -0.9545
    ],
    "poleXY": [
-    -3484.23,
-    2583.34
+    -3484.21,
+    2583.26
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3458,11 +3434,11 @@
     0.9567
    ],
    "poleXY": [
-    -3495.96,
-    2589.14
+    -3495.99,
+    2589.22
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3482,11 +3458,11 @@
     -0.9567
    ],
    "poleXY": [
-    -3501.97,
-    2641.54
+    -3501.94,
+    2641.46
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3506,11 +3482,11 @@
     0.9458
    ],
    "poleXY": [
-    -3588.57,
-    2876.34
+    -3588.6,
+    2876.42
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3530,11 +3506,11 @@
     -0.9458
    ],
    "poleXY": [
-    -3586.09,
-    2907.91
+    -3586.06,
+    2907.83
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3554,11 +3530,11 @@
     0.9628
    ],
    "poleXY": [
-    -3513.61,
-    2647.51
+    -3513.63,
+    2647.59
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3578,11 +3554,11 @@
     0.9566
    ],
    "poleXY": [
-    -3366.15,
-    2170.77
+    -3366.17,
+    2170.85
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3602,11 +3578,11 @@
     -0.9566
    ],
    "poleXY": [
-    -3373.2,
-    2237.15
+    -3373.18,
+    2237.07
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3626,11 +3602,11 @@
     0.9521
    ],
    "poleXY": [
-    -3387.91,
-    2241.98
+    -3387.94,
+    2242.06
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3650,11 +3626,11 @@
     -0.9832
    ],
    "poleXY": [
-    -3511.29,
-    2675.45
+    -3511.27,
+    2675.37
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3674,11 +3650,11 @@
     0.9544
    ],
    "poleXY": [
-    -3436.57,
-    2436.72
+    -3436.59,
+    2436.8
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3698,11 +3674,11 @@
     0.7443
    ],
    "poleXY": [
-    -3666.69,
-    3021.54
+    -3666.75,
+    3021.6
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3722,11 +3698,11 @@
     -0.6996
    ],
    "poleXY": [
-    -3690.11,
-    3062.84
+    -3690.05,
+    3062.78
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3746,11 +3722,11 @@
     0.9296
    ],
    "poleXY": [
-    -3601.02,
-    2911.98
+    -3601.06,
+    2912.06
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   },
   {
@@ -3770,11 +3746,11 @@
     -0.879
    ],
    "poleXY": [
-    -3612.91,
-    2967.97
+    -3612.87,
+    2967.89
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3794,20 +3770,20 @@
     0.4064
    ],
    "poleXY": [
-    -2674.34,
-    1958.76
+    -2674.42,
+    1958.79
    ],
    "poleZ0": 5.83,
-   "poleZ1": 8.33,
+   "poleZ1": 8.31,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD10_One_Way_Traffic.png",
    "pos": [
-    -2565.47,
+    -2564.88,
     12.12,
-    -1907.82
+    -1909.12
    ],
    "frontNormal": [
     0.911,
@@ -3818,20 +3794,20 @@
     0.4125
    ],
    "poleXY": [
-    -2565.47,
-    1907.82
+    -2564.96,
+    1909.16
    ],
-   "poleZ0": 9.62,
-   "poleZ1": 12.12,
+   "poleZ0": 10.6,
+   "poleZ1": 12.1,
    "clearanceM": 2.5
   },
   {
    "kind": "roadside",
    "sign": "TD09_No_Entry_All_Vehicles.png",
    "pos": [
-    -2569.39,
+    -2569.98,
     11.36,
-    -1927.49
+    -1926.19
    ],
    "frontNormal": [
     -0.911,
@@ -3842,11 +3818,11 @@
     -0.4125
    ],
    "poleXY": [
-    -2569.39,
-    1927.49
+    -2569.9,
+    1926.15
    ],
-   "poleZ0": 8.96,
-   "poleZ1": 11.36,
+   "poleZ0": 9.94,
+   "poleZ1": 11.34,
    "clearanceM": 2.4
   },
   {
@@ -3866,11 +3842,11 @@
     0.7292
    ],
    "poleXY": [
-    -2751.65,
-    1958.01
+    -2751.59,
+    1958.07
    ],
    "poleZ0": 4.5,
-   "poleZ1": 6.9,
+   "poleZ1": 6.88,
    "clearanceM": 2.4
   },
   {
@@ -3890,11 +3866,59 @@
     0.4614
    ],
    "poleXY": [
-    -2912.01,
-    1871.32
+    -2911.93,
+    1871.35
    ],
    "poleZ0": 4.5,
-   "poleZ1": 7.0,
+   "poleZ1": 6.98,
+   "clearanceM": 2.5
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD10_One_Way_Traffic.png",
+   "pos": [
+    -2961.19,
+    7.0,
+    -1854.4
+   ],
+   "frontNormal": [
+    -0.9961,
+    -0.0884
+   ],
+   "laneDir": [
+    0.9961,
+    0.0884
+   ],
+   "poleXY": [
+    -2961.11,
+    1854.4
+   ],
+   "poleZ0": 4.5,
+   "poleZ1": 6.98,
+   "clearanceM": 2.5
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD10_One_Way_Traffic.png",
+   "pos": [
+    -2906.89,
+    7.0,
+    -1845.08
+   ],
+   "frontNormal": [
+    0.8944,
+    0.4472
+   ],
+   "laneDir": [
+    -0.8944,
+    -0.4472
+   ],
+   "poleXY": [
+    -2906.96,
+    1845.04
+   ],
+   "poleZ0": 4.5,
+   "poleZ1": 6.98,
    "clearanceM": 2.5
   }
  ],

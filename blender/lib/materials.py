@@ -742,7 +742,11 @@ def make_sign_atlas_material(atlas_png_path: str) -> bpy.types.Material:
     tex.image = _load_image_cached(atlas_png_path, "sRGB")
     tex.extension = "CLIP"
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    alpha_cut = nt.nodes.new("ShaderNodeMath")
+    alpha_cut.operation = "GREATER_THAN"
+    alpha_cut.inputs[1].default_value = 0.5
+    nt.links.new(tex.outputs["Alpha"], alpha_cut.inputs[0])
+    nt.links.new(alpha_cut.outputs["Value"], bsdf.inputs["Alpha"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     if hasattr(mat, "blend_method"):
         mat.blend_method = "CLIP"

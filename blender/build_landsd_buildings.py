@@ -71,19 +71,21 @@ HERO_HEIGHT_M = 120.0
 HERO_MAX_TRIS = 2500
 MEGA_HERO_HEIGHT_M = 350.0  # ICC
 MEGA_HERO_MAX_TRIS = 5000
-L1_ROAD_SETBACK_M = 2.0
+L1_ROAD_SETBACK_M = 3.0
 L2_VERTICAL_CLEARANCE_M = 5.1
-L2_EDGE_PAD_M = 1.0
+L2_EDGE_PAD_M = 3.0
 GROUND_SKIRT_TARGET_Z = 3.5
 SKIRT_BASE_Z_THRESHOLD_M = 5.0
 SKIRT_DEPTH_M = 3.0
 # True-to-scale HK architectural UV tiles matched to materials.py window grids:
 #   facade_glass: 16x20 bays -> ~2.6m x 3.8m per bay = (42, 76) m
+#   facade_goldglass: 14x18 bays -> ~2.7m x 3.8m per bay = (38, 68) m
 #   facade_housing: 12x16 bays -> ~2.7m x 3.0m = (32, 48) m
 #   facade_tonglau: 8x10 bays -> ~3.0m x 3.2m = (24, 32) m
 #   facade_industrial: 10x12 bays -> ~3.2m x 3.7m = (32, 44) m
 UV_TILE_BY_MAT = {
     "facade_glass": (42.0, 76.0),
+    "facade_goldglass": (38.0, 68.0),
     "facade_housing": (32.0, 48.0),
     "facade_tonglau": (24.0, 32.0),
     "facade_industrial": (32.0, 44.0),
@@ -798,6 +800,7 @@ def _build_tiered_prism_bmesh(
         ring = _compute_hull_ring(sub, max_pts=max_pts)
         if len(ring) < 3:
             continue
+        ring = _ensure_ccw(ring)
         area = _ring_area(ring)
         if area < 4.0:
             continue
@@ -830,11 +833,18 @@ def _build_tiered_prism_bmesh(
             a[3] = b[3]
         tiers.pop(best_i + 1)
 
+    # Guarantee 100% contiguous vertical shaft coverage (ZERO floating crown/middle-band gaps!)
+    tiers[0][0] = z_min
+    for k in range(len(tiers) - 1):
+        tiers[k][1] = tiers[k + 1][0]
+    tiers[-1][1] = z_max
+
     out_bm = bmesh.new()
     out_bm.loops.layers.uv.new("UVMap")
     for z0, z1, ring, _area in tiers:
         if z1 <= z0 + 0.2 or len(ring) < 3:
             continue
+        ring = _ensure_ccw(ring)
         n = len(ring)
         v_bot = [out_bm.verts.new(Vector((px, py, z0))) for px, py in ring]
         v_top = [out_bm.verts.new(Vector((px, py, z1))) for px, py in ring]
@@ -846,6 +856,9 @@ def _build_tiered_prism_bmesh(
                 pass
         try:
             rf = out_bm.faces.new(v_top)
+            rf.normal_update()
+            if rf.normal.z < 0.0:
+                rf.normal_flip()
             bmesh.ops.triangulate(out_bm, faces=[rf], quad_method="BEAUTY", ngon_method="EAR_CLIP")
         except ValueError:
             pass
@@ -964,14 +977,17 @@ def _decimate_bmesh_if_needed(
     bpy.data.meshes.remove(tmp_me)
 
 
-def _classify_non_textured_facade(height_m: float, footprint_area_m2: float) -> str:
-    """Classifies non_textured LandsD buildings into 4 shared PBR facade archetypes."""
-    if height_m >= 70.0:
-        return "facade_glass"
-    if height_m >= 45.0 and footprint_area_m2 < 1400.0:
-        return "facade_glass"
+def _classify_building_facade(bid: str, height_m: float, footprint_area_m2: float) -> str:
+    """Classifies LandsD buildings into 5 crisp 1024px shared HK PBR facade archetypes."""
+    h_id = sum(ord(c) for c in bid)
+    if height_m >= 120.0:
+        return "facade_goldglass" if (h_id % 3 == 0) else "facade_glass"
+    if height_m >= 72.0:
+        return "facade_goldglass" if (h_id % 4 == 0) else "facade_glass"
+    if height_m >= 45.0:
+        return "facade_glass" if (footprint_area_m2 < 1200.0 and h_id % 3 == 0) else "facade_housing"
     if footprint_area_m2 >= 1200.0 and height_m < 35.0:
-        return "facade_industrial"
+        return "facade_industrial" if (h_id % 2 == 0) else "facade_housing"
     if height_m >= 24.0:
         return "facade_housing"
     return "facade_tonglau"
@@ -1087,18 +1103,21 @@ def _build_chunk(
     # Re-fetch shared materials inside fresh scene
     mats = get_shared_materials()
     # Clamp non-glass facade metallic cleanly to 0.0 and soften night emissive strength
-    for mk in ("facade_glass", "facade_housing", "facade_tonglau", "facade_industrial", "roof_concrete"):
+    nt_mat_keys = ("facade_glass", "facade_goldglass", "facade_housing", "facade_tonglau", "facade_industrial", "roof_concrete")
+    for mk in nt_mat_keys:
         m = mats[mk]
         if m.node_tree is not None:
             bsdf = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
             if bsdf:
-                if mk != "facade_glass":
+                if mk not in ("facade_glass", "facade_goldglass"):
                     bsdf.inputs["Metallic"].default_value = 0.0
                     if mk != "roof_concrete":
                         bsdf.inputs["Roughness"].default_value = 0.85
+                else:
+                    bsdf.inputs["Metallic"].default_value = 0.35
                 if mk != "roof_concrete":
                     # Calm, subtle night glow (avoids harsh white static speckle on towers)
-                    bsdf.inputs["Emission Strength"].default_value = 0.42 if mk == "facade_glass" else 0.35
+                    bsdf.inputs["Emission Strength"].default_value = 0.42 if mk in ("facade_glass", "facade_goldglass") else 0.35
 
     col = bpy.context.scene.collection
 
@@ -1251,16 +1270,8 @@ def _build_chunk(
             skipped_l2 += 1
         skipped_floating += 1
 
-    # Step B: Pack Individualised facade textures into <= 1 shared 2048x2048 atlas per chunk
-    # (falls back to 2 only if > 256 unique textures)
-    ordered_tex = [p for p, _ in sorted(tex_importance.items(), key=lambda kv: kv[1], reverse=True)]
-    max_ind_atlases = 1 if len(ordered_tex) <= 256 else 2
-    atlas_res = pack_chunk_atlases(chunk_id, ordered_tex, max_atlases=max_ind_atlases)
-
-    # Step C: Merge buildings into ONE bmesh per material (<= 6 draw calls total!)
-    # Up to 5 non-textured materials: facade_glass, facade_housing, facade_tonglau, facade_industrial, roof_concrete
-    # + 1 (or 2 if overflow) Individualised atlas material(s)
-    nt_mat_keys = ("facade_glass", "facade_housing", "facade_tonglau", "facade_industrial", "roof_concrete")
+    # Step B/C: Route ALL LandsD buildings onto 6 crisp 1024px shared PBR HK facade materials
+    # using true face-tangent metric world-space box-projection UVs (zero blurry stretched 128px/64px atlases, <= 6 draw calls!)
     nt_bms: dict[str, bmesh.types.BMesh] = {}
     nt_uvs: dict[str, object] = {}
     for mk in nt_mat_keys:
@@ -1270,10 +1281,6 @@ def _build_chunk(
 
     ind_bms: list[bmesh.types.BMesh] = []
     ind_uvs: list[object] = []
-    for _ in atlas_res.materials:
-        bm = bmesh.new()
-        ind_uvs.append(bm.loops.layers.uv.new("UVMap"))
-        ind_bms.append(bm)
 
     collider_records: list[dict] = []
     kept_ind = 0
@@ -1302,93 +1309,56 @@ def _build_chunk(
             skirt_target_z = base_z
             col_z0 = base_z
 
-        if meta.source == "Individualised" and ind_bms:
-            # Build per-building temp bmesh carrying atlas material_index, preserve UVs cleanly
-            tmp = bmesh.new()
-            tmp_uv = tmp.loops.layers.uv.new("UVMap")
-            for pr in cleaned_prims:
-                slot = None
-                if pr.tex_path:
-                    slot = atlas_res.slots.get(os.path.normcase(os.path.abspath(pr.tex_path)))
-                if slot is None:
-                    continue
-                _append_prim_to_bmesh(
-                    tmp,
-                    tmp_uv,
-                    pr.positions,
-                    pr.uvs,
-                    pr.indices,
-                    mat_idx=slot.atlas_index,
-                    atlas_slot=slot,
-                    flip_uv_v=True,
-                )
-            if len(tmp.faces) == 0:
-                tmp.free()
-                continue
-            _decimate_bmesh_if_needed(tmp, target_tris, weld_and_dissolve=False)
-            tmp.normal_update()
-
-            # Route photographic facade faces into the Individualised atlas bmesh
-            for f in tmp.faces:
-                a_idx = max(0, min(len(ind_bms) - 1, f.material_index))
-                dst_bm = ind_bms[a_idx]
-                dst_uv = ind_uvs[a_idx]
-                try:
-                    nf = dst_bm.faces.new([dst_bm.verts.new(v.co) for v in f.verts])
-                    for dl, sl in zip(nf.loops, f.loops):
-                        dl[dst_uv].uv = sl[tmp_uv].uv
-                except ValueError:
-                    pass
+        facade_key = _classify_building_facade(meta.bid, height_m, meta.footprint_area_m2)
+        u_tile, v_tile = UV_TILE_BY_MAT.get(facade_key, (UV_TILE_U, UV_TILE_V))
+        tmp = bmesh.new()
+        tmp_uv = tmp.loops.layers.uv.new("UVMap")
+        for pr in cleaned_prims:
+            _append_prim_to_bmesh(tmp, tmp_uv, pr.positions, None, pr.indices, mat_idx=0)
+        if len(tmp.faces) == 0:
             tmp.free()
+            continue
+        _decimate_bmesh_if_needed(tmp, target_tris, weld_and_dissolve=True, is_mega_hero=is_mega)
+        tmp.normal_update()
 
-            # Route retaining skirt to neutral concrete (NEVER stretch atlas photos!)
-            if need_skirt:
-                _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], skirt_ring, base_z, skirt_target_z)
+        # Route roof faces (normal.z > 0.65) to roof_concrete, walls to facade_key
+        # Subtract building centroid so UVs stay strictly local [-2..+2] (preserves full Draco precision — zero zebra stripes!)
+        bcx = sum(p[0] for p in hull) / len(hull)
+        bcy = sum(p[1] for p in hull) / len(hull)
+        for f in tmp.faces:
+            nrm = f.normal
+            if nrm.z > 0.65:
+                mk = "roof_concrete"
+            else:
+                mk = facade_key
+            dst_bm = nt_bms[mk]
+            dst_uv = nt_uvs[mk]
+            try:
+                nf = dst_bm.faces.new([dst_bm.verts.new(v.co) for v in f.verts])
+            except ValueError:
+                continue
+            if mk == "roof_concrete":
+                for l in nf.loops:
+                    co = l.vert.co
+                    l[dst_uv].uv = ((co.x - bcx) * UV_ROOF_SCALE, (co.y - bcy) * UV_ROOF_SCALE)
+            else:
+                t_len = math.hypot(nrm.x, nrm.y)
+                if t_len > 1e-4:
+                    tx, ty = -nrm.y / t_len, nrm.x / t_len
+                    for l in nf.loops:
+                        co = l.vert.co
+                        l[dst_uv].uv = (((co.x - bcx) * tx + (co.y - bcy) * ty) / u_tile, (co.z - base_z) / v_tile)
+                else:
+                    for l in nf.loops:
+                        co = l.vert.co
+                        l[dst_uv].uv = ((co.x - bcx) / u_tile, (co.z - base_z) / v_tile)
+        tmp.free()
+
+        if need_skirt:
+            _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], skirt_ring, base_z, skirt_target_z)
+        if meta.source == "Individualised":
             kept_ind += 1
         else:
-            # Non-textured building -> classify into 4 shared facade archetypes + roof_concrete
-            facade_key = _classify_non_textured_facade(height_m, meta.footprint_area_m2)
-            u_tile, v_tile = UV_TILE_BY_MAT.get(facade_key, (UV_TILE_U, UV_TILE_V))
-            tmp = bmesh.new()
-            tmp_uv = tmp.loops.layers.uv.new("UVMap")
-            for pr in cleaned_prims:
-                _append_prim_to_bmesh(tmp, tmp_uv, pr.positions, None, pr.indices, mat_idx=0)
-            if len(tmp.faces) == 0:
-                tmp.free()
-                continue
-            _decimate_bmesh_if_needed(tmp, target_tris, weld_and_dissolve=True, is_mega_hero=is_mega)
-            tmp.normal_update()
-
-            # Route roof faces (normal.z > 0.65) to roof_concrete, walls to facade_key
-            # Apply true-to-scale world-space box-projected metric UVs
-            for f in tmp.faces:
-                nrm = f.normal
-                if nrm.z > 0.65:
-                    mk = "roof_concrete"
-                else:
-                    mk = facade_key
-                dst_bm = nt_bms[mk]
-                dst_uv = nt_uvs[mk]
-                try:
-                    nf = dst_bm.faces.new([dst_bm.verts.new(v.co) for v in f.verts])
-                except ValueError:
-                    continue
-                if mk == "roof_concrete":
-                    for l in nf.loops:
-                        co = l.vert.co
-                        l[dst_uv].uv = (co.x * UV_ROOF_SCALE, co.y * UV_ROOF_SCALE)
-                elif abs(nrm.x) >= abs(nrm.y):
-                    for l in nf.loops:
-                        co = l.vert.co
-                        l[dst_uv].uv = (co.y / u_tile, (co.z - base_z) / v_tile)
-                else:
-                    for l in nf.loops:
-                        co = l.vert.co
-                        l[dst_uv].uv = (co.x / u_tile, (co.z - base_z) / v_tile)
-            tmp.free()
-
-            if need_skirt:
-                _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], skirt_ring, base_z, skirt_target_z)
             kept_nt += 1
 
         if core_collider_ring is not None:
@@ -1481,7 +1451,7 @@ def _build_chunk(
             draco_level=7,
             pos_quant=16,
             norm_quant=8,
-            uv_quant=10,
+            uv_quant=12,
             image_format="JPEG",
         )
     mb = os.path.getsize(out_glb) / (1024 * 1024) if os.path.exists(out_glb) else 0.0

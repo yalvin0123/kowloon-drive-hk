@@ -606,9 +606,11 @@ export class ChunkStreamer {
             if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
             const mn = mat.name.toLowerCase();
             if (nm.includes('HK_Signs')) {
-              mat.alphaTest = 0.4;
+              mat.alphaTest = 0.5;
               mat.transparent = false;
+              mat.depthWrite = true;
               mat.side = THREE.DoubleSide;
+              mat.needsUpdate = true;
               signMats.push(mat);
             } else if (nm.startsWith('Signal_Red_') || mn.includes('mat_sig_red')) {
               signals.red.push(mat);

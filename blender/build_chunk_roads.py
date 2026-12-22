@@ -56,7 +56,7 @@ def _add_tri(bm, uv_layer, p0, p1, p2):
         return None
 
 
-def _build_mesh_obj(name: str, bm, mat, col, force_up_tri: bool = False):
+def _build_mesh_obj(name: str, bm, mat, col, force_up_tri: bool = False, weld_dist: float = 0.0):
     if len(bm.faces) == 0:
         bm.free()
         return None
@@ -72,6 +72,9 @@ def _build_mesh_obj(name: str, bm, mat, col, force_up_tri: bool = False):
         if len(bm.faces) == 0:
             bm.free()
             return None
+    if weld_dist > 0.0:
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=weld_dist)
+        bm.normal_update()
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -103,6 +106,38 @@ def _near_junction(x: float, y: float, juncs: list[tuple[float, float, float]], 
     return False
 
 
+def _calc_tapered_hw_list(
+    pts_b: list[Vector],
+    half_w: float,
+    hw_start: float | None = None,
+    hw_end: float | None = None,
+) -> list[float]:
+    n = len(pts_b)
+    if n == 0:
+        return []
+    if hw_start is None and hw_end is None:
+        return [half_w] * n
+    arc_s = [0.0] * n
+    for i in range(1, n):
+        arc_s[i] = arc_s[i - 1] + (pts_b[i] - pts_b[i - 1]).length
+    tot_s = arc_s[-1]
+    if tot_s <= 0.1:
+        return [half_w] * n
+    hw_s = hw_start if hw_start is not None else half_w
+    hw_e = hw_end if hw_end is not None else half_w
+    out = []
+    for s_pos in arc_s:
+        if tot_s <= 50.0:
+            out.append(hw_s + (hw_e - hw_s) * (s_pos / tot_s))
+        elif s_pos < 25.0:
+            out.append(hw_s + (half_w - hw_s) * (s_pos / 25.0))
+        elif s_pos > tot_s - 25.0:
+            out.append(half_w + (hw_e - half_w) * ((s_pos - (tot_s - 25.0)) / 25.0))
+        else:
+            out.append(half_w)
+    return out
+
+
 def _sweep_ribbon(
     bm,
     uv_layer,
@@ -114,46 +149,58 @@ def _sweep_ribbon(
     x_off: float = 0.0,
     hw_start: float | None = None,
     hw_end: float | None = None,
+    t_start: Vector | None = None,
+    t_end: Vector | None = None,
+    extend_ends: float = 0.0,
+    world_v_origin: bool = True,
 ):
-    """Bowtie-safe CCW (+Z UP) road ribbon with optional linear arc-length width tapering."""
+    """Bowtie-safe CCW (+Z UP) road ribbon with continuous world V, shared endpoint tangents & width tapering."""
     n = len(pts_b)
     if n < 2:
         return
+    work_pts = [p.copy() for p in pts_b]
+    if extend_ends > 0.0:
+        if t_start is None:
+            d0 = work_pts[1] - work_pts[0]; d0.z = 0.0
+            if d0.length > 1e-4:
+                work_pts[0] = work_pts[0] - d0.normalized() * extend_ends
+        if t_end is None:
+            d1 = work_pts[-1] - work_pts[-2]; d1.z = 0.0
+            if d1.length > 1e-4:
+                work_pts[-1] = work_pts[-1] + d1.normalized() * extend_ends
+
     arc_s = [0.0] * n
     for i in range(1, n):
-        arc_s[i] = arc_s[i - 1] + (pts_b[i] - pts_b[i - 1]).length
-    tot_s = arc_s[-1]
-    use_taper = (hw_start is not None or hw_end is not None) and tot_s > 0.1
-    hw_s = hw_start if hw_start is not None else half_w
-    hw_e = hw_end if hw_end is not None else half_w
+        arc_s[i] = arc_s[i - 1] + (work_pts[i] - work_pts[i - 1]).length
+    hw_list = _calc_tapered_hw_list(work_pts, half_w, hw_start, hw_end)
 
-    def _local_hw(s_pos: float) -> float:
-        if not use_taper:
-            return half_w
-        if tot_s <= 50.0:
-            f = s_pos / tot_s
-            return hw_s + (hw_e - hw_s) * f
-        if s_pos < 25.0:
-            return hw_s + (half_w - hw_s) * (s_pos / 25.0)
-        if s_pos > tot_s - 25.0:
-            return half_w + (hw_e - half_w) * ((s_pos - (tot_s - 25.0)) / 25.0)
-        return half_w
+    v_base = 0.0
+    if world_v_origin:
+        dref = work_pts[-1] - work_pts[0]; dref.z = 0.0
+        if dref.length > 1e-4:
+            dref.normalize()
+            v_base = (work_pts[0].x * dref.x + work_pts[0].y * dref.y) * v_scale
 
     prev_l = prev_r = prev_c = None
-    prev_v = 0.0
+    prev_v = v_base
     for i in range(n):
-        p = pts_b[i]
-        t = pts_b[min(i + 1, n - 1)] - pts_b[max(i - 1, 0)]
+        p = work_pts[i]
+        if i == 0 and t_start is not None:
+            t = t_start.copy()
+        elif i == n - 1 and t_end is not None:
+            t = t_end.copy()
+        else:
+            t = work_pts[min(i + 1, n - 1)] - work_pts[max(i - 1, 0)]
         t.z = 0.0
         if t.length < 1e-4:
             continue
         t.normalize()
         right = Vector((t.y, -t.x, 0.0))
-        hw_loc = _local_hw(arc_s[i])
+        hw_loc = hw_list[i]
         center = Vector((p.x, p.y, p.z + z_off)) + right * x_off
         pl = center - right * hw_loc
         pr = center + right * hw_loc
-        acc_v = arc_s[i] * v_scale
+        acc_v = v_base + arc_s[i] * v_scale
         if prev_l is not None:
             fwd = center - prev_c
             fwd.z = 0.0
@@ -179,11 +226,27 @@ def _sweep_ribbon(
         prev_l, prev_r, prev_c, prev_v = pl, pr, center, acc_v
 
 
-def _sweep_solid_strip(bm, uv_layer, pts_b: list[Vector], half_w: float, z0: float, z1: float, x_off: float = 0.0, u_scale: float = 0.25, v_scale: float = 0.15):
-    """3D raised box ribbon (top + left + right vertical faces), used for sidewalks, medians, hedges & barriers."""
+def _sweep_solid_strip(
+    bm,
+    uv_layer,
+    pts_b: list[Vector],
+    half_w: float,
+    z0: float,
+    z1: float,
+    x_off: float = 0.0,
+    u_scale: float = 0.25,
+    v_scale: float = 0.15,
+    x_offs: list[float] | None = None,
+    taper_caps: bool = False,
+):
+    """3D raised box ribbon (top + left + right vertical faces) with optional per-vertex lateral taper & sloped end caps."""
+    if len(pts_b) < 2:
+        return
     prev = None
     acc_v = 0.0
     prev_v = 0.0
+    first_meta = None
+    last_meta = None
     for i in range(len(pts_b)):
         p = pts_b[i]
         t = pts_b[min(i + 1, len(pts_b) - 1)] - pts_b[max(i - 1, 0)]
@@ -192,11 +255,15 @@ def _sweep_solid_strip(bm, uv_layer, pts_b: list[Vector], half_w: float, z0: flo
             continue
         t.normalize()
         r = Vector((t.y, -t.x, 0.0))
-        c = Vector((p.x, p.y, p.z)) + r * x_off
+        xo = x_offs[i] if (x_offs is not None and i < len(x_offs)) else x_off
+        c = Vector((p.x, p.y, p.z)) + r * xo
         tl = c - r * half_w + Vector((0, 0, z1))
         tr = c + r * half_w + Vector((0, 0, z1))
         bl = c - r * half_w + Vector((0, 0, z0))
         br = c + r * half_w + Vector((0, 0, z0))
+        if first_meta is None:
+            first_meta = (c, t, r, tl, tr, bl, br)
+        last_meta = (c, t, r, tl, tr, bl, br)
         if i > 0:
             acc_v += (pts_b[i] - pts_b[i - 1]).length * v_scale
         if prev is not None:
@@ -211,6 +278,31 @@ def _sweep_solid_strip(bm, uv_layer, pts_b: list[Vector], half_w: float, z0: flo
         prev = (tl, tr, bl, br)
         prev_v = acc_v
 
+    if taper_caps and first_meta is not None and last_meta is not None and z1 > z0 + 0.25:
+        cap_len = 1.2
+        z_tip = z0 + 0.22
+        for meta, dir_sign in ((first_meta, -1.0), (last_meta, 1.0)):
+            c, t, r, tl, tr, bl, br = meta
+            ext = t * (dir_sign * cap_len)
+            tbl = bl + ext
+            tbr = br + ext
+            ttl = tbl + Vector((0, 0, z_tip - z0))
+            ttr = tbr + Vector((0, 0, z_tip - z0))
+            if dir_sign > 0:
+                ft = _add_quad(bm, uv_layer, tl, tr, ttr, ttl, 0, 0, 1, 1)
+                _add_quad(bm, uv_layer, bl, tl, ttl, tbl, 0, 0, 1, 1)
+                _add_quad(bm, uv_layer, tr, br, tbr, ttr, 0, 0, 1, 1)
+                _add_quad(bm, uv_layer, tbl, tbr, ttr, ttl, 0, 0, 1, 1)
+            else:
+                ft = _add_quad(bm, uv_layer, ttl, ttr, tr, tl, 0, 0, 1, 1)
+                _add_quad(bm, uv_layer, tbl, ttl, tl, bl, 0, 0, 1, 1)
+                _add_quad(bm, uv_layer, ttr, tbr, br, tr, 0, 0, 1, 1)
+                _add_quad(bm, uv_layer, tbr, tbl, ttl, ttr, 0, 0, 1, 1)
+            if ft:
+                ft.normal_update()
+                if ft.normal.z < 0:
+                    ft.normal_flip()
+
 
 def _sweep_box_girder(
     bm,
@@ -221,9 +313,9 @@ def _sweep_box_girder(
     taper_from_z: float | None = 7.2,
     full_z: float = 10.5,
     edge_clear_fn=None,
+    hw_list: list[float] | None = None,
 ):
     """Box girder with smooth depth taper from 0.45m at z=7.2m to `depth` at z>=10.5m (prevents slicing low sidewalks & adjacent ramps!)."""
-    bot_hw = half_w * 0.72
     prev = None
     for i in range(len(pts_b)):
         p = pts_b[i]
@@ -233,6 +325,8 @@ def _sweep_box_girder(
             continue
         t.normalize()
         r = Vector((t.y, -t.x, 0.0))
+        hw_i = hw_list[i] if (hw_list is not None and i < len(hw_list)) else half_w
+        bot_hw = hw_i * 0.72
         if taper_from_z is not None:
             tf = max(0.0, min(1.0, (p.z - taper_from_z) / max(0.1, full_z - taper_from_z)))
             d_loc = 0.45 + (depth - 0.45) * tf
@@ -241,12 +335,12 @@ def _sweep_box_girder(
         l_clear = True
         r_clear = True
         if edge_clear_fn is not None:
-            l_clear = bool(edge_clear_fn(p - r * (half_w + 0.35), -1.0))
-            r_clear = bool(edge_clear_fn(p + r * (half_w + 0.35), 1.0))
-        l_ext = (half_w + 0.35) if l_clear else max(0.5, half_w - 0.35)
-        r_ext = (half_w + 0.35) if r_clear else max(0.5, half_w - 0.35)
-        l_bot = bot_hw if l_clear else max(0.4, half_w - 0.55)
-        r_bot = bot_hw if r_clear else max(0.4, half_w - 0.55)
+            l_clear = bool(edge_clear_fn(p - r * (hw_i + 0.35), -1.0))
+            r_clear = bool(edge_clear_fn(p + r * (hw_i + 0.35), 1.0))
+        l_ext = (hw_i + 0.35) if l_clear else max(0.5, hw_i - 0.35)
+        r_ext = (hw_i + 0.35) if r_clear else max(0.5, hw_i - 0.35)
+        l_bot = bot_hw if l_clear else max(0.4, hw_i - 0.55)
+        r_bot = bot_hw if r_clear else max(0.4, hw_i - 0.55)
         tl = p - r * l_ext
         tr = p + r * r_ext
         bl = p - r * l_bot + Vector((0, 0, -d_loc))
@@ -1245,6 +1339,33 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                 return True
         return False
 
+    # Shared endpoint tangent map across ALL chunks (seamless highway segment & chunk seams!)
+    _ep_tangents: dict[tuple[int, int, int, bool], list[Vector]] = {}
+    for _ns in net["segments"]:
+        _npts = _ns["pts"]
+        if len(_npts) < 2:
+            continue
+        _elev_flag = bool(_ns["layer"] >= 2 or _ns.get("bridge"))
+        _p0, _p1 = _t2b(_npts[0]), _t2b(_npts[1])
+        _t0 = _p1 - _p0; _t0.z = 0.0
+        if _t0.length > 1e-4:
+            _t0.normalize()
+            _k0 = (int(round(_p0.x * 10)), int(round(_p0.y * 10)), int(round(_p0.z * 10)), _elev_flag)
+            _ep_tangents.setdefault(_k0, []).append(_t0)
+        _q0, _q1 = _t2b(_npts[-2]), _t2b(_npts[-1])
+        _t1 = _q1 - _q0; _t1.z = 0.0
+        if _t1.length > 1e-4:
+            _t1.normalize()
+            _k1 = (int(round(_q1.x * 10)), int(round(_q1.y * 10)), int(round(_q1.z * 10)), _elev_flag)
+            _ep_tangents.setdefault(_k1, []).append(_t1)
+
+    node_tangent_map: dict[tuple[int, int, int, bool], Vector] = {}
+    for _k, _tlist in _ep_tangents.items():
+        if len(_tlist) == 2 and _tlist[0].dot(_tlist[1]) > 0.72:
+            _avg = _tlist[0] + _tlist[1]
+            if _avg.length > 1e-4:
+                node_tangent_map[_k] = _avg.normalized()
+
     piers_out = []
     for s in segs:
         pts_b = [_t2b(p) for p in s["pts"]]
@@ -1256,15 +1377,31 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
         hw_e = s["endWidth"] * 0.5 if "endWidth" in s else None
         kind = s["kind"]
         layer = s["layer"]
+        is_elev_seg = bool(layer >= 2 or s.get("bridge"))
         dir_v = pts_b[-1] - pts_b[0]
-        ns_boost = 0.002 if abs(dir_v.y) >= abs(dir_v.x) else 0.0
-        z_bias = kind_z_bias.get(kind, 0.0) + ns_boost + (sid % 5) * 0.0005
-
-        # 1. Asphalt deck (+Z UP verified, bowtie-safe & tapered!)
-        if layer >= 3 or kind in ("expressway", "trunk"):
-            _sweep_ribbon(bm_exp, uv_exp, pts_b, hw, z_off=z_bias, u_scale=0.36, v_scale=0.22, hw_start=hw_s, hw_end=hw_e)
+        if is_elev_seg:
+            # Zero per-segment Z step on elevated highways/viaducts -> seamless segment joins!
+            z_bias = kind_z_bias.get(kind, 0.0)
         else:
-            _sweep_ribbon(bm_urb, uv_urb, pts_b, hw, z_off=z_bias, u_scale=0.36, v_scale=0.22, hw_start=hw_s, hw_end=hw_e)
+            ns_boost = 0.002 if abs(dir_v.y) >= abs(dir_v.x) else 0.0
+            z_bias = kind_z_bias.get(kind, 0.0) + ns_boost + (sid % 5) * 0.0005
+
+        _k_start = (int(round(pts_b[0].x * 10)), int(round(pts_b[0].y * 10)), int(round(pts_b[0].z * 10)), is_elev_seg)
+        _k_end = (int(round(pts_b[-1].x * 10)), int(round(pts_b[-1].y * 10)), int(round(pts_b[-1].z * 10)), is_elev_seg)
+        _ts = node_tangent_map.get(_k_start)
+        _te = node_tangent_map.get(_k_end)
+
+        # 1. Asphalt deck (+Z UP verified, bowtie-safe, continuous world V, shared tangents & tapered!)
+        if layer >= 3 or kind in ("expressway", "trunk"):
+            _sweep_ribbon(
+                bm_exp, uv_exp, pts_b, hw, z_off=z_bias, u_scale=0.36, v_scale=0.22,
+                hw_start=hw_s, hw_end=hw_e, t_start=_ts, t_end=_te, extend_ends=0.05 if is_elev_seg else 0.0,
+            )
+        else:
+            _sweep_ribbon(
+                bm_urb, uv_urb, pts_b, hw, z_off=z_bias, u_scale=0.36, v_scale=0.22,
+                hw_start=hw_s, hw_end=hw_e, t_start=_ts, t_end=_te, extend_ends=0.05 if is_elev_seg else 0.0,
+            )
 
         # Precompute adaptive subdivided polyline for crisp L1 clipping while keeping highway runs lean (B057)
         if layer == 1:
@@ -1526,16 +1663,28 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
             def _girder_side_clear(pt_e: Vector, _sgn: float) -> bool:
                 return not _hits_other_elev(pt_e.x, pt_e.y, pt_e.z, sid, global_elev_grid, pad=0.6, dz_tol=2.8)
 
+            hw_sub_e = _calc_tapered_hw_list(pts_sub_e, hw, hw_s, hw_e)
             g_depth = 1.65 if layer == 2 else 2.2
-            _emit_kept_runs(
-                pts_sub_e, gird_keep, 2.5,
-                lambda run, dp=g_depth, efn=_girder_side_clear: _sweep_box_girder(
-                    bm_via, uv_via, run, hw, depth=dp, taper_from_z=7.2, full_z=10.5, edge_clear_fn=efn
-                ),
-            )
+            gi = 0
+            while gi < len(gird_keep):
+                if not gird_keep[gi]:
+                    gi += 1
+                    continue
+                gj = gi
+                while gj < len(gird_keep) and gird_keep[gj]:
+                    gj += 1
+                run = pts_sub_e[gi:gj + 1]
+                run_hw = hw_sub_e[gi:gj + 1]
+                run_len = sum((run[k + 1] - run[k]).length for k in range(len(run) - 1))
+                if len(run) >= 2 and run_len >= 2.5:
+                    _sweep_box_girder(
+                        bm_via, uv_via, run, hw, depth=g_depth, taper_from_z=7.2, full_z=10.5,
+                        edge_clear_fn=_girder_side_clear, hw_list=run_hw,
+                    )
+                gi = gj
 
             for sgn in (-1.0, 1.0):
-                b_off = sgn * (hw + 0.22)
+                b_offs = [sgn * (h_i + 0.22) for h_i in hw_sub_e]
                 bar_keep = []
                 for i in range(len(pts_sub_e) - 1):
                     pa, pb = pts_sub_e[i], pts_sub_e[i + 1]
@@ -1544,25 +1693,38 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                         bar_keep.append(False); continue
                     _, r_dir, _ = meta
                     mid = (pa + pb) * 0.5
-                    pa_bar = pa + r_dir * b_off
-                    mid_bar = mid + r_dir * b_off
-                    pb_bar = pb + r_dir * b_off
-                    # Strictly clear of other elevated decks (1.35m 3-point check), merge tips & L1 decks
+                    o_a = b_offs[i]
+                    o_b = b_offs[i + 1]
+                    o_m = 0.5 * (o_a + o_b)
+                    pa_bar = pa + r_dir * o_a
+                    mid_bar = mid + r_dir * o_m
+                    pb_bar = pb + r_dir * o_b
+                    # Strictly follow tapered outer road edge; never overlap adjacent merge/gore decks or dashed lane lines!
                     ok_l1 = (mid.z >= 9.5) or (not _hits_other_l1(mid_bar.x, mid_bar.y, sid, global_l1_grid, pad=3.2))
                     ok = (
                         mid.z >= 7.0
                         and ok_l1
-                        and not _hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=1.35)
-                        and not _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=1.35)
-                        and not _hits_other_elev(pb_bar.x, pb_bar.y, pb.z, sid, global_elev_grid, pad=1.35)
-                        and not _near_merge_tip(mid_bar.x, mid_bar.y, mid.z, 3.2)
+                        and not _hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=1.65)
+                        and not _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=1.65)
+                        and not _hits_other_elev(pb_bar.x, pb_bar.y, pb.z, sid, global_elev_grid, pad=1.65)
+                        and not _near_merge_tip(mid_bar.x, mid_bar.y, mid.z, 4.5)
                         and not _near_true_portal(mid_bar.x, mid_bar.y, mid_bar.z, 12.0)
                     )
                     bar_keep.append(ok)
-                _emit_kept_runs(
-                    pts_sub_e, bar_keep, 3.0,
-                    lambda run, o=b_off: _sweep_solid_strip(bm_bar, uv_bar, run, 0.20, 0.0, 1.02, x_off=o),
-                )
+                bi = 0
+                while bi < len(bar_keep):
+                    if not bar_keep[bi]:
+                        bi += 1
+                        continue
+                    bj = bi
+                    while bj < len(bar_keep) and bar_keep[bj]:
+                        bj += 1
+                    run = pts_sub_e[bi:bj + 1]
+                    run_offs = b_offs[bi:bj + 1]
+                    run_len = sum((run[k + 1] - run[k]).length for k in range(len(run) - 1))
+                    if len(run) >= 2 and run_len >= 3.0:
+                        _sweep_solid_strip(bm_bar, uv_bar, run, 0.20, 0.0, 1.02, x_offs=run_offs, taper_caps=True)
+                    bi = bj
 
             # Continuous central median barrier on divided elevated Route 5 (Mei Foo, B132)
             if (s.get("route") == "5" and layer >= 2 and (not s["oneWay"] or s.get("hasMedian"))):
@@ -1978,8 +2140,8 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
         json.dump(piers_out, pf)
 
     created = [
-        _build_mesh_obj(f"Roads_Urban_{chunk_id}", bm_urb, mats["asphalt_urban"], col, force_up_tri=True),
-        _build_mesh_obj(f"Roads_Expressway_{chunk_id}", bm_exp, mats["asphalt_expressway"], col, force_up_tri=True),
+        _build_mesh_obj(f"Roads_Urban_{chunk_id}", bm_urb, mats["asphalt_urban"], col, force_up_tri=True, weld_dist=0.03),
+        _build_mesh_obj(f"Roads_Expressway_{chunk_id}", bm_exp, mats["asphalt_expressway"], col, force_up_tri=True, weld_dist=0.03),
         _build_mesh_obj(f"Markings_White_{chunk_id}", bm_wht, mats["marking_white"], col, force_up_tri=True),
         _build_mesh_obj(f"Markings_Yellow_{chunk_id}", bm_yel, mats["marking_yellow"], col, force_up_tri=True),
         _build_mesh_obj(f"Viaduct_Concrete_{chunk_id}", bm_via, mats["concrete_viaduct"], col),
