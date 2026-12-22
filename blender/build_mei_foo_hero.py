@@ -23,6 +23,7 @@ from lib.projection import setup_metric_scene, export_glb
 from lib.materials import get_shared_materials
 from lib.terrain_field import TerrainCarver
 from lib.mei_foo_hero import is_mei_foo_hero_segment, HERO_BBOX
+from lib.gore_zones import GoreAnalyzer, get_unified_loft_seg_ids
 
 import build_chunk_roads as bcr
 import build_chunk_colliders as bcc
@@ -46,6 +47,7 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
     global_l1_grid = bcr._build_global_l1_grid(net)
     global_elev_grid = bcr._build_global_elev_grid(net)
     carver = TerrainCarver(net)
+    gore = GoreAnalyzer(net)
 
     # Index non-hero endpoints for exact boundary expansion-joint collars
     ext_ep_grid: dict[tuple[int, int], list[tuple[int, float, float, float, float]]] = {}
@@ -253,8 +255,11 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
                 return False
         return True
 
+    unified_ids = get_unified_loft_seg_ids()
     for s in hero_segs:
-        pts_b = [_t2b(p) for p in s["pts"]]
+        if s["id"] in unified_ids:
+            continue
+        pts_b = gore.snap_segment_points(s)
         if len(pts_b) < 2:
             continue
         sid = s["id"]
@@ -266,10 +271,8 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
         is_elev_seg = bool(layer >= 2 or s.get("bridge"))
         z_bias = kind_z_bias.get(kind, 0.008)
 
-        _ks = (int(round(pts_b[0].x * 10)), int(round(pts_b[0].y * 10)), int(round(pts_b[0].z * 10)), is_elev_seg)
-        _ke = (int(round(pts_b[-1].x * 10)), int(round(pts_b[-1].y * 10)), int(round(pts_b[-1].z * 10)), is_elev_seg)
-        _ts = node_tangent_map.get(_ks)
-        _te = node_tangent_map.get(_ke)
+        _ts = gore.get_node_tangent(pts_b[0], is_elev_seg)
+        _te = gore.get_node_tangent(pts_b[-1], is_elev_seg)
 
         # Asphalt deck + collider ribbon
         if layer >= 3 or kind in ("expressway", "trunk"):
@@ -340,6 +343,14 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
             gi = gj
 
         # Continuous outer white edge-lines + Jersey parapets + galvanized top steel rails
+        # Compute arc-length along pts_sub_e so fork/merge gore openings (0..35m) omit connecting-side barrier cleanly
+        arc_sub = [0.0] * len(pts_sub_e)
+        for _ai in range(1, len(pts_sub_e)):
+            arc_sub[_ai] = arc_sub[_ai - 1] + math.hypot(
+                pts_sub_e[_ai].x - pts_sub_e[_ai - 1].x,
+                pts_sub_e[_ai].y - pts_sub_e[_ai - 1].y,
+            )
+        tot_sub = arc_sub[-1]
         for sgn in (-1.0, 1.0):
             edge_offs = [sgn * max(0.5, h_i - 0.16) for h_i in hw_sub_e]
             b_offs = [sgn * (h_i + 0.22) for h_i in hw_sub_e]
@@ -350,32 +361,42 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
                 meta = _span_meta(pa, pb)
                 if meta is None:
                     bar_keep.append(False); edge_keep.append(False); continue
-                _, r_dir, _ = meta
+                sdir, r_dir, _ = meta
                 mid = (pa + pb) * 0.5
+                s_from_start = 0.5 * (arc_sub[i] + arc_sub[i + 1])
+                s_from_end = tot_sub - s_from_start
+                is_gore_open = gore.is_gore_open_side(sid, s_from_start, s_from_end, sgn)
                 o_a, o_b = b_offs[i], b_offs[i + 1]
                 o_m = 0.5 * (o_a + o_b)
                 pa_bar = pa + r_dir * o_a
                 mid_bar = mid + r_dir * o_m
                 pb_bar = pb + r_dir * o_b
                 ok_l1 = (mid.z >= 9.0) or (not bcr._hits_other_l1(mid_bar.x, mid_bar.y, sid, global_l1_grid, pad=1.8))
+                hit_same_dir = gore.hits_elev_with_dir(
+                    mid_bar.x, mid_bar.y, mid.z, sid, self_dir=sdir, pad=1.4, same_dir_only=True
+                )
                 hit_ov = (
-                    bcr._hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=0.35)
+                    hit_same_dir
+                    or bcr._hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=0.35)
                     or bcr._hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=0.35)
                     or bcr._hits_other_elev(pb_bar.x, pb_bar.y, pb.z, sid, global_elev_grid, pad=0.35)
                 )
-                if hit_ov:
-                    hit_strict = bcr._hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=-0.15)
-                    if not hit_strict and not bcr._hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=0.90, lower_id_only=True):
+                # Shared central median barrier ONLY between OPPOSING dual carriageways (dot < -0.50), NEVER same-dir ramps!
+                if hit_ov and not hit_same_dir:
+                    hit_strict = gore.hits_elev_with_dir(mid_bar.x, mid_bar.y, mid.z, sid, self_dir=sdir, pad=-0.15, opposing_only=True)
+                    hit_opp_lower = gore.hits_elev_with_dir(mid_bar.x, mid_bar.y, mid.z, sid, self_dir=sdir, pad=0.90, opposing_only=True, lower_id_only=True)
+                    if not hit_strict and not hit_opp_lower:
                         hit_ov = False
                 ok_bar = (
-                    (mid.z >= 4.75 or (layer == 1 and kind in ("expressway", "trunk", "ramp")))
+                    (not is_gore_open)
+                    and (mid.z >= 4.55 or (layer == 1 and kind in ("expressway", "trunk", "ramp")))
                     and ok_l1
                     and not hit_ov
                     and not _near_merge_tip(mid_bar.x, mid_bar.y, mid.z, 2.2)
                     and not _near_true_portal(mid_bar.x, mid_bar.y, mid.z, 12.0)
                 )
                 bar_keep.append(ok_bar)
-                edge_keep.append(ok_bar or (not hit_ov))
+                edge_keep.append((not is_gore_open) and (ok_bar or (not hit_ov)))
 
             # Crisp white outer edge lines (batched into Hero_Markings_White)
             ei = 0
@@ -422,8 +443,20 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
                 run_offs = b_offs[bi:bj + 1]
                 run_len = sum((run[k + 1] - run[k]).length for k in range(len(run) - 1))
                 if len(run) >= 2 and run_len >= 1.5:
-                    bcr._sweep_jersey_barrier(bm_kerb, uv_kerb, run, 0.0, 1.02, x_offs=run_offs, taper_caps=True)
-                    bcr._sweep_solid_strip(bm_bar, uv_bar, run, 0.045, 1.02, 1.10, x_offs=run_offs)
+                    z1_r = [bcr._parapet_top_h(p.z) for p in run]
+                    cap_s = (bi > 0) or (_ts is None)
+                    cap_e = (bj < len(bar_keep)) or (_te is None)
+                    bcr._sweep_jersey_barrier(
+                        bm_kerb, uv_kerb, run, 0.0, 1.02, x_offs=run_offs, taper_caps=True,
+                        cap_start=cap_s, cap_end=cap_e, z1_list=z1_r,
+                        t_start=(_ts if bi == 0 else None), t_end=(_te if bj == len(bar_keep) else None),
+                    )
+                    if max(z1_r) >= 0.55:
+                        bcr._sweep_solid_strip(
+                            bm_bar, uv_bar, run, 0.045, 1.02, 1.10, x_offs=run_offs,
+                            z0_list=z1_r, z1_list=[h + 0.08 for h in z1_r],
+                            t_start=(_ts if bi == 0 else None), t_end=(_te if bj == len(bar_keep) else None),
+                        )
                     # Matching solid 0.56m thick collision wall
                     mean_off = sum(run_offs) / len(run_offs)
                     bcc._sweep_solid_wall(bm_cbarr, run, mean_off, height=1.8, half_thick=0.28)
@@ -558,6 +591,34 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
                         bcr._add_streetlamp(bm_lpole, uv_lpole, bm_lglow, uv_lglow, base, -rd * sgn, height=9.2, arm_len=1.85)
                         placed_lamps.append((base.x, base.y))
 
+    # Unified lofted ramp-to-mainline junction decks (ONE continuous mesh, zero interior wall/overlap!)
+    lofted_n = gore.emit_unified_junction_lofts(
+        hero_ids,
+        bm_exp, uv_exp,
+        bm_via, uv_via,
+        bm_kerb, uv_kerb,
+        bm_bar, uv_bar,
+        bm_wht, uv_wht,
+        bm_casph=bm_casph,
+        bm_cbarr=bm_cbarr,
+        piers_out=piers_out,
+        carver=carver,
+        add_pier_fn=bcr._add_pier,
+        sweep_jersey_fn=bcr._sweep_jersey_barrier,
+        sweep_strip_fn=bcr._sweep_solid_strip,
+        sweep_col_wall_fn=bcc._sweep_solid_wall,
+        add_col_prism_fn=bcc._add_closed_prism,
+        l1_grid=global_l1_grid,
+        hits_l1_fn=bcr._hits_other_l1,
+    )
+    print(f"[HERO] Unified junction lofts emitted: {lofted_n}", flush=True)
+
+    # Blended widening gore deck wedges, solid concrete slabs, white V-borders, V-chevrons & COL_ASPHALT
+    gore_wedges = gore.emit_gore_wedges(
+        hero_ids, bm_exp, uv_exp, bm_urb, uv_urb, bm_via, uv_via, bm_wht, uv_wht, bm_casph=bm_casph
+    )
+    print(f"[HERO] Blended gore wedges emitted: {gore_wedges}", flush=True)
+
     # Save hero piers JSON
     with open(os.path.join(OSM_DIR, "piers_mei_foo_hero.json"), "w", encoding="utf-8") as pf:
         json.dump(piers_out, pf)
@@ -589,6 +650,7 @@ def build_mei_foo_hero(net: dict | None = None) -> dict:
     for name, bm in (("COL_ASPHALT", bm_casph), ("COL_BARRIER", bm_cbarr)):
         if len(bm.faces) > 0:
             if name == "COL_ASPHALT":
+                bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.03)
                 bmesh.ops.triangulate(bm, faces=bm.faces[:])
                 tiny = [f for f in bm.faces if f.calc_area() < 1e-4]
                 if tiny:

@@ -25,7 +25,7 @@
       },
       "drawCalls": 8,
       "sizeMB": {
-        "visual": 2.83,
+        "visual": 2.77,
         "colliders": 0.21
       }
     }
@@ -43,7 +43,7 @@
       },
       "milestone": 1,
       "buildingSource": "landsd",
-      "buildingCount": 126,
+      "buildingCount": 127,
       "buildingDrawCalls": 5,
       "buildingDraco": true,
       "roadSegments": 370,
@@ -58,7 +58,7 @@
       },
       "sizeMB": {
         "roads": 0.85,
-        "buildings": 1.67,
+        "buildings": 1.69,
         "colliders": 0.14,
         "signs": 0.74
       }
@@ -107,7 +107,7 @@
       },
       "milestone": 3,
       "buildingSource": "landsd",
-      "buildingCount": 252,
+      "buildingCount": 312,
       "buildingDrawCalls": 6,
       "buildingDraco": true,
       "roadSegments": 459,
@@ -122,8 +122,8 @@
       },
       "sizeMB": {
         "roads": 1.42,
-        "buildings": 2.92,
-        "colliders": 0.2,
+        "buildings": 3.29,
+        "colliders": 0.22,
         "signs": 0.75
       }
     },
@@ -139,7 +139,7 @@
       },
       "milestone": 3,
       "buildingSource": "landsd",
-      "buildingCount": 505,
+      "buildingCount": 684,
       "buildingDrawCalls": 6,
       "buildingDraco": true,
       "roadSegments": 682,
@@ -153,9 +153,9 @@
         "signsJson": "./assets/chunks/cheung_sha_wan/signs_cheung_sha_wan.json"
       },
       "sizeMB": {
-        "roads": 3.35,
-        "buildings": 4.21,
-        "colliders": 0.43,
+        "roads": 3.36,
+        "buildings": 5.06,
+        "colliders": 0.48,
         "signs": 0.78
       }
     },

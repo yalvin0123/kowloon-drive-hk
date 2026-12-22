@@ -21,6 +21,7 @@ from lib.config import PUBLIC_GLOBAL, OSM_DIR, LANDSD_DIR, CHUNK_IDS, chunk_dir
 from lib.projection import setup_metric_scene, export_glb, wgs84_to_blender
 from lib.terrain_field import TerrainCarver
 from lib.mei_foo_hero import is_mei_foo_hero_segment
+from lib.gore_zones import GoreAnalyzer, get_unified_loft_seg_ids
 
 LAND_CHUNKS = {
     "tst", "west_kowloon", "yau_ma_tei", "mong_kok", "prince_edward",
@@ -370,6 +371,7 @@ def build_chunk_colliders(
     dep_grid: dict | None = None,
     node_grid: dict | None = None,
     carver: TerrainCarver | None = None,
+    gore: GoreAnalyzer | None = None,
     skip_hero: bool = True,
 ) -> dict:
     segs = [
@@ -388,6 +390,8 @@ def build_chunk_colliders(
         node_grid = _build_all_node_grid(net)
     if carver is None:
         carver = TerrainCarver(net)
+    if gore is None:
+        gore = GoreAnalyzer(net)
 
     setup_metric_scene(clear_objects=True)
     col = bpy.context.scene.collection
@@ -472,8 +476,11 @@ def build_chunk_colliders(
     min_x = min_y = 1e9
     max_x = max_y = -1e9
 
+    unified_ids = get_unified_loft_seg_ids()
     for s in segs:
-        pts_b = [_t2b(p) for p in s["pts"]]
+        if s["id"] in unified_ids:
+            continue
+        pts_b = gore.snap_segment_points(s)
         if len(pts_b) < 2:
             continue
         hw = s["width"] * 0.5
@@ -495,6 +502,13 @@ def build_chunk_colliders(
                 fine_step=6.0 if is_hwy else 3.5,
                 coarse_step=20.0 if is_hwy else 16.0,
             )
+            arc_sub = [0.0] * len(pts_sub_e)
+            for _ai in range(1, len(pts_sub_e)):
+                arc_sub[_ai] = arc_sub[_ai - 1] + math.hypot(
+                    pts_sub_e[_ai].x - pts_sub_e[_ai - 1].x,
+                    pts_sub_e[_ai].y - pts_sub_e[_ai - 1].y,
+                )
+            tot_sub = arc_sub[-1]
             for sgn in (-1.0, 1.0):
                 b_off = sgn * (hw + 0.25)
                 run = []
@@ -504,23 +518,33 @@ def build_chunk_colliders(
                     if t.length < 1e-4:
                         continue
                     t.normalize()
+                    sdir = (t.x, t.y)
                     r = Vector((t.y, -t.x, 0.0))
                     mid = (pa + pb) * 0.5
+                    s_from_start = 0.5 * (arc_sub[i] + arc_sub[i + 1])
+                    s_from_end = tot_sub - s_from_start
+                    is_gore_open = gore.is_gore_open_side(sid, s_from_start, s_from_end, sgn)
                     pa_b = pa + r * b_off
                     mid_b = mid + r * b_off
                     pb_b = pb + r * b_off
                     ok_l1 = (mid.z >= 9.0) or (not _hits_other_l1(mid_b.x, mid_b.y, sid, l1_grid, pad=2.0))
+                    hit_same_dir = gore.hits_elev_with_dir(
+                        mid_b.x, mid_b.y, mid.z, sid, self_dir=sdir, pad=1.4, same_dir_only=True
+                    )
                     hit_ov = (
-                        _hits_other_elev(pa_b.x, pa_b.y, pa.z, sid, elev_grid, pad=0.35)
+                        hit_same_dir
+                        or _hits_other_elev(pa_b.x, pa_b.y, pa.z, sid, elev_grid, pad=0.35)
                         or _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=0.35)
                         or _hits_other_elev(pb_b.x, pb_b.y, pb.z, sid, elev_grid, pad=0.35)
                     )
-                    if hit_ov:
-                        hit_strict = _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=-0.15)
-                        if not hit_strict and not _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=0.90, lower_id_only=True):
+                    if hit_ov and not hit_same_dir:
+                        hit_strict = gore.hits_elev_with_dir(mid_b.x, mid_b.y, mid.z, sid, self_dir=sdir, pad=-0.15, opposing_only=True)
+                        hit_opp_lower = gore.hits_elev_with_dir(mid_b.x, mid_b.y, mid.z, sid, self_dir=sdir, pad=0.90, opposing_only=True, lower_id_only=True)
+                        if not hit_strict and not hit_opp_lower:
                             hit_ov = False
                     if (
-                        mid.z >= 4.75
+                        (not is_gore_open)
+                        and mid.z >= 4.55
                         and ok_l1
                         and not hit_ov
                         and not _near_merge_tip(mid_b.x, mid_b.y, mid.z, 2.2)
@@ -634,10 +658,26 @@ def build_chunk_colliders(
                     if wh > 0.0 and not _hits_other_l1(mside.x, mside.y, sid, l1_grid, pad=1.2) and not _near_true_portal(mside.x, mside.y, mside.z, 12.0):
                         _sweep_solid_wall(bm_barr, [pa, pb], w_off, height=wh + 0.25, half_thick=0.30)
 
+    # Unified lofted ramp-to-mainline COL_ASPHALT/COL_BARRIER (if any unified pair belongs to this non-hero chunk)
+    chunk_seg_ids = {s["id"] for s in segs}
+    gore.emit_unified_junction_lofts(
+        chunk_seg_ids,
+        None, None, None, None, None, None, None, None, None, None,
+        bm_casph=bm_asph,
+        bm_cbarr=bm_barr,
+        sweep_col_wall_fn=_sweep_solid_wall,
+    )
+
+    # Blended gore deck COL_ASPHALT wedges matching visual gore decks
+    gore.emit_gore_wedges(chunk_seg_ids, None, None, None, None, None, None, None, None, bm_casph=bm_asph)
+
     # Solid end-of-world COL_BARRIER caps across elevated dead-ends (y > 6.5m with 0 connected neighbors within 2.0m XZ)
     dead_caps = 0
+    unified_ids = get_unified_loft_seg_ids()
     for s in segs:
-        pts_b = [_t2b(p) for p in s["pts"]]
+        if s["id"] in unified_ids:
+            continue
+        pts_b = gore.snap_segment_points(s)
         if len(pts_b) < 2:
             continue
         hw = s["width"] * 0.5
@@ -703,6 +743,7 @@ def build_chunk_colliders(
     for name, bm in (("COL_ASPHALT", bm_asph), ("COL_BARRIER", bm_barr), ("COL_KERB", bm_kerb), ("COL_BUILDING", bm_bldg)):
         if len(bm.faces) > 0:
             if name == "COL_ASPHALT":
+                bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.03)
                 bmesh.ops.triangulate(bm, faces=bm.faces[:])
                 tiny = [f for f in bm.faces if f.calc_area() < 1e-4]
                 if tiny:
@@ -740,5 +781,6 @@ if __name__ == "__main__":
     dep_grid = _build_depressed_grid(net)
     node_grid = _build_all_node_grid(net)
     carver = TerrainCarver(net)
+    gore = GoreAnalyzer(net)
     for cid in target_chunks:
-        build_chunk_colliders(cid, net, l1_grid, elev_grid, dep_grid, node_grid, carver=carver, skip_hero=True)
+        build_chunk_colliders(cid, net, l1_grid, elev_grid, dep_grid, node_grid, carver=carver, gore=gore, skip_hero=True)

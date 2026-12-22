@@ -59,6 +59,7 @@ from lib.coord_transform import hk80_to_blender, hk80_to_wgs84
 from lib.landsd_atlas import pack_chunk_atlases, remap_uv_to_slot
 from lib.materials import get_shared_materials
 from lib.projection import export_glb, setup_metric_scene
+from lib.terrain_field import TerrainCarver
 
 DEFAULT_EXTRACTED_ROOT = os.path.expandvars(r"%USERPROFILE%\Downloads\LandsD_3D\_extracted")
 HKPD_OFFSET_M = 0.35
@@ -768,6 +769,125 @@ def _ring_area(ring: list[tuple[float, float]]) -> float:
     return abs(a) * 0.5
 
 
+def _closest_road_repulse(
+    x: float,
+    y: float,
+    z0: float,
+    z1: float,
+    l1_grid: dict,
+    l2_grid: dict,
+    cell: float = 64.0,
+) -> tuple[float, float] | None:
+    """Returns outward unit vector (rx, ry) pointing away from closest encroaching road span, or None."""
+    ck = (int(math.floor(x / cell)), int(math.floor(y / cell)))
+    sx = sy = 0.0
+    hits = 0
+    for ax, ay, _az, bx, by, _bz, hw, _is_minor in l1_grid.get(ck, ()):
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        t = 0.0 if l2 < 1e-4 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / l2))
+        px, py = ax + t * dx, ay + t * dy
+        vx, vy = x - px, y - py
+        d = math.hypot(vx, vy)
+        if d < hw and z0 < 8.0:
+            if d > 1e-3:
+                sx += vx / d
+                sy += vy / d
+            else:
+                ln = math.hypot(dx, dy) or 1.0
+                sx += -dy / ln
+                sy += dx / ln
+            hits += 1
+    for ax, ay, az, bx, by, bz, hw in l2_grid.get(ck, ()):
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        t = 0.0 if l2 < 1e-4 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / l2))
+        px, py = ax + t * dx, ay + t * dy
+        vx, vy = x - px, y - py
+        d = math.hypot(vx, vy)
+        if d < hw:
+            y_deck = az + t * (bz - az)
+            if (z0 >= y_deck - L2_VERTICAL_CLEARANCE_M) or (z1 > y_deck - L2_VERTICAL_CLEARANCE_M and z0 < y_deck + 6.0):
+                if d > 1e-3:
+                    sx += vx / d
+                    sy += vy / d
+                else:
+                    ln = math.hypot(dx, dy) or 1.0
+                    sx += -dy / ln
+                    sy += dx / ln
+                hits += 1
+    if hits == 0:
+        return None
+    ln = math.hypot(sx, sy)
+    return (sx / ln, sy / ln) if ln > 1e-4 else None
+
+
+def _find_clear_building_shift(
+    hull: list[tuple[float, float]],
+    z0_test: float,
+    z1_test: float,
+    l1_grid: dict,
+    l2_grid: dict,
+    dists: tuple[float, ...] = (1.5, 3.0, 4.5, 6.0, 8.0),
+    scales: tuple[float, ...] = (1.0, 0.92, 0.85),
+) -> tuple[float, float, float] | None:
+    """Returns smallest rigid whole-building (dx, dy, scale) clearing all roads, or None."""
+    if _ring_clear_roads(hull, z0_test, z1_test, l1_grid, l2_grid, is_stacked=False)[0]:
+        return (0.0, 0.0, 1.0)
+    # Gather repulsive direction from offending hull verts & edge midpoints
+    rx = ry = 0.0
+    n = len(hull)
+    for i in range(n):
+        ax, ay = hull[i]
+        bx, by = hull[(i + 1) % n]
+        for px, py in ((ax, ay), (0.5 * (ax + bx), 0.5 * (ay + by))):
+            rep = _closest_road_repulse(px, py, z0_test, z1_test, l1_grid, l2_grid)
+            if rep is not None:
+                rx += rep[0]
+                ry += rep[1]
+    ln = math.hypot(rx, ry)
+    if ln > 1e-4:
+        base_ang = math.atan2(ry / ln, rx / ln)
+        angles = (base_ang, base_ang + math.radians(35.0), base_ang - math.radians(35.0))
+    else:
+        angles = (0.0, math.pi * 0.5, math.pi, -math.pi * 0.5)
+
+    for scale in scales:
+        if scale < 1.0:
+            cand0 = _scale_ring(hull, scale, 0.0, 0.0)
+            if _ring_area(cand0) >= 6.0 and _ring_clear_roads(cand0, z0_test, z1_test, l1_grid, l2_grid, is_stacked=False)[0]:
+                return (0.0, 0.0, scale)
+        for dist in dists:
+            for ang in angles:
+                dx = math.cos(ang) * dist
+                dy = math.sin(ang) * dist
+                cand = _scale_ring(hull, scale, dx, dy)
+                if _ring_area(cand) >= 6.0 and _ring_clear_roads(cand, z0_test, z1_test, l1_grid, l2_grid, is_stacked=False)[0]:
+                    return (dx, dy, scale)
+    return None
+
+
+def _apply_shift_to_prims_and_hull(
+    cleaned_prims: list[ParsedPrimitive],
+    hull: list[tuple[float, float]],
+    dx: float,
+    dy: float,
+    scale: float,
+) -> tuple[list[ParsedPrimitive], list[tuple[float, float]]]:
+    if abs(dx) < 1e-5 and abs(dy) < 1e-5 and abs(scale - 1.0) < 1e-5:
+        return cleaned_prims, hull
+    cx = sum(p[0] for p in hull) / len(hull)
+    cy = sum(p[1] for p in hull) / len(hull)
+    new_hull = [(cx + (p[0] - cx) * scale + dx, cy + (p[1] - cy) * scale + dy) for p in hull]
+    new_prims: list[ParsedPrimitive] = []
+    for pr in cleaned_prims:
+        pos = pr.positions.copy()
+        pos[:, 0] = cx + (pos[:, 0] - cx) * scale + dx
+        pos[:, 1] = cy + (pos[:, 1] - cy) * scale + dy
+        new_prims.append(ParsedPrimitive(pos, pr.normals, pr.uvs, pr.indices, pr.tex_path))
+    return new_prims, new_hull
+
+
 def _build_tiered_prism_bmesh(
     bm_in: bmesh.types.BMesh,
     max_pts: int = 16,
@@ -775,28 +895,39 @@ def _build_tiered_prism_bmesh(
 ) -> bmesh.types.BMesh | None:
     """Rebuilds an ultra-dense (>target_tris) FME louver-bomb into crisp vertical stepped tiers.
 
-    Preserves exact real-world podium/tower setbacks and height profile with ZERO diagonal spikes,
-    ZERO sheared normals, and ultra-low triangle count.
+    Preserves exact real-world podium/tower setbacks and height profile with edge-plane
+    slice intersections so tall tower shafts NEVER lose middle slices or develop notches.
     """
     if len(bm_in.verts) < 4:
         return None
     pts = np.array([[v.co.x, v.co.y, v.co.z] for v in bm_in.verts], dtype=np.float32)
+    edges_arr = [
+        (e.verts[0].co.x, e.verts[0].co.y, e.verts[0].co.z, e.verts[1].co.x, e.verts[1].co.y, e.verts[1].co.z)
+        for e in bm_in.edges
+    ]
     z_min = float(pts[:, 2].min())
     z_max = float(pts[:, 2].max())
     h = z_max - z_min
     if h < 1.0:
         return None
 
-    # Sample horizontal slices across building height to detect real podium -> tower setbacks
+    # Sample horizontal slices across building height (verts + exact edge-plane intersections!)
     n_slices = max(4, min(16, int(math.ceil(h / 12.0))))
     z_edges = np.linspace(z_min, z_max, n_slices + 1)
     slice_hulls: list[tuple[float, float, list[tuple[float, float]], float]] = []
     for i in range(n_slices):
         zl, zh = float(z_edges[i]), float(z_edges[i + 1])
+        z_mid = 0.5 * (zl + zh)
         mask = (pts[:, 2] >= zl - 1.5) & (pts[:, 2] <= zh + 1.5)
-        sub = pts[mask, :2]
-        if len(sub) < 3:
+        sub_list = pts[mask, :2].tolist()
+        for ax, ay, az, bx, by, bz in edges_arr:
+            dz = bz - az
+            if abs(dz) > 1e-4 and (min(az, bz) <= z_mid <= max(az, bz)):
+                t = (z_mid - az) / dz
+                sub_list.append([ax + t * (bx - ax), ay + t * (by - ay)])
+        if len(sub_list) < 3:
             continue
+        sub = np.array(sub_list, dtype=np.float32)
         ring = _compute_hull_ring(sub, max_pts=max_pts)
         if len(ring) < 3:
             continue
@@ -808,6 +939,16 @@ def _build_tiered_prism_bmesh(
 
     if not slice_hulls:
         return None
+
+    # Guard against stray balcony/core artifacts carving notches out of a continuous middle shaft
+    for i in range(1, len(slice_hulls) - 1):
+        zl, zh, ring, area = slice_hulls[i]
+        prev_ring, prev_area = slice_hulls[i - 1][2], slice_hulls[i - 1][3]
+        next_ring, next_area = slice_hulls[i + 1][2], slice_hulls[i + 1][3]
+        min_nb = min(prev_area, next_area)
+        if area < 0.35 * min_nb:
+            use_ring, use_area = (prev_ring, prev_area) if prev_area >= next_area else (next_ring, next_area)
+            slice_hulls[i] = (zl, zh, use_ring, use_area)
 
     # Merge adjacent slices with similar footprint area (within 22%) into clean vertical tiers
     tiers: list[list] = []  # [z0, z1, ring, max_area]
@@ -1030,15 +1171,55 @@ def _add_neutral_retaining_skirt(
             pass
 
 
+def _add_facade_extension_skirt(
+    bm_facade: bmesh.types.BMesh,
+    uv_facade,
+    ring: list[tuple[float, float]],
+    top_z: float,
+    bot_z: float,
+    bcx: float,
+    bcy: float,
+    base_z_ref: float,
+    u_tile: float,
+    v_tile: float,
+) -> None:
+    """Extends a building's full 1.0x facade footprint downward with crisp local metric box UVs."""
+    n = len(ring)
+    if n < 3 or top_z <= bot_z + 0.05:
+        return
+    ring = _ensure_ccw(ring)
+    for i in range(n):
+        ax, ay = ring[i]
+        bx, by = ring[(i + 1) % n]
+        dx, dy = bx - ax, by - ay
+        seg_l = math.hypot(dx, dy)
+        if seg_l < 0.25:
+            continue
+        tx, ty = dx / seg_l, dy / seg_l
+        try:
+            vs = [
+                bm_facade.verts.new(Vector((ax, ay, bot_z))),
+                bm_facade.verts.new(Vector((bx, by, bot_z))),
+                bm_facade.verts.new(Vector((bx, by, top_z))),
+                bm_facade.verts.new(Vector((ax, ay, top_z))),
+            ]
+            f = bm_facade.faces.new(vs)
+            for l in f.loops:
+                co = l.vert.co
+                l[uv_facade].uv = (((co.x - bcx) * tx + (co.y - bcy) * ty) / u_tile, (co.z - base_z_ref) / v_tile)
+        except ValueError:
+            pass
+
+
 def _is_stacked_on_accepted(
     ring: list[tuple[float, float]],
     base_z: float,
     accepted_entries: list,
     accepted_bboxes: list[tuple[float, float, float, float]],
-) -> bool:
-    """Returns True if building centroid and >=75% of footprint verts sit inside an ACCEPTED podium polygon."""
+) -> float | None:
+    """Returns supporting accepted podium top_z if centroid & >=75% of verts sit inside it, else None."""
     if base_z <= SKIRT_BASE_Z_THRESHOLD_M or not ring:
-        return False
+        return None
     cx = sum(p[0] for p in ring) / len(ring)
     cy = sum(p[1] for p in ring) / len(ring)
     min_verts_in = math.ceil(0.75 * len(ring))
@@ -1053,8 +1234,8 @@ def _is_stacked_on_accepted(
             continue
         inside_cnt = sum(1 for px, py in ring if _point_in_ring(px, py, other_hull))
         if inside_cnt >= min_verts_in:
-            return True
-    return False
+            return float(other_top)
+    return None
 
 
 def _append_prim_to_bmesh(
@@ -1097,6 +1278,7 @@ def _build_chunk(
     l1_grid: dict,
     l2_grid: dict,
     shared_mats: dict[str, bpy.types.Material],
+    carver: TerrainCarver | None = None,
 ) -> dict:
     t0 = time.time()
     setup_metric_scene(clear_objects=True)
@@ -1177,8 +1359,15 @@ def _build_chunk(
     core_grounded = 0
     tex_importance: dict[str, float] = {}
 
-    def _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, core_collider_ring):
-        accepted_items.append((meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, core_collider_ring))
+    def _ground_z_for_hull(h_ring: list[tuple[float, float]]) -> float:
+        if carver is None or not h_ring:
+            return GROUND_SKIRT_TARGET_Z
+        cx = sum(p[0] for p in h_ring) / len(h_ring)
+        cy = sum(p[1] for p in h_ring) / len(h_ring)
+        return min(GROUND_SKIRT_TARGET_Z, carver.terrain_ground_z(cx, cy) - 1.0)
+
+    def _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, skirt_target_override=None):
+        accepted_items.append((meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, skirt_target_override))
         accepted_bboxes.append((min(p[0] for p in hull), min(p[1] for p in hull), max(p[0] for p in hull), max(p[1] for p in hull)))
         if meta.source == "Individualised":
             score = height_m * max(1.0, math.sqrt(meta.footprint_area_m2))
@@ -1186,24 +1375,34 @@ def _build_chunk(
                 if pr.tex_path:
                     tex_importance[pr.tex_path] = max(tex_importance.get(pr.tex_path, 0.0), score)
 
-    # Pass 1: Ground / low buildings (base_z <= SKIRT_BASE_Z_THRESHOLD_M)
+    nudged_count = 0
+
+    # Pass 1: Ground / low buildings & podiums (base_z <= SKIRT_BASE_Z_THRESHOLD_M)
+    # Try rigid whole-building nudge / gentle scale before ever dropping a podium!
     for item in parsed_items:
         meta, cleaned_prims, hull, base_z, top_z, height_m = item
         if base_z <= SKIRT_BASE_Z_THRESHOLD_M:
-            ok, reason = _ring_clear_roads(
-                hull, min(base_z, GROUND_SKIRT_TARGET_Z), top_z, l1_grid, l2_grid, is_stacked=False
+            gz_t = _ground_z_for_hull(hull)
+            z0_test = min(base_z, gz_t)
+            shift = _find_clear_building_shift(
+                hull, z0_test, top_z, l1_grid, l2_grid, dists=(1.5, 3.0, 4.5, 6.0), scales=(1.0, 0.92, 0.88)
             )
-            if not ok:
+            if shift is None:
+                ok, reason = _ring_clear_roads(hull, z0_test, top_z, l1_grid, l2_grid, is_stacked=False)
                 if reason == "l1_setback":
                     skipped_l1 += 1
                 else:
                     skipped_l2 += 1
                 continue
-            _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, hull, None)
+            dx, dy, sc = shift
+            if abs(dx) > 1e-4 or abs(dy) > 1e-4 or abs(sc - 1.0) > 1e-4:
+                cleaned_prims, hull = _apply_shift_to_prims_and_hull(cleaned_prims, hull, dx, dy, sc)
+                nudged_count += 1
+            _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, hull, gz_t)
         else:
             pending_elev.append(item)
 
-    # Pass 2: Multi-tier stacked buildings strictly on ACCEPTED podium polygons (up to 3 passes to fixed point)
+    # Pass 2: Multi-tier stacked towers strictly on ACCEPTED podium polygons (with connecting skirt down into podium!)
     for _pass_i in range(3):
         if not pending_elev:
             break
@@ -1211,7 +1410,8 @@ def _build_chunk(
         progressed = False
         for item in pending_elev:
             meta, cleaned_prims, hull, base_z, top_z, height_m = item
-            if _is_stacked_on_accepted(hull, base_z, accepted_items, accepted_bboxes):
+            pod_top = _is_stacked_on_accepted(hull, base_z, accepted_items, accepted_bboxes)
+            if pod_top is not None:
                 ok, reason = _ring_clear_roads(hull, base_z, top_z, l1_grid, l2_grid, is_stacked=True)
                 if not ok:
                     if reason == "l1_setback":
@@ -1219,7 +1419,8 @@ def _build_chunk(
                     else:
                         skipped_l2 += 1
                     continue
-                _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, True, None, None)
+                conn_z = min(pod_top - 1.5, base_z - 2.0)
+                _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, True, hull, conn_z)
                 progressed = True
             else:
                 still_pending.append(item)
@@ -1227,45 +1428,23 @@ def _build_chunk(
         if not progressed:
             break
 
-    # Pass 3: Remaining unsupported elevated buildings whose podiums were culled
+    # Pass 3: Elevated towers without an accepted podium — NEVER emit skinny 0.46x core poles!
+    # Shift/gently scale the whole building if needed and extend its FULL 1.0x footprint straight down to ground_target_z.
     for item in pending_elev:
         meta, cleaned_prims, hull, base_z, top_z, height_m = item
-        # Case 3a: Full grounding down to z = GROUND_SKIRT_TARGET_Z
-        ok, reason = _ring_clear_roads(hull, GROUND_SKIRT_TARGET_Z, top_z, l1_grid, l2_grid, is_stacked=False)
-        if ok:
-            _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, hull, None)
+        gz_t = _ground_z_for_hull(hull)
+        shift = _find_clear_building_shift(
+            hull, gz_t, top_z, l1_grid, l2_grid, dists=(1.5, 3.0, 4.5, 6.0, 8.0), scales=(1.0, 0.92, 0.85)
+        )
+        if shift is not None:
+            dx, dy, sc = shift
+            if abs(dx) > 1e-4 or abs(dy) > 1e-4 or abs(sc - 1.0) > 1e-4:
+                cleaned_prims, hull = _apply_shift_to_prims_and_hull(cleaned_prims, hull, dx, dy, sc)
+                nudged_count += 1
+            _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, hull, gz_t)
+            core_grounded += 1
             continue
-        # Case 3b: Landmark concrete transfer core over minor service/local alley only
-        if (
-            reason == "l1_setback"
-            and height_m >= 35.0
-            and base_z >= 10.0
-            and _ring_clear_roads(hull, GROUND_SKIRT_TARGET_Z, top_z, l1_grid, l2_grid, is_stacked=False, ignore_minor_l1=True)[0]
-        ):
-            cx = sum(p[0] for p in hull) / len(hull)
-            cy = sum(p[1] for p in hull) / len(hull)
-            chosen_core = None
-            for scale in (0.72, 0.58, 0.46):
-                for dx, dy in ((0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)):
-                    cand = _scale_ring(hull, scale, dx, dy)
-                    if _ring_area(cand) < 20.0:
-                        continue
-                    ccx = sum(p[0] for p in cand) / len(cand)
-                    ccy = sum(p[1] for p in cand) / len(cand)
-                    if not _point_in_ring(ccx, ccy, hull):
-                        continue
-                    if not _point_in_ring(cx, cy, cand):
-                        continue
-                    if _ring_clear_roads(cand, GROUND_SKIRT_TARGET_Z, base_z, l1_grid, l2_grid, is_stacked=False)[0]:
-                        chosen_core = cand
-                        break
-                if chosen_core is not None:
-                    break
-            if chosen_core is not None:
-                _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, chosen_core, chosen_core)
-                core_grounded += 1
-                continue
-        # Case 3c: Skip unsupported / road-overhanging building cleanly
+        ok, reason = _ring_clear_roads(hull, gz_t, top_z, l1_grid, l2_grid, is_stacked=False)
         if reason == "l2_clearance":
             skipped_l2 += 1
         skipped_floating += 1
@@ -1289,21 +1468,22 @@ def _build_chunk(
     stacked_kept = 0
     hero_count = 0
 
-    for meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, core_collider_ring in accepted_items:
+    for meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, skirt_target_override in accepted_items:
         is_mega = height_m >= MEGA_HERO_HEIGHT_M
         is_hero = height_m >= HERO_HEIGHT_M
         if is_hero:
             hero_count += 1
         target_tris = MEGA_HERO_MAX_TRIS if is_mega else (HERO_MAX_TRIS if is_hero else STD_MAX_TRIS)
 
-        # Ground every non-stacked building with a clean neutral concrete podium/retaining skirt down to z = 3.5 m!
-        # Preserve podium->tower stacking (e.g., Elements -> ICC) with ZERO skirts piercing through podiums.
-        need_skirt = (not is_stacked) and (skirt_ring is not None) and (base_z > GROUND_SKIRT_TARGET_Z + 0.05)
+        # Full 1.0x footprint grounding straight down to terrain_y - 1.0m (<= 3.5m) or supporting podium!
+        skirt_target_z = skirt_target_override if skirt_target_override is not None else GROUND_SKIRT_TARGET_Z
+        need_skirt = (skirt_ring is not None) and (base_z > skirt_target_z + 0.05)
         if is_stacked:
             stacked_kept += 1
         if need_skirt:
-            skirt_target_z = GROUND_SKIRT_TARGET_Z if base_z > SKIRT_BASE_Z_THRESHOLD_M else min(GROUND_SKIRT_TARGET_Z, base_z - SKIRT_DEPTH_M)
-            col_z0 = base_z if core_collider_ring is not None else skirt_target_z
+            if (not is_stacked) and base_z <= SKIRT_BASE_Z_THRESHOLD_M:
+                skirt_target_z = min(skirt_target_z, base_z - SKIRT_DEPTH_M)
+            col_z0 = skirt_target_z
             skirted += 1
         else:
             skirt_target_z = base_z
@@ -1355,22 +1535,20 @@ def _build_chunk(
         tmp.free()
 
         if need_skirt:
-            _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], skirt_ring, base_z, skirt_target_z)
+            # Architectural facade extension above 12m + solid concrete podium base down to terrain_y - 1.0m
+            podium_top = max(skirt_target_z, min(base_z, 12.0))
+            if base_z > podium_top + 0.05:
+                _add_facade_extension_skirt(
+                    nt_bms[facade_key], nt_uvs[facade_key], skirt_ring,
+                    base_z, podium_top, bcx, bcy, base_z, u_tile, v_tile,
+                )
+            if podium_top > skirt_target_z + 0.05:
+                _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], skirt_ring, podium_top, skirt_target_z)
         if meta.source == "Individualised":
             kept_ind += 1
         else:
             kept_nt += 1
 
-        if core_collider_ring is not None:
-            collider_records.append(
-                {
-                    "id": f"{meta.bid}_core",
-                    "source": meta.source,
-                    "ring": [[round(p[0], 2), round(p[1], 2)] for p in core_collider_ring],
-                    "z0": round(skirt_target_z, 2),
-                    "z1": round(base_z, 2),
-                }
-            )
         collider_records.append(
             {
                 "id": meta.bid,
@@ -1458,7 +1636,7 @@ def _build_chunk(
     dt = time.time() - t0
     print(
         f"[LANDSD] {chunk_id}: ind={kept_ind} nt={kept_nt} total={kept_ind + kept_nt} "
-        f"heroes={hero_count} stacked={stacked_kept} skirted={skirted} core_grounded={core_grounded} "
+        f"heroes={hero_count} stacked={stacked_kept} skirted={skirted} full_grounded={core_grounded} nudged={nudged_count} "
         f"skipped_l1={skipped_l1} skipped_l2={skipped_l2} skipped_floating={skipped_floating} "
         f"skipped_empty={skipped_empty} micro_tris_removed={micro_tris_removed} "
         f"draw_calls={len(created)} tris={total_tris} size={mb:.2f}MB in {dt:.1f}s",
@@ -1499,6 +1677,7 @@ def main() -> int:
     with open(os.path.join(PUBLIC_GLOBAL, "road_network.json"), "r", encoding="utf-8") as f:
         net = json.load(f)
     l1_grid, l2_grid = _build_road_clearance_grid(net)
+    carver = TerrainCarver(net)
 
     by_chunk: dict[str, list[BuildingMeta]] = defaultdict(list)
     for m in deduped:
@@ -1507,7 +1686,7 @@ def main() -> int:
     for cid in target_chunks:
         items = by_chunk.get(cid, [])
         print(f"[LANDSD] Building chunk '{cid}' ({len(items)} deduped candidate buildings)...", flush=True)
-        _build_chunk(cid, items, l1_grid, l2_grid, {})
+        _build_chunk(cid, items, l1_grid, l2_grid, {}, carver=carver)
 
     return 0
 

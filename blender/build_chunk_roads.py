@@ -27,6 +27,7 @@ from lib.projection import setup_metric_scene, export_glb, wgs84_to_blender
 from lib.materials import get_shared_materials
 from lib.terrain_field import TerrainCarver
 from lib.mei_foo_hero import is_mei_foo_hero_segment
+from lib.gore_zones import GoreAnalyzer, get_unified_loft_seg_ids
 
 
 def _t2b(p: list[float]) -> Vector:
@@ -228,6 +229,16 @@ def _sweep_ribbon(
         prev_l, prev_r, prev_c, prev_v = pl, pr, center, acc_v
 
 
+def _parapet_top_h(z: float) -> float:
+    """Continuous smooth cubic Hermite parapet top height: 0.22m (urban kerb) at z<=4.55m -> 1.02m at z>=5.50m."""
+    if z >= 5.50:
+        return 1.02
+    if z <= 4.55:
+        return 0.22
+    t = (z - 4.55) / 0.95
+    return 0.22 + 0.80 * (t * t * (3.0 - 2.0 * t))
+
+
 def _sweep_solid_strip(
     bm,
     uv_layer,
@@ -240,8 +251,12 @@ def _sweep_solid_strip(
     v_scale: float = 0.15,
     x_offs: list[float] | None = None,
     taper_caps: bool = False,
+    z0_list: list[float] | None = None,
+    z1_list: list[float] | None = None,
+    t_start: Vector | None = None,
+    t_end: Vector | None = None,
 ):
-    """3D raised box ribbon (top + left + right vertical faces) with optional per-vertex lateral taper & sloped end caps."""
+    """3D raised box ribbon (top + left + right vertical faces) with optional per-vertex lateral taper, Z heights & end tangents."""
     if len(pts_b) < 2:
         return
     prev = None
@@ -249,20 +264,28 @@ def _sweep_solid_strip(
     prev_v = 0.0
     first_meta = None
     last_meta = None
-    for i in range(len(pts_b)):
+    n = len(pts_b)
+    for i in range(n):
         p = pts_b[i]
-        t = pts_b[min(i + 1, len(pts_b) - 1)] - pts_b[max(i - 1, 0)]
+        if i == 0 and t_start is not None:
+            t = t_start.copy()
+        elif i == n - 1 and t_end is not None:
+            t = t_end.copy()
+        else:
+            t = pts_b[min(i + 1, n - 1)] - pts_b[max(i - 1, 0)]
         t.z = 0.0
         if t.length < 1e-4:
             continue
         t.normalize()
         r = Vector((t.y, -t.x, 0.0))
         xo = x_offs[i] if (x_offs is not None and i < len(x_offs)) else x_off
+        za = z0_list[i] if (z0_list is not None and i < len(z0_list)) else z0
+        zb = z1_list[i] if (z1_list is not None and i < len(z1_list)) else z1
         c = Vector((p.x, p.y, p.z)) + r * xo
-        tl = c - r * half_w + Vector((0, 0, z1))
-        tr = c + r * half_w + Vector((0, 0, z1))
-        bl = c - r * half_w + Vector((0, 0, z0))
-        br = c + r * half_w + Vector((0, 0, z0))
+        tl = c - r * half_w + Vector((0, 0, zb))
+        tr = c + r * half_w + Vector((0, 0, zb))
+        bl = c - r * half_w + Vector((0, 0, za))
+        br = c + r * half_w + Vector((0, 0, za))
         if first_meta is None:
             first_meta = (c, t, r, tl, tr, bl, br)
         last_meta = (c, t, r, tl, tr, bl, br)
@@ -315,41 +338,53 @@ def _sweep_jersey_barrier(
     x_off: float = 0.0,
     x_offs: list[float] | None = None,
     taper_caps: bool = True,
+    cap_start: bool = True,
+    cap_end: bool = True,
+    z1_list: list[float] | None = None,
+    t_start: Vector | None = None,
+    t_end: Vector | None = None,
     base_hw: float = 0.25,
     mid_hw: float = 0.15,
     top_hw: float = 0.12,
     v_scale: float = 0.18,
 ):
-    """Solid concrete HK Jersey parapet (flared base -> sloped lower face -> narrow top) with sloped end caps."""
+    """Solid concrete HK Jersey parapet with continuous per-vertex top height, shared tangents & gated end caps."""
     if len(pts_b) < 2:
         return
-    z_m = z0 + min(0.32, (z1 - z0) * 0.34)
     prev = None
     acc_v = 0.0
     prev_v = 0.0
     first_meta = None
     last_meta = None
-    for i in range(len(pts_b)):
+    n = len(pts_b)
+    for i in range(n):
         p = pts_b[i]
-        t = pts_b[min(i + 1, len(pts_b) - 1)] - pts_b[max(i - 1, 0)]
+        if i == 0 and t_start is not None:
+            t = t_start.copy()
+        elif i == n - 1 and t_end is not None:
+            t = t_end.copy()
+        else:
+            t = pts_b[min(i + 1, n - 1)] - pts_b[max(i - 1, 0)]
         t.z = 0.0
         if t.length < 1e-4:
             continue
         t.normalize()
         r = Vector((t.y, -t.x, 0.0))
         xo = x_offs[i] if (x_offs is not None and i < len(x_offs)) else x_off
+        z_top = z1_list[i] if (z1_list is not None and i < len(z1_list)) else z1
+        z_m = z0 + min(0.32, max(0.06, (z_top - z0) * 0.34))
         c = Vector((p.x, p.y, p.z)) + r * xo
         ring = (
             c - r * base_hw + Vector((0, 0, z0)),
             c - r * mid_hw + Vector((0, 0, z_m)),
-            c - r * top_hw + Vector((0, 0, z1)),
-            c + r * top_hw + Vector((0, 0, z1)),
+            c - r * top_hw + Vector((0, 0, z_top)),
+            c + r * top_hw + Vector((0, 0, z_top)),
             c + r * mid_hw + Vector((0, 0, z_m)),
             c + r * base_hw + Vector((0, 0, z0)),
         )
         if first_meta is None:
-            first_meta = (t, ring)
-        last_meta = (t, ring)
+            first_meta = (t, ring, z_top)
+        last_meta = (t, ring, z_top)
         if i > 0:
             acc_v += (pts_b[i] - pts_b[i - 1]).length * v_scale
         if prev is not None:
@@ -362,17 +397,21 @@ def _sweep_jersey_barrier(
         prev = ring
         prev_v = acc_v
 
-    if taper_caps and first_meta is not None and last_meta is not None and z1 > z0 + 0.30:
+    if taper_caps:
         cap_len = 1.2
         z_tip = z0 + 0.24
-        for (t, ring), dir_sign in ((first_meta, -1.0), (last_meta, 1.0)):
+        for meta, dir_sign, emit_cap in ((first_meta, -1.0, cap_start), (last_meta, 1.0, cap_end)):
+            if not emit_cap or meta is None:
+                continue
+            t, ring, z_top = meta
+            if z_top <= z0 + 0.30:
+                continue
             ext = t * (dir_sign * cap_len)
-            # Collapse top half smoothly down to z_tip bumper cap
             tip = (
                 ring[0] + ext,
                 ring[0] + ext + Vector((0, 0, z_tip * 0.6)),
-                ring[2] + ext + Vector((0, 0, z_tip - z1)),
-                ring[3] + ext + Vector((0, 0, z_tip - z1)),
+                ring[2] + ext + Vector((0, 0, z_tip - z_top)),
+                ring[3] + ext + Vector((0, 0, z_tip - z_top)),
                 ring[5] + ext + Vector((0, 0, z_tip * 0.6)),
                 ring[5] + ext,
             )
@@ -385,7 +424,6 @@ def _sweep_jersey_barrier(
                     f.normal_update()
                     if f.normal.z < 0:
                         f.normal_flip()
-            # Closed front bumper nose quad
             _add_quad(bm, uv_layer, tip[0], tip[5], tip[3], tip[2], 0, 0, 1, 1)
 
 
@@ -1277,6 +1315,7 @@ def build_chunk_roads(
     global_l1_grid: dict | None = None,
     global_elev_grid: dict | None = None,
     carver: TerrainCarver | None = None,
+    gore: GoreAnalyzer | None = None,
     skip_hero: bool = True,
 ) -> dict:
     segs = [
@@ -1289,6 +1328,8 @@ def build_chunk_roads(
         return {"chunk": chunk_id, "segs": 0}
     if carver is None:
         carver = TerrainCarver(net)
+    if gore is None:
+        gore = GoreAnalyzer(net)
 
     seg_by_id = {s["id"]: s for s in net["segments"]}
     tunnel_portals = []
@@ -1530,9 +1571,12 @@ def build_chunk_roads(
             if _avg.length > 1e-4:
                 node_tangent_map[_k] = _avg.normalized()
 
+    unified_ids = get_unified_loft_seg_ids()
     piers_out = []
     for s in segs:
-        pts_b = [_t2b(p) for p in s["pts"]]
+        if s["id"] in unified_ids:
+            continue
+        pts_b = gore.snap_segment_points(s)
         if len(pts_b) < 2:
             continue
         sid = s["id"]
@@ -1550,10 +1594,8 @@ def build_chunk_roads(
             ns_boost = 0.002 if abs(dir_v.y) >= abs(dir_v.x) else 0.0
             z_bias = kind_z_bias.get(kind, 0.0) + ns_boost + (sid % 5) * 0.0005
 
-        _k_start = (int(round(pts_b[0].x * 10)), int(round(pts_b[0].y * 10)), int(round(pts_b[0].z * 10)), is_elev_seg)
-        _k_end = (int(round(pts_b[-1].x * 10)), int(round(pts_b[-1].y * 10)), int(round(pts_b[-1].z * 10)), is_elev_seg)
-        _ts = node_tangent_map.get(_k_start)
-        _te = node_tangent_map.get(_k_end)
+        _ts = gore.get_node_tangent(pts_b[0], is_elev_seg)
+        _te = gore.get_node_tangent(pts_b[-1], is_elev_seg)
 
         # 1. Asphalt deck (+Z UP verified, bowtie-safe, continuous world V, shared tangents & tapered!)
         if layer >= 3 or kind in ("expressway", "trunk"):
@@ -1848,6 +1890,13 @@ def build_chunk_roads(
                     )
                 gi = gj
 
+            arc_sub = [0.0] * len(pts_sub_e)
+            for _ai in range(1, len(pts_sub_e)):
+                arc_sub[_ai] = arc_sub[_ai - 1] + math.hypot(
+                    pts_sub_e[_ai].x - pts_sub_e[_ai - 1].x,
+                    pts_sub_e[_ai].y - pts_sub_e[_ai - 1].y,
+                )
+            tot_sub = arc_sub[-1]
             for sgn in (-1.0, 1.0):
                 b_offs = [sgn * (h_i + 0.22) for h_i in hw_sub_e]
                 bar_keep = []
@@ -1856,28 +1905,37 @@ def build_chunk_roads(
                     meta = _span_meta(pa, pb)
                     if meta is None:
                         bar_keep.append(False); continue
-                    _, r_dir, _ = meta
+                    sdir, r_dir, _ = meta
                     mid = (pa + pb) * 0.5
+                    s_from_start = 0.5 * (arc_sub[i] + arc_sub[i + 1])
+                    s_from_end = tot_sub - s_from_start
+                    is_gore_open = gore.is_gore_open_side(sid, s_from_start, s_from_end, sgn)
                     o_a = b_offs[i]
                     o_b = b_offs[i + 1]
                     o_m = 0.5 * (o_a + o_b)
                     pa_bar = pa + r_dir * o_a
                     mid_bar = mid + r_dir * o_m
                     pb_bar = pb + r_dir * o_b
-                    # Continuous Jersey parapet down to 4.75m; stop ONLY at true gore/merge openings!
+                    # Continuous Jersey parapet down to 4.75m; omit strictly on connecting side of gore openings!
                     ok_l1 = (mid.z >= 9.0) or (not _hits_other_l1(mid_bar.x, mid_bar.y, sid, global_l1_grid, pad=2.0))
+                    hit_same_dir = gore.hits_elev_with_dir(
+                        mid_bar.x, mid_bar.y, mid.z, sid, self_dir=sdir, pad=1.4, same_dir_only=True
+                    )
                     hit_overlap = (
-                        _hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=0.35, lower_id_only=False)
+                        hit_same_dir
+                        or _hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=0.35, lower_id_only=False)
                         or _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=0.35, lower_id_only=False)
                         or _hits_other_elev(pb_bar.x, pb_bar.y, pb.z, sid, global_elev_grid, pad=0.35, lower_id_only=False)
                     )
-                    # For tightly parallel twin decks (<0.9m apart), keep ONE shared wall on lower sid
-                    if hit_overlap:
-                        hit_overlap_strict = _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=-0.15)
-                        if not hit_overlap_strict and not _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=0.90, lower_id_only=True):
+                    # For tightly parallel OPPOSING dual carriageways ONLY (dot < -0.50), keep ONE shared median wall
+                    if hit_overlap and not hit_same_dir:
+                        hit_strict = gore.hits_elev_with_dir(mid_bar.x, mid_bar.y, mid.z, sid, self_dir=sdir, pad=-0.15, opposing_only=True)
+                        hit_opp_lower = gore.hits_elev_with_dir(mid_bar.x, mid_bar.y, mid.z, sid, self_dir=sdir, pad=0.90, opposing_only=True, lower_id_only=True)
+                        if not hit_strict and not hit_opp_lower:
                             hit_overlap = False
                     ok = (
-                        mid.z >= 4.75
+                        (not is_gore_open)
+                        and mid.z >= 4.55
                         and ok_l1
                         and not hit_overlap
                         and not _near_merge_tip(mid_bar.x, mid_bar.y, mid.z, 2.2)
@@ -1896,8 +1954,20 @@ def build_chunk_roads(
                     run_offs = b_offs[bi:bj + 1]
                     run_len = sum((run[k + 1] - run[k]).length for k in range(len(run) - 1))
                     if len(run) >= 2 and run_len >= 1.5:
-                        _sweep_jersey_barrier(bm_kerb, uv_kerb, run, 0.0, 1.02, x_offs=run_offs, taper_caps=True)
-                        _sweep_solid_strip(bm_bar, uv_bar, run, 0.045, 1.02, 1.10, x_offs=run_offs)
+                        z1_r = [_parapet_top_h(p.z) for p in run]
+                        cap_s = (bi > 0) or (_ts is None)
+                        cap_e = (bj < len(bar_keep)) or (_te is None)
+                        _sweep_jersey_barrier(
+                            bm_kerb, uv_kerb, run, 0.0, 1.02, x_offs=run_offs, taper_caps=True,
+                            cap_start=cap_s, cap_end=cap_e, z1_list=z1_r,
+                            t_start=(_ts if bi == 0 else None), t_end=(_te if bj == len(bar_keep) else None),
+                        )
+                        if max(z1_r) >= 0.55:
+                            _sweep_solid_strip(
+                                bm_bar, uv_bar, run, 0.045, 1.02, 1.10, x_offs=run_offs,
+                                z0_list=z1_r, z1_list=[h + 0.08 for h in z1_r],
+                                t_start=(_ts if bi == 0 else None), t_end=(_te if bj == len(bar_keep) else None),
+                            )
                     bi = bj
 
             # Continuous central median Jersey barrier on ALL divided highways / elevated dual carriageways
@@ -2375,6 +2445,27 @@ def build_chunk_roads(
                 pp = a.lerp(b, k / n_posts)
                 _sweep_solid_strip(bm_bar, uv_bar, [pp - td * 0.04, pp + td * 0.04], 0.04, 0.0, 1.04, x_off=0.0)
 
+    # Unified lofted ramp-to-mainline decks (if any unified pair belongs to this non-hero chunk)
+    chunk_seg_ids = {s["id"] for s in segs}
+    gore.emit_unified_junction_lofts(
+        chunk_seg_ids,
+        bm_exp, uv_exp,
+        bm_via, uv_via,
+        bm_kerb, uv_kerb,
+        bm_bar, uv_bar,
+        bm_wht, uv_wht,
+        piers_out=piers_out,
+        carver=carver,
+        add_pier_fn=_add_pier,
+        sweep_jersey_fn=_sweep_jersey_barrier,
+        sweep_strip_fn=_sweep_solid_strip,
+        l1_grid=global_l1_grid,
+        hits_l1_fn=_hits_other_l1,
+    )
+
+    # Blended widening gore deck wedges, solid concrete slabs, white V-borders & V-chevrons (non-hero segments)
+    gore.emit_gore_wedges(chunk_seg_ids, bm_exp, uv_exp, bm_urb, uv_urb, bm_via, uv_via, bm_wht, uv_wht)
+
     # Save pier locations for exact COL_BARRIER physics boxes
     with open(os.path.join(OSM_DIR, f"piers_{chunk_id}.json"), "w") as pf:
         json.dump(piers_out, pf)
@@ -2417,5 +2508,6 @@ if __name__ == "__main__":
     global_l1_grid = _build_global_l1_grid(net)
     global_elev_grid = _build_global_elev_grid(net)
     carver = TerrainCarver(net)
+    gore = GoreAnalyzer(net)
     for cid in target_chunks:
-        build_chunk_roads(cid, net, global_l1_grid, global_elev_grid, carver=carver, skip_hero=True)
+        build_chunk_roads(cid, net, global_l1_grid, global_elev_grid, carver=carver, gore=gore, skip_hero=True)
