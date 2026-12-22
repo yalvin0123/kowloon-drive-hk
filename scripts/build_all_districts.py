@@ -173,12 +173,33 @@ def _write_manifest(net: dict) -> dict:
             }
         )
 
+    hero_models = []
+    hero_vis = os.path.join(PUBLIC_CHUNKS, "mei_foo_interchange_hero.glb")
+    hero_col = os.path.join(PUBLIC_CHUNKS, "colliders_mei_foo_hero.glb")
+    if os.path.isfile(hero_vis) and os.path.isfile(hero_col):
+        hg = _read_glb_json(hero_vis)
+        h_prims = sum(len(m.get("primitives", [])) for m in hg.get("meshes", []))
+        hero_models.append(
+            {
+                "id": "mei_foo_interchange_hero",
+                "visual": "./assets/chunks/mei_foo_interchange_hero.glb",
+                "colliders": "./assets/chunks/colliders_mei_foo_hero.glb",
+                "bounds": {"minX": -3850.0, "maxX": -2220.0, "minZ": -3260.0, "maxZ": -2250.0},
+                "drawCalls": h_prims,
+                "sizeMB": {
+                    "visual": round(_file_mb(hero_vis), 2),
+                    "colliders": round(_file_mb(hero_col), 2),
+                },
+            }
+        )
+
     manifest = {
         "schemaVersion": 1,
         "origin": net.get("origin"),
         "bounds": net.get("bounds"),
         "totalSegments": len(net.get("segments", [])),
         "chunkCount": len(entries),
+        "heroModels": hero_models,
         "chunks": entries,
     }
     with open(MANIFEST_OUT, "w", encoding="utf-8") as mf:

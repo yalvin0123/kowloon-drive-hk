@@ -25,6 +25,8 @@ sys.path.insert(0, SCRIPT_DIR)
 from lib.config import PUBLIC_GLOBAL, OSM_DIR, CHUNK_IDS, chunk_dir
 from lib.projection import setup_metric_scene, export_glb, wgs84_to_blender
 from lib.materials import get_shared_materials
+from lib.terrain_field import TerrainCarver
+from lib.mei_foo_hero import is_mei_foo_hero_segment
 
 
 def _t2b(p: list[float]) -> Vector:
@@ -304,19 +306,113 @@ def _sweep_solid_strip(
                     ft.normal_flip()
 
 
+def _sweep_jersey_barrier(
+    bm,
+    uv_layer,
+    pts_b: list[Vector],
+    z0: float = 0.0,
+    z1: float = 1.02,
+    x_off: float = 0.0,
+    x_offs: list[float] | None = None,
+    taper_caps: bool = True,
+    base_hw: float = 0.25,
+    mid_hw: float = 0.15,
+    top_hw: float = 0.12,
+    v_scale: float = 0.18,
+):
+    """Solid concrete HK Jersey parapet (flared base -> sloped lower face -> narrow top) with sloped end caps."""
+    if len(pts_b) < 2:
+        return
+    z_m = z0 + min(0.32, (z1 - z0) * 0.34)
+    prev = None
+    acc_v = 0.0
+    prev_v = 0.0
+    first_meta = None
+    last_meta = None
+    for i in range(len(pts_b)):
+        p = pts_b[i]
+        t = pts_b[min(i + 1, len(pts_b) - 1)] - pts_b[max(i - 1, 0)]
+        t.z = 0.0
+        if t.length < 1e-4:
+            continue
+        t.normalize()
+        r = Vector((t.y, -t.x, 0.0))
+        xo = x_offs[i] if (x_offs is not None and i < len(x_offs)) else x_off
+        c = Vector((p.x, p.y, p.z)) + r * xo
+        ring = (
+            c - r * base_hw + Vector((0, 0, z0)),
+            c - r * mid_hw + Vector((0, 0, z_m)),
+            c - r * top_hw + Vector((0, 0, z1)),
+            c + r * top_hw + Vector((0, 0, z1)),
+            c + r * mid_hw + Vector((0, 0, z_m)),
+            c + r * base_hw + Vector((0, 0, z0)),
+        )
+        if first_meta is None:
+            first_meta = (t, ring)
+        last_meta = (t, ring)
+        if i > 0:
+            acc_v += (pts_b[i] - pts_b[i - 1]).length * v_scale
+        if prev is not None:
+            for k in range(5):
+                f = _add_quad(bm, uv_layer, prev[k], prev[k + 1], ring[k + 1], ring[k], prev_v, k * 0.25, acc_v, (k + 1) * 0.25)
+                if k == 2 and f:
+                    f.normal_update()
+                    if f.normal.z < 0:
+                        f.normal_flip()
+        prev = ring
+        prev_v = acc_v
+
+    if taper_caps and first_meta is not None and last_meta is not None and z1 > z0 + 0.30:
+        cap_len = 1.2
+        z_tip = z0 + 0.24
+        for (t, ring), dir_sign in ((first_meta, -1.0), (last_meta, 1.0)):
+            ext = t * (dir_sign * cap_len)
+            # Collapse top half smoothly down to z_tip bumper cap
+            tip = (
+                ring[0] + ext,
+                ring[0] + ext + Vector((0, 0, z_tip * 0.6)),
+                ring[2] + ext + Vector((0, 0, z_tip - z1)),
+                ring[3] + ext + Vector((0, 0, z_tip - z1)),
+                ring[5] + ext + Vector((0, 0, z_tip * 0.6)),
+                ring[5] + ext,
+            )
+            for k in range(5):
+                if dir_sign > 0:
+                    f = _add_quad(bm, uv_layer, ring[k], ring[k + 1], tip[k + 1], tip[k], 0, 0, 1, 1)
+                else:
+                    f = _add_quad(bm, uv_layer, tip[k], tip[k + 1], ring[k + 1], ring[k], 0, 0, 1, 1)
+                if k == 2 and f:
+                    f.normal_update()
+                    if f.normal.z < 0:
+                        f.normal_flip()
+            # Closed front bumper nose quad
+            _add_quad(bm, uv_layer, tip[0], tip[5], tip[3], tip[2], 0, 0, 1, 1)
+
+
 def _sweep_box_girder(
     bm,
     uv_layer,
     pts_b: list[Vector],
     half_w: float,
-    depth: float = 1.65,
-    taper_from_z: float | None = 7.2,
-    full_z: float = 10.5,
+    depth: float = 1.25,
+    taper_from_z: float | None = 4.6,
+    full_z: float = 7.0,
     edge_clear_fn=None,
     hw_list: list[float] | None = None,
 ):
-    """Box girder with smooth depth taper from 0.45m at z=7.2m to `depth` at z>=10.5m (prevents slicing low sidewalks & adjacent ramps!)."""
+    """Closed 3D concrete box-girder deck slab with vertical fascia lips, tapered webs, soffit & end bulkheads.
+
+    Top flange sits at p.z - 0.03m (zero Z-fighting with asphalt).
+    For 4.60 <= p.z < 7.0, slab depth smoothly embeds into the 4.36m urban ground slab.
+    NEVER omits side fascia faces so elevated decks never appear paper-thin!
+    """
     prev = None
+    first_ring = None
+    last_ring = None
+    acc_v = 0.0
+    prev_v = 0.0
+    top_off = -0.03
+    lip_h = 0.30
     for i in range(len(pts_b)):
         p = pts_b[i]
         t = pts_b[min(i + 1, len(pts_b) - 1)] - pts_b[max(i - 1, 0)]
@@ -326,35 +422,63 @@ def _sweep_box_girder(
         t.normalize()
         r = Vector((t.y, -t.x, 0.0))
         hw_i = hw_list[i] if (hw_list is not None and i < len(hw_list)) else half_w
-        bot_hw = hw_i * 0.72
-        if taper_from_z is not None:
-            tf = max(0.0, min(1.0, (p.z - taper_from_z) / max(0.1, full_z - taper_from_z)))
-            d_loc = 0.45 + (depth - 0.45) * tf
+        if taper_from_z is not None and p.z < full_z:
+            d_loc = min(depth, max(0.35, p.z - 4.30))
         else:
             d_loc = depth
+        lip_loc = min(lip_h, d_loc * 0.55)
         l_clear = True
         r_clear = True
         if edge_clear_fn is not None:
-            l_clear = bool(edge_clear_fn(p - r * (hw_i + 0.35), -1.0))
-            r_clear = bool(edge_clear_fn(p + r * (hw_i + 0.35), 1.0))
-        l_ext = (hw_i + 0.35) if l_clear else max(0.5, hw_i - 0.35)
-        r_ext = (hw_i + 0.35) if r_clear else max(0.5, hw_i - 0.35)
-        l_bot = bot_hw if l_clear else max(0.4, hw_i - 0.55)
-        r_bot = bot_hw if r_clear else max(0.4, hw_i - 0.55)
-        tl = p - r * l_ext
-        tr = p + r * r_ext
+            l_clear = bool(edge_clear_fn(p - r * (hw_i + 0.30), -1.0))
+            r_clear = bool(edge_clear_fn(p + r * (hw_i + 0.30), 1.0))
+        l_ext = (hw_i + 0.30) if l_clear else hw_i
+        r_ext = (hw_i + 0.30) if r_clear else hw_i
+        l_bot = hw_i * 0.76
+        r_bot = hw_i * 0.76
+        tl = p - r * l_ext + Vector((0, 0, top_off))
+        tr = p + r * r_ext + Vector((0, 0, top_off))
+        ml = p - r * l_ext + Vector((0, 0, top_off - lip_loc))
+        mr = p + r * r_ext + Vector((0, 0, top_off - lip_loc))
         bl = p - r * l_bot + Vector((0, 0, -d_loc))
         br = p + r * r_bot + Vector((0, 0, -d_loc))
+        ring = (tl, ml, bl, br, mr, tr)
+        if first_ring is None:
+            first_ring = ring
+        last_ring = ring
+        if i > 0:
+            acc_v += (pts_b[i] - pts_b[i - 1]).length * 0.14
         if prev is not None:
-            ptl, ptr, pbl, pbr, pl_clr, pr_clr = prev
-            if pl_clr and l_clear:
-                _add_quad(bm, uv_layer, pbl, ptl, tl, bl, 0, 0, 1, 1)
-            if pr_clr and r_clear:
-                _add_quad(bm, uv_layer, ptr, pbr, br, tr, 0, 0, 1, 1)
-            fb = _add_quad(bm, uv_layer, pbl, bl, br, pbr, 0, 0, 1, 1)
-            if fb and fb.normal.z > 0:
-                fb.normal_flip()
-        prev = (tl, tr, bl, br, l_clear, r_clear)
+            ptl, pml, pbl, pbr, pmr, ptr = prev
+            # Top flange cap (just beneath asphalt)
+            ft = _add_quad(bm, uv_layer, ptl, ptr, tr, tl, 0, prev_v, 2, acc_v)
+            if ft:
+                ft.normal_update()
+                if ft.normal.z < 0:
+                    ft.normal_flip()
+            # Left vertical fascia lip + tapered web (ALWAYS emitted!)
+            _add_quad(bm, uv_layer, pml, ptl, tl, ml, prev_v, 0.0, acc_v, 0.3)
+            _add_quad(bm, uv_layer, pbl, pml, ml, bl, prev_v, 0.3, acc_v, 1.0)
+            # Bottom soffit (downward normal)
+            fb = _add_quad(bm, uv_layer, pbl, bl, br, pbr, 0, prev_v, 2, acc_v)
+            if fb:
+                fb.normal_update()
+                if fb.normal.z > 0:
+                    fb.normal_flip()
+            # Right tapered web + vertical fascia lip (ALWAYS emitted!)
+            _add_quad(bm, uv_layer, pmr, pbr, br, mr, prev_v, 0.3, acc_v, 1.0)
+            _add_quad(bm, uv_layer, ptr, pmr, mr, tr, prev_v, 0.0, acc_v, 0.3)
+        prev = ring
+        prev_v = acc_v
+
+    # Closed start & end bulkhead cap quads (zero hollow cross-section!)
+    if first_ring is not None and last_ring is not None:
+        tl, ml, bl, br, mr, tr = first_ring
+        _add_quad(bm, uv_layer, ml, mr, tr, tl, 0, 0, 1, 0.3)
+        _add_quad(bm, uv_layer, bl, br, mr, ml, 0, 0.3, 1, 1.0)
+        tl, ml, bl, br, mr, tr = last_ring
+        _add_quad(bm, uv_layer, tl, tr, mr, ml, 0, 0, 1, 0.3)
+        _add_quad(bm, uv_layer, ml, mr, br, bl, 0, 0.3, 1, 1.0)
 
 
 def _sweep_tunnel_tube(
@@ -477,27 +601,27 @@ def _sweep_tunnel_tube(
             continue
         bl_in, br_in, tl_in, tr_in, bl_out, br_out, tl_roof, tr_roof, r, t = meta
         out_t = t * sgn
-        # Top concrete headwall lintel beam across mouth
+        # Top concrete headwall lintel beam across mouth (widened to collar cleanly into carved hillside cut!)
         lint_z0 = tl_in.z - 0.08
-        lint_z1 = tl_in.z + 2.05
-        p_l0 = bl_out - r * 0.85; p_l0.z = lint_z0
-        p_r0 = br_out + r * 0.85; p_r0.z = lint_z0
+        lint_z1 = tl_in.z + 2.40
+        p_l0 = bl_out - r * 1.60; p_l0.z = lint_z0
+        p_r0 = br_out + r * 1.60; p_r0.z = lint_z0
         p_l1 = p_l0 + Vector((0, 0, lint_z1 - lint_z0))
         p_r1 = p_r0 + Vector((0, 0, lint_z1 - lint_z0))
-        off = out_t * 1.25
+        off = out_t * 1.55
         _add_quad(bm_wall, uv_w, p_l0, p_r0, p_r1, p_l1, 0, 0, 2, 1)
         _add_quad(bm_wall, uv_w, p_r0 + off, p_l0 + off, p_l1 + off, p_r1 + off, 0, 0, 2, 1)
         _add_quad(bm_wall, uv_w, p_l1, p_r1, p_r1 + off, p_l1 + off, 0, 0, 2, 1)
         _add_quad(bm_wall, uv_w, p_l0, p_l0 + off, p_r0 + off, p_r0, 0, 0, 2, 1)
         # Overhead portal threshold reflector strip
-        ls_l = p_l0 + r * 1.75 + off + Vector((0, 0, 0.35))
-        ls_r = p_r0 - r * 1.75 + off + Vector((0, 0, 0.35))
+        ls_l = p_l0 + r * 2.50 + off + Vector((0, 0, 0.35))
+        ls_r = p_r0 - r * 2.50 + off + Vector((0, 0, 0.35))
         _add_quad(bm_dado, uv_d, ls_l, ls_r, ls_r + Vector((0, 0, 0.38)), ls_l + Vector((0, 0, 0.38)), 0, 0, 2, 0.5)
         _add_quad(bm_dado, uv_d, ls_r - off, ls_l - off, ls_l - off + Vector((0, 0, 0.38)), ls_r - off + Vector((0, 0, 0.38)), 0, 0, 2, 0.5)
         # Flared concrete wing piers flanking portal mouth
         for base_in, base_out, wsgn in ((bl_in, bl_out, -1.0), (br_in, br_out, 1.0)):
-            pi0 = base_out - r * 0.85 if wsgn < 0 else base_in - r * 0.05
-            pi1 = base_in + r * 0.05 if wsgn < 0 else base_out + r * 0.85
+            pi0 = base_out - r * 1.60 if wsgn < 0 else base_in - r * 0.05
+            pi1 = base_in + r * 0.05 if wsgn < 0 else base_out + r * 1.60
             pt0 = pi0 + Vector((0, 0, lint_z0 - base_in.z))
             pt1 = pi1 + Vector((0, 0, lint_z0 - base_in.z))
             _add_quad(bm_wall, uv_w, pi0, pi1, pt1, pt0, 0, 0, 1, 2)
@@ -1058,11 +1182,11 @@ def _add_dashed_line_clipped(
 
 
 def _build_global_elev_grid(net: dict, cell: float = 64.0) -> dict:
-    """Spatial grid of ALL elevated road segments (max_y >= 6.0m) for merge-barrier clipping."""
+    """Spatial grid of ALL elevated road segments (max_y >= 4.65m) for deck/barrier clipping."""
     grid: dict[tuple[int, int], list] = {}
     for s in net["segments"]:
         pts = s["pts"]
-        if max(p[1] for p in pts) < 6.0:
+        if max(p[1] for p in pts) < 4.65:
             continue
         hw = s["width"] * 0.5
         sid = s["id"]
@@ -1081,9 +1205,11 @@ def _build_global_elev_grid(net: dict, cell: float = 64.0) -> dict:
     return grid
 
 
-def _hits_other_elev(x: float, y: float, z: float, self_id: int, grid: dict, pad: float = 0.65, dz_tol: float = 3.2, cell: float = 64.0) -> bool:
+def _hits_other_elev(x: float, y: float, z: float, self_id: int, grid: dict, pad: float = 0.65, dz_tol: float = 3.2, cell: float = 64.0, lower_id_only: bool = False) -> bool:
     for ax, ay, bx, by, zm, hw, sid in grid.get((int(math.floor(x / cell)), int(math.floor(y / cell))), ()):
         if sid == self_id or abs(zm - z) >= dz_tol:
+            continue
+        if lower_id_only and sid >= self_id:
             continue
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy
@@ -1119,12 +1245,50 @@ def _hits_lower_elev(x: float, y: float, z_upper: float, self_id: int, grid: dic
     return False
 
 
-def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = None, global_elev_grid: dict | None = None) -> dict:
-    segs = [s for s in net["segments"] if s["chunk"] == chunk_id]
+def _add_gore_chevrons(bm_wht, uv_wht, p0: Vector, p1: Vector, z_off: float, reverse: bool = False):
+    """Flat painted white HK gore chevron hatching (+0.026m above deck, upward normal)."""
+    rd_v = (p0 - p1) if reverse else (p1 - p0)
+    rd_v.z = 0.0
+    if rd_v.length <= 2.5:
+        return
+    tf = rd_v.normalized()
+    tr = Vector((tf.y, -tf.x, 0.0))
+    origin = p1 if reverse else p0
+    for k_chev in range(4):
+        base_c = Vector((origin.x, origin.y, origin.z + z_off)) + tf * (1.0 + k_chev * 2.15)
+        tip_c = base_c + tf * 1.15
+        hw_c = max(0.35, 1.25 - k_chev * 0.24)
+        for s_c in (-1.0, 1.0):
+            e_c = base_c + tr * (s_c * hw_c)
+            f_ch = _add_quad(
+                bm_wht, uv_wht,
+                e_c - tr * (s_c * 0.14), e_c + tr * (s_c * 0.14),
+                tip_c + tr * (s_c * 0.14), tip_c - tr * (s_c * 0.14),
+            )
+            if f_ch:
+                f_ch.normal_update()
+                if f_ch.normal.z < 0:
+                    f_ch.normal_flip()
+
+
+def build_chunk_roads(
+    chunk_id: str,
+    net: dict,
+    global_l1_grid: dict | None = None,
+    global_elev_grid: dict | None = None,
+    carver: TerrainCarver | None = None,
+    skip_hero: bool = True,
+) -> dict:
+    segs = [
+        s for s in net["segments"]
+        if s["chunk"] == chunk_id and (not skip_hero or not is_mei_foo_hero_segment(s))
+    ]
     junctions = [j for j in net["junctions"] if j["chunk"] == chunk_id]
     out_path = os.path.join(chunk_dir(chunk_id), f"roads_{chunk_id}.glb")
     if not segs:
         return {"chunk": chunk_id, "segs": 0}
+    if carver is None:
+        carver = TerrainCarver(net)
 
     seg_by_id = {s["id"]: s for s in net["segments"]}
     tunnel_portals = []
@@ -1628,8 +1792,9 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
             else:
                 _add_dashed_line(bm_wht, uv_wht, pts_b, z_bias + 0.022, 0.0, [])
 
-        # 6. L2/L3 Viaduct box girders (tapered >= 7.2m!), L1-safe barriers & deeply grounded hammerhead piers
-        if layer >= 2 or s.get("bridge"):
+        # 6. L2/L3/Elevated-ramp solid box girders (down to z>=4.60!), Jersey parapets + top steel rails, medians & grounded piers
+        has_elev_span = (not s.get("tunnel")) and bool(layer >= 2 or s.get("bridge") or max(p.z for p in pts_b) > 4.65)
+        if has_elev_span:
             is_hwy_chunk = chunk_id.startswith("highway_")
             snl = s["nameEn"].lower()
             is_tsing_ma_seg = "tsing ma" in snl
@@ -1654,17 +1819,17 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
             pts_sub_e = _subdivide_polyline_adaptive(
                 pts_b, _near_elev_merge, fine_step=6.0 if is_hwy_chunk else 3.5, coarse_step=20.0 if is_hwy_chunk else 16.0
             )
-            # Raise girder start threshold to mid.z >= 7.2; skip concrete box girder under Tsing Ma steel truss main span!
+            # Solid deck slab down to mid.z >= 4.60m (skipping only Tsing Ma steel truss main span)
             gird_keep = [
-                (((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).z >= 7.2)
+                (((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).z >= 4.60)
                 and not _in_tsing_ma_main(((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).x, ((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).y)
                 for i in range(len(pts_sub_e) - 1)
             ]
             def _girder_side_clear(pt_e: Vector, _sgn: float) -> bool:
-                return not _hits_other_elev(pt_e.x, pt_e.y, pt_e.z, sid, global_elev_grid, pad=0.6, dz_tol=2.8)
+                return not _hits_other_elev(pt_e.x, pt_e.y, pt_e.z, sid, global_elev_grid, pad=0.45, dz_tol=2.8)
 
             hw_sub_e = _calc_tapered_hw_list(pts_sub_e, hw, hw_s, hw_e)
-            g_depth = 1.65 if layer == 2 else 2.2
+            g_depth = 1.50 if (layer >= 3 or s.get("bridge")) else 1.25
             gi = 0
             while gi < len(gird_keep):
                 if not gird_keep[gi]:
@@ -1676,9 +1841,9 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                 run = pts_sub_e[gi:gj + 1]
                 run_hw = hw_sub_e[gi:gj + 1]
                 run_len = sum((run[k + 1] - run[k]).length for k in range(len(run) - 1))
-                if len(run) >= 2 and run_len >= 2.5:
+                if len(run) >= 2 and run_len >= 0.5:
                     _sweep_box_girder(
-                        bm_via, uv_via, run, hw, depth=g_depth, taper_from_z=7.2, full_z=10.5,
+                        bm_via, uv_via, run, hw, depth=g_depth, taper_from_z=4.60, full_z=7.0,
                         edge_clear_fn=_girder_side_clear, hw_list=run_hw,
                     )
                 gi = gj
@@ -1699,15 +1864,23 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                     pa_bar = pa + r_dir * o_a
                     mid_bar = mid + r_dir * o_m
                     pb_bar = pb + r_dir * o_b
-                    # Strictly follow tapered outer road edge; never overlap adjacent merge/gore decks or dashed lane lines!
-                    ok_l1 = (mid.z >= 9.5) or (not _hits_other_l1(mid_bar.x, mid_bar.y, sid, global_l1_grid, pad=3.2))
+                    # Continuous Jersey parapet down to 4.75m; stop ONLY at true gore/merge openings!
+                    ok_l1 = (mid.z >= 9.0) or (not _hits_other_l1(mid_bar.x, mid_bar.y, sid, global_l1_grid, pad=2.0))
+                    hit_overlap = (
+                        _hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=0.35, lower_id_only=False)
+                        or _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=0.35, lower_id_only=False)
+                        or _hits_other_elev(pb_bar.x, pb_bar.y, pb.z, sid, global_elev_grid, pad=0.35, lower_id_only=False)
+                    )
+                    # For tightly parallel twin decks (<0.9m apart), keep ONE shared wall on lower sid
+                    if hit_overlap:
+                        hit_overlap_strict = _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=-0.15)
+                        if not hit_overlap_strict and not _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=0.90, lower_id_only=True):
+                            hit_overlap = False
                     ok = (
-                        mid.z >= 7.0
+                        mid.z >= 4.75
                         and ok_l1
-                        and not _hits_other_elev(pa_bar.x, pa_bar.y, pa.z, sid, global_elev_grid, pad=1.65)
-                        and not _hits_other_elev(mid_bar.x, mid_bar.y, mid.z, sid, global_elev_grid, pad=1.65)
-                        and not _hits_other_elev(pb_bar.x, pb_bar.y, pb.z, sid, global_elev_grid, pad=1.65)
-                        and not _near_merge_tip(mid_bar.x, mid_bar.y, mid.z, 4.5)
+                        and not hit_overlap
+                        and not _near_merge_tip(mid_bar.x, mid_bar.y, mid.z, 2.2)
                         and not _near_true_portal(mid_bar.x, mid_bar.y, mid_bar.z, 12.0)
                     )
                     bar_keep.append(ok)
@@ -1722,45 +1895,30 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                     run = pts_sub_e[bi:bj + 1]
                     run_offs = b_offs[bi:bj + 1]
                     run_len = sum((run[k + 1] - run[k]).length for k in range(len(run) - 1))
-                    if len(run) >= 2 and run_len >= 3.0:
-                        _sweep_solid_strip(bm_bar, uv_bar, run, 0.20, 0.0, 1.02, x_offs=run_offs, taper_caps=True)
+                    if len(run) >= 2 and run_len >= 1.5:
+                        _sweep_jersey_barrier(bm_kerb, uv_kerb, run, 0.0, 1.02, x_offs=run_offs, taper_caps=True)
+                        _sweep_solid_strip(bm_bar, uv_bar, run, 0.045, 1.02, 1.10, x_offs=run_offs)
                     bi = bj
 
-            # Continuous central median barrier on divided elevated Route 5 (Mei Foo, B132)
-            if (s.get("route") == "5" and layer >= 2 and (not s["oneWay"] or s.get("hasMedian"))):
+            # Continuous central median Jersey barrier on ALL divided highways / elevated dual carriageways
+            if (not s["oneWay"] and (layer >= 2 or kind in ("expressway", "trunk"))) or (layer >= 2 and s.get("hasMedian")):
                 med_e_keep = [
-                    ((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).z >= 7.2
+                    ((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).z >= 4.75
                     for i in range(len(pts_sub_e) - 1)
                 ]
                 _emit_kept_runs(
-                    pts_sub_e, med_e_keep, 4.0,
-                    lambda run: _sweep_solid_strip(bm_kerb, uv_kerb, run, 0.30, 0.0, 0.92, x_off=0.0),
+                    pts_sub_e, med_e_keep, 3.0,
+                    lambda run: _sweep_jersey_barrier(bm_kerb, uv_kerb, run, 0.0, 0.95, x_off=0.0, taper_caps=True),
                 )
 
-            # Flat painted white gore chevron marking at ramp noses (zero-height obstacle, +0.026m above deck — clear carriageway!)
+            # Flat painted white gore chevron marking at ramp noses (zero-height obstacle, +0.026m above deck)
             if kind == "ramp" and len(pts_b) >= 2:
-                r0, r1 = pts_b[0], pts_b[1]
-                rd_v = r1 - r0; rd_v.z = 0.0
-                if rd_v.length > 4.0 and r0.z >= 4.0:
-                    tf = rd_v.normalized()
-                    tr = Vector((tf.y, -tf.x, 0.0))
-                    gz = z_bias + 0.026
-                    for k_chev in range(3):
-                        base_c = Vector((r0.x, r0.y, r0.z + gz)) + tf * (1.2 + k_chev * 2.1)
-                        tip_c = base_c + tf * 1.1
-                        hw_c = max(0.35, 1.15 - k_chev * 0.25)
-                        for s_c in (-1.0, 1.0):
-                            e_c = base_c + tr * (s_c * hw_c)
-                            f_ch = _add_quad(
-                                bm_wht, uv_wht,
-                                e_c - tr * (s_c * 0.14), e_c + tr * (s_c * 0.14),
-                                tip_c + tr * (s_c * 0.14), tip_c - tr * (s_c * 0.14),
-                            )
-                            if f_ch:
-                                f_ch.normal_update()
-                                if f_ch.normal.z < 0: f_ch.normal_flip()
+                if pts_b[0].z >= 4.0:
+                    _add_gore_chevrons(bm_wht, uv_wht, pts_b[0], pts_b[1], z_bias + 0.026, reverse=False)
+                if pts_b[-1].z >= 4.0 and (pts_b[-1] - pts_b[-2]).length > 4.0:
+                    _add_gore_chevrons(bm_wht, uv_wht, pts_b[-2], pts_b[-1], z_bias + 0.026, reverse=True)
 
-            pier_step = 62.0 if is_hwy_chunk else 42.0
+            pier_step = 48.0 if is_hwy_chunk else 36.0
             acc_p = pier_step * 0.45
             for i in range(len(pts_b) - 1):
                 a, b = pts_b[i], pts_b[i + 1]
@@ -1782,7 +1940,7 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                         pt = a.lerp(b, s_pos / seg_l)
                         near_portal = any(math.hypot(pt.x - px, pt.y - py) < 12.0 for px, py in tunnel_portals)
                         if (
-                            pt.z >= 8.5
+                            pt.z >= 6.0
                             and not near_portal
                             and not _in_major_bridge_water_span(pt.x, pt.y)
                             and not _hits_other_l1(pt.x, pt.y, -1, global_l1_grid, pad=4.0)
@@ -1797,8 +1955,90 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                                 for sgn in (-1.0, 1.0)
                             )
                             cap_hw = min(hw, 2.2) if side_hit else hw
-                            _add_pier(bm_via, uv_via, pt.x, pt.y, -2.0, pt.z - 1.5, radius=rad, deck_right=rd, deck_hw=cap_hw)
-                            piers_out.append({"x": round(pt.x, 2), "y": round(pt.y, 2), "z1": round(pt.z - 1.5, 2), "r": rad})
+                            gz = carver.terrain_ground_z(pt.x, pt.y)
+                            pier_z_bot = min(-2.0, gz - 1.5) if gz <= 4.5 else min(pt.z - 2.0, gz - 1.5)
+                            pier_z_top = pt.z - (1.50 if (layer >= 3 or s.get("bridge")) else 1.25)
+                            if pier_z_top - pier_z_bot >= 1.5:
+                                _add_pier(bm_via, uv_via, pt.x, pt.y, pier_z_bot, pier_z_top, radius=rad, deck_right=rd, deck_hw=cap_hw)
+                                piers_out.append({
+                                    "x": round(pt.x, 2), "y": round(pt.y, 2),
+                                    "z0": round(pier_z_bot, 2), "z1": round(pier_z_top, 2), "r": rad,
+                                })
+
+        # 6a. At-grade expressway / trunk / ramp outer concrete kerbs + steel W-beam guardrails
+        if not s.get("tunnel") and layer == 1 and kind in ("expressway", "trunk", "ramp"):
+            for sgn in (-1.0, 1.0):
+                gr_off = sgn * (hw + 0.30)
+                gr_keep = []
+                for i in range(len(pts_sub) - 1):
+                    pa, pb = pts_sub[i], pts_sub[i + 1]
+                    meta = _span_meta(pa, pb)
+                    if meta is None:
+                        gr_keep.append(False); continue
+                    _, r_dir, _ = meta
+                    mid = (pa + pb) * 0.5
+                    mid_gr = mid + r_dir * gr_off
+                    ok = (
+                        mid.z >= 4.25
+                        and not _hits_other_l1(mid_gr.x, mid_gr.y, sid, global_l1_grid, pad=1.2)
+                        and not _in_any_box(mid_gr.x, mid_gr.y, merged_boxes, 3.0)
+                        and not _near_junction(mid_gr.x, mid_gr.y, all_juncs_xy, 4.5)
+                        and not _near_true_portal(mid_gr.x, mid_gr.y, mid_gr.z, 12.0)
+                    )
+                    gr_keep.append(ok)
+
+                def _emit_wbeam(run, o=gr_off):
+                    _sweep_solid_strip(bm_kerb, uv_kerb, run, 0.16, -0.08, 0.20, x_off=o)
+                    _sweep_solid_strip(bm_bar, uv_bar, run, 0.055, 0.55, 0.90, x_off=o, taper_caps=True)
+                    post_step = 5.0
+                    dist_acc = post_step
+                    for k in range(len(run) - 1):
+                        a, b = run[k], run[k + 1]
+                        sl = (b - a).length
+                        if sl < 0.2:
+                            continue
+                        td = b - a; td.z = 0.0
+                        if td.length < 1e-4:
+                            continue
+                        td.normalize()
+                        rd = Vector((td.y, -td.x, 0.0))
+                        pos_s = 0.0
+                        while pos_s <= sl:
+                            if dist_acc >= post_step:
+                                pp = a.lerp(b, pos_s / sl) + rd * o
+                                _sweep_solid_strip(bm_bar, uv_bar, [pp - td * 0.04, pp + td * 0.04], 0.04, 0.16, 0.88, x_off=0.0)
+                                dist_acc = 0.0
+                            step = min(post_step * 0.5, sl - pos_s)
+                            if step <= 1e-4:
+                                break
+                            pos_s += step
+                            dist_acc += step
+
+                _emit_kept_runs(pts_sub, gr_keep, 4.0, _emit_wbeam)
+
+        # 6c. Concrete cut-and-fill retaining walls along steep carved hillside road edges
+        if not s.get("tunnel") and layer >= 1:
+            for sgn in (-1.0, 1.0):
+                w_off = sgn * (hw + 1.40)
+                for i in range(len(pts_sub) - 1):
+                    pa, pb = pts_sub[i], pts_sub[i + 1]
+                    meta = _span_meta(pa, pb)
+                    if meta is None:
+                        continue
+                    _, r_dir, ln = meta
+                    if ln < 0.5:
+                        continue
+                    mid = (pa + pb) * 0.5
+                    if _near_junction(mid.x, mid.y, all_juncs_xy, 4.0) or _near_true_portal(mid.x, mid.y, mid.z, 12.0):
+                        continue
+                    mside = mid + r_dir * w_off
+                    wh = carver.needs_cut_wall(mside.x, mside.y, mid.z)
+                    if wh <= 0.0:
+                        continue
+                    if _hits_other_l1(mside.x, mside.y, sid, global_l1_grid, pad=1.2):
+                        continue
+                    _sweep_solid_strip(bm_via, uv_via, [pa, pb], 0.275, -0.5, wh, x_off=w_off)
+                    _sweep_solid_strip(bm_kerb, uv_kerb, [pa, pb], 0.34, wh, wh + 0.24, x_off=w_off)
 
         # 6b. Batched Curved-Arm HK Galvanized Streetlamps every ~38m (B059/B011)
         if not s.get("tunnel") and layer >= 1 and (
@@ -2176,5 +2416,6 @@ if __name__ == "__main__":
         net = json.load(f)
     global_l1_grid = _build_global_l1_grid(net)
     global_elev_grid = _build_global_elev_grid(net)
+    carver = TerrainCarver(net)
     for cid in target_chunks:
-        build_chunk_roads(cid, net, global_l1_grid, global_elev_grid)
+        build_chunk_roads(cid, net, global_l1_grid, global_elev_grid, carver=carver, skip_hero=True)

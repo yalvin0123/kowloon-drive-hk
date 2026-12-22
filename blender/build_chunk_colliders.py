@@ -19,6 +19,8 @@ sys.path.insert(0, SCRIPT_DIR)
 
 from lib.config import PUBLIC_GLOBAL, OSM_DIR, LANDSD_DIR, CHUNK_IDS, chunk_dir
 from lib.projection import setup_metric_scene, export_glb, wgs84_to_blender
+from lib.terrain_field import TerrainCarver
+from lib.mei_foo_hero import is_mei_foo_hero_segment
 
 LAND_CHUNKS = {
     "tst", "west_kowloon", "yau_ma_tei", "mong_kok", "prince_edward",
@@ -234,7 +236,7 @@ def _build_elev_grid(net: dict, cell: float = 64.0) -> dict:
     grid: dict[tuple[int, int], list] = {}
     for s in net["segments"]:
         pts = s["pts"]
-        if max(p[1] for p in pts) < 6.0:
+        if max(p[1] for p in pts) < 4.65:
             continue
         hw = s["width"] * 0.5
         sid = s["id"]
@@ -253,9 +255,11 @@ def _build_elev_grid(net: dict, cell: float = 64.0) -> dict:
     return grid
 
 
-def _hits_other_elev(x: float, y: float, z: float, self_id: int, grid: dict, pad: float = 0.65, dz_tol: float = 3.2, cell: float = 64.0) -> bool:
+def _hits_other_elev(x: float, y: float, z: float, self_id: int, grid: dict, pad: float = 0.65, dz_tol: float = 3.2, cell: float = 64.0, lower_id_only: bool = False) -> bool:
     for ax, ay, bx, by, zm, hw, sid in grid.get((int(math.floor(x / cell)), int(math.floor(y / cell))), ()):
         if sid == self_id or abs(zm - z) >= dz_tol:
+            continue
+        if lower_id_only and sid >= self_id:
             continue
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy
@@ -365,8 +369,13 @@ def build_chunk_colliders(
     elev_grid: dict | None = None,
     dep_grid: dict | None = None,
     node_grid: dict | None = None,
+    carver: TerrainCarver | None = None,
+    skip_hero: bool = True,
 ) -> dict:
-    segs = [s for s in net["segments"] if s["chunk"] == chunk_id]
+    segs = [
+        s for s in net["segments"]
+        if s["chunk"] == chunk_id and (not skip_hero or not is_mei_foo_hero_segment(s))
+    ]
     if not segs:
         return {"chunk": chunk_id, "segs": 0}
     if l1_grid is None:
@@ -377,6 +386,8 @@ def build_chunk_colliders(
         dep_grid = _build_depressed_grid(net)
     if node_grid is None:
         node_grid = _build_all_node_grid(net)
+    if carver is None:
+        carver = TerrainCarver(net)
 
     setup_metric_scene(clear_objects=True)
     col = bpy.context.scene.collection
@@ -473,8 +484,10 @@ def build_chunk_colliders(
         for p in pts_b:
             min_x = min(min_x, p.x); max_x = max(max_x, p.x)
             min_y = min(min_y, p.y); max_y = max(max_y, p.y)
-        if layer >= 2 or s.get("bridge"):
+        has_elev_span = (not s.get("tunnel")) and bool(layer >= 2 or s.get("bridge") or max(p.z for p in pts_b) > 4.65)
+        if has_elev_span:
             sid = s["id"]
+            kind = s["kind"]
             is_hwy = chunk_id.startswith("highway_")
             pts_sub_e = _subdivide_pts_adaptive(
                 pts_b,
@@ -496,14 +509,21 @@ def build_chunk_colliders(
                     pa_b = pa + r * b_off
                     mid_b = mid + r * b_off
                     pb_b = pb + r * b_off
-                    ok_l1 = (mid.z >= 9.5) or (not _hits_other_l1(mid_b.x, mid_b.y, sid, l1_grid, pad=3.2))
+                    ok_l1 = (mid.z >= 9.0) or (not _hits_other_l1(mid_b.x, mid_b.y, sid, l1_grid, pad=2.0))
+                    hit_ov = (
+                        _hits_other_elev(pa_b.x, pa_b.y, pa.z, sid, elev_grid, pad=0.35)
+                        or _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=0.35)
+                        or _hits_other_elev(pb_b.x, pb_b.y, pb.z, sid, elev_grid, pad=0.35)
+                    )
+                    if hit_ov:
+                        hit_strict = _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=-0.15)
+                        if not hit_strict and not _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=0.90, lower_id_only=True):
+                            hit_ov = False
                     if (
-                        mid.z >= 7.0
+                        mid.z >= 4.75
                         and ok_l1
-                        and not _hits_other_elev(pa_b.x, pa_b.y, pa.z, sid, elev_grid, pad=1.35)
-                        and not _hits_other_elev(mid_b.x, mid_b.y, mid.z, sid, elev_grid, pad=1.35)
-                        and not _hits_other_elev(pb_b.x, pb_b.y, pb.z, sid, elev_grid, pad=1.35)
-                        and not _near_merge_tip(mid_b.x, mid_b.y, mid.z, 3.2)
+                        and not hit_ov
+                        and not _near_merge_tip(mid_b.x, mid_b.y, mid.z, 2.2)
                         and not _near_true_portal(mid_b.x, mid_b.y, mid_b.z, 12.0)
                     ):
                         if not run:
@@ -516,9 +536,55 @@ def build_chunk_colliders(
                         run = []
                 if len(run) >= 2:
                     _sweep_solid_wall(bm_barr, run, b_off, height=1.8, half_thick=0.28)
+            # Central median collision wall matching visual Jersey divider
+            if (not s["oneWay"] and (layer >= 2 or kind in ("expressway", "trunk"))) or (layer >= 2 and s.get("hasMedian")):
+                run_m = []
+                for i in range(len(pts_sub_e) - 1):
+                    pa, pb = pts_sub_e[i], pts_sub_e[i + 1]
+                    if ((pa + pb) * 0.5).z >= 4.75:
+                        if not run_m:
+                            run_m = [pa, pb]
+                        else:
+                            run_m.append(pb)
+                    else:
+                        if len(run_m) >= 2:
+                            _sweep_solid_wall(bm_barr, run_m, 0.0, height=1.5, half_thick=0.25)
+                        run_m = []
+                if len(run_m) >= 2:
+                    _sweep_solid_wall(bm_barr, run_m, 0.0, height=1.5, half_thick=0.25)
         elif layer == 0 or s.get("tunnel"):
             _sweep_solid_wall(bm_barr, pts_b, -(hw + 0.55), height=4.2, half_thick=0.35)
             _sweep_solid_wall(bm_barr, pts_b, (hw + 0.55), height=4.2, half_thick=0.35)
+        elif s["kind"] in ("expressway", "trunk", "ramp") and layer == 1:
+            sid = s["id"]
+            pts_sub = _subdivide_pts_adaptive(
+                pts_b,
+                lambda pt, _sid=sid, _hw=hw: _hits_other_l1(pt.x, pt.y, _sid, l1_grid, pad=_hw + 2.0),
+                fine_step=4.0,
+                coarse_step=14.0,
+            )
+            for sgn in (-1.0, 1.0):
+                k_off = sgn * (hw + 0.35)
+                run = []
+                for i in range(len(pts_sub) - 1):
+                    pa, pb = pts_sub[i], pts_sub[i + 1]
+                    t = pb - pa; t.z = 0.0
+                    if t.length < 1e-4:
+                        continue
+                    t.normalize()
+                    r = Vector((t.y, -t.x, 0.0))
+                    mid = (pa + pb) * 0.5 + r * k_off
+                    if mid.z >= 4.25 and not _hits_other_l1(mid.x, mid.y, sid, l1_grid, pad=1.2) and not _near_true_portal(mid.x, mid.y, mid.z, 12.0):
+                        if not run:
+                            run = [pa, pb]
+                        else:
+                            run.append(pb)
+                    else:
+                        if len(run) >= 2:
+                            _sweep_solid_wall(bm_barr, run, k_off, height=1.2, half_thick=0.22)
+                        run = []
+                if len(run) >= 2:
+                    _sweep_solid_wall(bm_barr, run, k_off, height=1.2, half_thick=0.22)
         elif s["kind"] in ("arterial", "secondary") and layer == 1:
             sid = s["id"]
             pts_sub = _subdivide_pts_adaptive(
@@ -549,6 +615,24 @@ def build_chunk_colliders(
                         run = []
                 if len(run) >= 2:
                     _sweep_col_ribbon(bm_kerb, run, 0.4, z_off=0.10, x_off=k_off)
+
+        # Cut-and-fill hillside retaining wall colliders matching visual walls
+        if not s.get("tunnel") and layer >= 1:
+            sid = s["id"]
+            for sgn in (-1.0, 1.0):
+                w_off = sgn * (hw + 1.40)
+                for i in range(len(pts_b) - 1):
+                    pa, pb = pts_b[i], pts_b[i + 1]
+                    t = pb - pa; t.z = 0.0
+                    if t.length < 0.5:
+                        continue
+                    t.normalize()
+                    r = Vector((t.y, -t.x, 0.0))
+                    mid = (pa + pb) * 0.5
+                    mside = mid + r * w_off
+                    wh = carver.needs_cut_wall(mside.x, mside.y, mid.z)
+                    if wh > 0.0 and not _hits_other_l1(mside.x, mside.y, sid, l1_grid, pad=1.2) and not _near_true_portal(mside.x, mside.y, mside.z, 12.0):
+                        _sweep_solid_wall(bm_barr, [pa, pb], w_off, height=wh + 0.25, half_thick=0.30)
 
     # Solid end-of-world COL_BARRIER caps across elevated dead-ends (y > 6.5m with 0 connected neighbors within 2.0m XZ)
     dead_caps = 0
@@ -610,9 +694,9 @@ def build_chunk_colliders(
         with open(piers_path, "r") as pf:
             piers = json.load(pf)
         for pr in piers:
-            px, py, z1, rad = pr["x"], pr["y"], pr["z1"], pr["r"]
+            px, py, z0, z1, rad = pr["x"], pr["y"], pr.get("z0", -2.0), pr["z1"], pr["r"]
             ring = [[px - rad, py - rad], [px + rad, py - rad], [px + rad, py + rad], [px - rad, py + rad]]
-            _add_closed_prism(bm_barr, ring, -2.0, z1)
+            _add_closed_prism(bm_barr, ring, z0, z1)
             pier_count += 1
 
     created = []
@@ -655,5 +739,6 @@ if __name__ == "__main__":
     elev_grid = _build_elev_grid(net)
     dep_grid = _build_depressed_grid(net)
     node_grid = _build_all_node_grid(net)
+    carver = TerrainCarver(net)
     for cid in target_chunks:
-        build_chunk_colliders(cid, net, l1_grid, elev_grid, dep_grid, node_grid)
+        build_chunk_colliders(cid, net, l1_grid, elev_grid, dep_grid, node_grid, carver=carver, skip_hero=True)

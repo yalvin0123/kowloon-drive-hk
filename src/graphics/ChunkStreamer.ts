@@ -76,12 +76,22 @@ function disposeObject3D(obj: THREE.Object3D): void {
   });
 }
 
+const MEI_FOO_HERO_ID = 'mei_foo_interchange_hero';
+// Exact Three.js XZ bounds matching blender/lib/mei_foo_hero.py HERO_BBOX = (-3850, -2220, 2250, 3260)
+const MEI_FOO_HERO_BOX = { id: MEI_FOO_HERO_ID, x: -3035, z: -2755, rx: 815, rz: 505 };
+
 export class ChunkStreamer {
   private loader: GLTFLoader;
   private loaded = new Map<string, LoadedChunk>();
   private loading = new Set<string>();
   private loadingPromises = new Map<string, Promise<void>>();
   private chunkCenters: { id: string; x: number; z: number; rx: number; rz: number }[] = [];
+  private heroLoaded: {
+    group: THREE.Group;
+    streetlampGlowMats: THREE.MeshStandardMaterial[];
+    expresswayMats: THREE.MeshStandardMaterial[];
+  } | null = null;
+  private heroLoadingPromise: Promise<void> | null = null;
   private checkTimer = 10;
   private lightPreset: LightPreset = 'day';
   private quality: StreamQuality = 'high';
@@ -155,6 +165,25 @@ export class ChunkStreamer {
     }
     for (const rec of this.loaded.values()) {
       this.applyChunkPreset(rec, preset);
+    }
+    if (this.heroLoaded) {
+      const lampEmit = preset === 'night' ? 5.2 : preset === 'sunset' ? 1.6 : 0.0;
+      for (const m of this.heroLoaded.streetlampGlowMats) {
+        m.emissive.setHex(0xffc97a);
+        m.emissiveIntensity = lampEmit;
+      }
+      for (const m of this.heroLoaded.expresswayMats) {
+        if (preset === 'day') {
+          m.roughness = 0.90;
+          m.envMapIntensity = 0.24;
+        } else if (preset === 'sunset') {
+          m.roughness = 0.68;
+          m.envMapIntensity = 0.58;
+        } else {
+          m.roughness = 0.64;
+          m.envMapIntensity = 0.68;
+        }
+      }
     }
   }
 
@@ -379,8 +408,135 @@ export class ChunkStreamer {
     return Math.hypot(dx, dz);
   }
 
+  private styleRoadScene(
+    root: THREE.Object3D,
+    streetlampGlowMats: THREE.MeshStandardMaterial[],
+    tunnelLightMats: THREE.MeshStandardMaterial[],
+    beaconMats: THREE.MeshStandardMaterial[],
+    expresswayMats: THREE.MeshStandardMaterial[],
+  ): void {
+    root.traverse((o) => {
+      if (!(o as THREE.Mesh).isMesh) return;
+      const mesh = o as THREE.Mesh;
+      const nm = mesh.name;
+      mesh.receiveShadow = true;
+      mesh.castShadow = false;
+
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of list) {
+        if (!m) continue;
+        const matName = (m.name || '').toLowerCase();
+        if (
+          nm.includes('Markings_White') ||
+          nm.includes('Markings_Yellow') ||
+          matName.includes('markings_white') ||
+          matName.includes('markings_yellow')
+        ) {
+          m.polygonOffset = true;
+          m.polygonOffsetFactor = -1;
+          m.polygonOffsetUnits = -2;
+        }
+        if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+
+        if (nm.includes('Streetlamps_Glow')) {
+          streetlampGlowMats.push(m);
+        } else if (nm.includes('Tunnel_Lights') || matName.includes('tunnel_light')) {
+          tunnelLightMats.push(m);
+        } else if (nm.includes('Bridge_Beacon_Red')) {
+          beaconMats.push(m);
+        } else if (nm.includes('Roads_') || matName.includes('asphalt')) {
+          const isExpress = matName.includes('expressway') || nm.includes('Expressway') || nm.includes('Bridge');
+          if (m.normalMap) {
+            m.normalScale.set(0.22, 0.22);
+          }
+          if (isExpress) {
+            m.metalness = 0.04;
+            expresswayMats.push(m);
+          } else {
+            m.roughness = 0.92;
+            m.metalness = 0.0;
+            m.envMapIntensity = 0.24;
+          }
+        } else if (
+          nm.includes('Kerbs_') ||
+          nm.includes('Sidewalks_') ||
+          nm.includes('Viaduct') ||
+          nm.includes('Barrier') ||
+          nm.includes('Parapet') ||
+          nm.includes('Tunnel') ||
+          matName.includes('concrete') ||
+          matName.includes('barrier') ||
+          matName.includes('parapet') ||
+          matName.includes('kerb')
+        ) {
+          if (m.normalMap) {
+            m.normalScale.set(0.28, 0.28);
+          }
+          m.roughness = Math.max(m.roughness, 0.78);
+          m.envMapIntensity = 0.26;
+        } else if (m.normalMap) {
+          m.normalScale.set(0.28, 0.28);
+        }
+      }
+    });
+  }
+
+  private async loadHeroInterchange(): Promise<void> {
+    if (this.heroLoaded) return;
+    if (this.heroLoadingPromise) return this.heroLoadingPromise;
+    this.heroLoadingPromise = (async () => {
+      try {
+        const tryLoad = async (url: string) => {
+          try {
+            return await this.loader.loadAsync(url);
+          } catch {
+            return null;
+          }
+        };
+        const [vis, col] = await Promise.all([
+          tryLoad(`./assets/chunks/${MEI_FOO_HERO_ID}.glb`),
+          tryLoad(`./assets/chunks/colliders_mei_foo_hero.glb`),
+        ]);
+        if (!vis) return;
+        const group = new THREE.Group();
+        group.name = `Hero_${MEI_FOO_HERO_ID}`;
+        const streetlampGlowMats: THREE.MeshStandardMaterial[] = [];
+        const expresswayMats: THREE.MeshStandardMaterial[] = [];
+        this.styleRoadScene(vis.scene, streetlampGlowMats, [], [], expresswayMats);
+        group.add(vis.scene);
+        if (col) {
+          this.rapierWorld.mountChunkColliders(MEI_FOO_HERO_ID, col.scene);
+          disposeObject3D(col.scene);
+        }
+        const lampEmit = this.lightPreset === 'night' ? 5.2 : this.lightPreset === 'sunset' ? 1.6 : 0.0;
+        for (const m of streetlampGlowMats) {
+          m.emissive.setHex(0xffc97a);
+          m.emissiveIntensity = lampEmit;
+        }
+        this.scene.add(group);
+        this.heroLoaded = { group, streetlampGlowMats, expresswayMats };
+      } catch (err) {
+        console.error('Failed to load Mei Foo hero interchange:', err);
+      }
+    })().finally(() => {
+      this.heroLoadingPromise = null;
+    });
+    return this.heroLoadingPromise;
+  }
+
+  private unloadHeroInterchange(): void {
+    if (!this.heroLoaded) return;
+    this.rapierWorld.unmountChunkColliders(MEI_FOO_HERO_ID);
+    this.scene.remove(this.heroLoaded.group);
+    disposeObject3D(this.heroLoaded.group);
+    this.heroLoaded = null;
+  }
+
   public async ensureLoadedAt(px: number, pz: number): Promise<void> {
     const jobs: Promise<void>[] = [];
+    if (this.distToChunkBox(px, pz, MEI_FOO_HERO_BOX) <= this.loadRadius && !this.heroLoaded) {
+      jobs.push(this.loadHeroInterchange());
+    }
     for (const c of this.chunkCenters) {
       if (this.distToChunkBox(px, pz, c) > this.loadRadius) continue;
       if (this.loaded.has(c.id)) continue;
@@ -398,6 +554,13 @@ export class ChunkStreamer {
     this.checkTimer += dt;
     if (this.checkTimer < 0.75) return;
     this.checkTimer = 0;
+
+    const heroDist = this.distToChunkBox(px, pz, MEI_FOO_HERO_BOX);
+    if (heroDist <= this.loadRadius && !this.heroLoaded && !this.heroLoadingPromise) {
+      void this.loadHeroInterchange();
+    } else if (heroDist > this.unloadRadius && this.heroLoaded) {
+      this.unloadHeroInterchange();
+    }
 
     for (const c of this.chunkCenters) {
       const dist = this.distToChunkBox(px, pz, c);
@@ -457,72 +620,7 @@ export class ChunkStreamer {
       ]);
 
       if (roads) {
-        roads.scene.traverse((o) => {
-          if (!(o as THREE.Mesh).isMesh) return;
-          const mesh = o as THREE.Mesh;
-          const nm = mesh.name;
-          mesh.receiveShadow = true;
-          mesh.castShadow = false;
-
-          const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          for (const m of list) {
-            if (!m) continue;
-            const matName = (m.name || '').toLowerCase();
-            if (
-              nm.includes('Markings_White') ||
-              nm.includes('Markings_Yellow') ||
-              matName.includes('markings_white') ||
-              matName.includes('markings_yellow')
-            ) {
-              m.polygonOffset = true;
-              m.polygonOffsetFactor = -1;
-              m.polygonOffsetUnits = -2;
-            }
-            if (!(m instanceof THREE.MeshStandardMaterial)) continue;
-
-            if (nm.includes('Streetlamps_Glow')) {
-              streetlampGlowMats.push(m);
-            } else if (nm.includes('Tunnel_Lights') || matName.includes('tunnel_light')) {
-              tunnelLightMats.push(m);
-            } else if (nm.includes('Bridge_Beacon_Red')) {
-              beaconMats.push(m);
-            } else if (nm.includes('Roads_') || matName.includes('asphalt')) {
-              const isExpress = matName.includes('expressway') || nm.includes('Expressway') || nm.includes('Bridge');
-              // B032/B107/B120/B209: Smooth fine micro-grain asphalt (no cobblestone relief!)
-              if (m.normalMap) {
-                m.normalScale.set(0.22, 0.22);
-              }
-              if (isExpress) {
-                m.metalness = 0.04;
-                expresswayMats.push(m);
-              } else {
-                m.roughness = 0.92;
-                m.metalness = 0.0;
-                m.envMapIntensity = 0.24;
-              }
-            } else if (
-              nm.includes('Kerbs_') ||
-              nm.includes('Sidewalks_') ||
-              nm.includes('Viaduct') ||
-              nm.includes('Barrier') ||
-              nm.includes('Parapet') ||
-              nm.includes('Tunnel') ||
-              matName.includes('concrete') ||
-              matName.includes('barrier') ||
-              matName.includes('parapet') ||
-              matName.includes('kerb')
-            ) {
-              // B032/B107/B120: Smooth cast-concrete / barrier / parapet relief
-              if (m.normalMap) {
-                m.normalScale.set(0.28, 0.28);
-              }
-              m.roughness = Math.max(m.roughness, 0.78);
-              m.envMapIntensity = 0.26;
-            } else if (m.normalMap) {
-              m.normalScale.set(0.28, 0.28);
-            }
-          }
-        });
+        this.styleRoadScene(roads.scene, streetlampGlowMats, tunnelLightMats, beaconMats, expresswayMats);
         group.add(roads.scene);
       }
 

@@ -18,6 +18,7 @@ sys.path.insert(0, SCRIPT_DIR)
 from lib.config import PUBLIC_GLOBAL
 from lib.projection import wgs84_to_blender, setup_metric_scene, export_glb
 from lib.materials import get_shared_materials
+from lib.terrain_field import TerrainCarver, get_hills_union_bbox, raw_hill_z
 
 
 def _ensure_ccw_xy(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -451,10 +452,291 @@ def _add_ridge_hill(bm, uv, lat, lon, rx, ry, height, segs=28, rings=4, phase=0.
                 l[uv].uv = (l.vert.co.x * 0.0022, l.vert.co.y * 0.0022)
 
 
+def _build_carved_hills_bmesh(bm_h, uv_h, carver: TerrainCarver):
+    """Conforming 2:1 balanced quadtree HK hills carved clear of all open-air roads & tunnel portals.
+
+    Resolution:
+      - 160m far peaks & slopes
+      - 40m / 20m within 160m of roads/portals
+      - 10m within 48m of open-air roads or 36m of true tunnel portals
+    """
+    min_x, min_y, max_x, max_y = get_hills_union_bbox(pad=120.0)
+    base_size = 160.0
+    max_depth = 4  # 160 -> 80 -> 40 -> 20 -> 10m
+
+    # Quantize root grid origin cleanly
+    ox = math.floor(min_x / base_size) * base_size
+    oy = math.floor(min_y / base_size) * base_size
+    nx = int(math.ceil((max_x - ox) / base_size))
+    ny = int(math.ceil((max_y - oy) / base_size))
+
+    # Leaf dict keyed by (ix_at_max, iy_at_max, depth) where size = base_size / (1 << depth)
+    # Using canonical integer grid coordinates at depth max_depth (unit = 10m).
+    unit = base_size / (1 << max_depth)
+    leaves: dict[tuple[int, int, int], int] = {}
+
+    def _has_hill(x0: float, y0: float, x1: float, y1: float) -> bool:
+        cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+        if raw_hill_z(cx, cy) > 2.5:
+            return True
+        if raw_hill_z(x0, y0) > 2.5 or raw_hill_z(x1, y0) > 2.5 or raw_hill_z(x1, y1) > 2.5 or raw_hill_z(x0, y1) > 2.5:
+            return True
+        # Check edge midpoints for ridge accuracy
+        if (
+            raw_hill_z(cx, y0) > 2.5
+            or raw_hill_z(cx, y1) > 2.5
+            or raw_hill_z(x0, cy) > 2.5
+            or raw_hill_z(x1, cy) > 2.5
+        ):
+            return True
+        return False
+
+    def _want_depth(x0: float, y0: float, x1: float, y1: float) -> int:
+        if carver.cell_has_road_tight(x0, y0, x1, y1, margin=48.0):
+            return max_depth  # 10m
+        if carver.cell_has_road_near(x0, y0, x1, y1, margin=160.0):
+            return 2  # 40m
+        return 0  # 160m
+
+    def _subdivide(gx: int, gy: int, depth: int):
+        span = 1 << (max_depth - depth)
+        x0 = ox + gx * unit
+        y0 = oy + gy * unit
+        x1 = x0 + span * unit
+        y1 = y0 + span * unit
+        if not _has_hill(x0, y0, x1, y1):
+            return
+        wd = _want_depth(x0, y0, x1, y1)
+        if depth < wd and depth < max_depth:
+            hs = span >> 1
+            _subdivide(gx, gy, depth + 1)
+            _subdivide(gx + hs, gy, depth + 1)
+            _subdivide(gx, gy + hs, depth + 1)
+            _subdivide(gx + hs, gy + hs, depth + 1)
+        else:
+            leaves[(gx, gy, depth)] = span
+
+    for ix in range(nx):
+        for iy in range(ny):
+            step = 1 << max_depth
+            _subdivide(ix * step, iy * step, 0)
+
+    # Track all active corner coordinates (int unit grid) so conforming midpoints are detected in O(1)
+    active_verts_xy: set[tuple[int, int]] = set()
+    for (gx, gy, _d), span in leaves.items():
+        active_verts_xy.add((gx, gy))
+        active_verts_xy.add((gx + span, gy))
+        active_verts_xy.add((gx + span, gy + span))
+        active_verts_xy.add((gx, gy + span))
+
+    # Build lightweight spatial split balance: split any leaf whose edge midpoint is in active_verts_xy (2 passes)
+    for _pass in range(3):
+        to_split = []
+        for key, span in leaves.items():
+            gx, gy, d = key
+            if d >= max_depth:
+                continue
+            hs = span >> 1
+            if (
+                (gx + hs, gy) in active_verts_xy
+                or (gx + hs, gy + span) in active_verts_xy
+                or (gx, gy + hs) in active_verts_xy
+                or (gx + span, gy + hs) in active_verts_xy
+            ):
+                # Only split further if more than 1 level difference remains on next pass, handled cleanly by fan otherwise
+                if _pass < 2:
+                    to_split.append((key, span))
+        if not to_split:
+            break
+        for key, span in to_split:
+            del leaves[key]
+            gx, gy, d = key
+            hs = span >> 1
+            for ng in ((gx, gy), (gx + hs, gy), (gx, gy + hs), (gx + hs, gy + hs)):
+                leaves[(ng[0], ng[1], d + 1)] = hs
+                active_verts_xy.add((ng[0], ng[1]))
+                active_verts_xy.add((ng[0] + hs, ng[1]))
+                active_verts_xy.add((ng[0] + hs, ng[1] + hs))
+                active_verts_xy.add((ng[0], ng[1] + hs))
+
+    vert_cache: dict[tuple[int, int], bmesh.types.BMVert] = {}
+
+    def _get_vert(ix: int, iy: int) -> bmesh.types.BMVert:
+        v = vert_cache.get((ix, iy))
+        if v is not None:
+            return v
+        wx = ox + ix * unit
+        wy = oy + iy * unit
+        rz = raw_hill_z(wx, wy)
+        wz = -2.5 if rz <= -1.0 else carver.carved_hill_z(wx, wy)
+        v = bm_h.verts.new(Vector((wx, wy, wz)))
+        vert_cache[(ix, iy)] = v
+        return v
+
+    skipped_portals = 0
+    for (gx, gy, _d), span in leaves.items():
+        # Collect CCW boundary corners, inserting any existing mid-edge vertices (prevents T-junction cracks!)
+        hs = span >> 1
+        pts_ij: list[tuple[int, int]] = [(gx, gy)]
+        if (gx + hs, gy) in active_verts_xy and hs > 0:
+            pts_ij.append((gx + hs, gy))
+        pts_ij.append((gx + span, gy))
+        if (gx + span, gy + hs) in active_verts_xy and hs > 0:
+            pts_ij.append((gx + span, gy + hs))
+        pts_ij.append((gx + span, gy + span))
+        if (gx + hs, gy + span) in active_verts_xy and hs > 0:
+            pts_ij.append((gx + hs, gy + span))
+        pts_ij.append((gx, gy + span))
+        if (gx, gy + hs) in active_verts_xy and hs > 0:
+            pts_ij.append((gx, gy + hs))
+
+        ring_v = [_get_vert(ix, iy) for ix, iy in pts_ij]
+        # Skip completely underwater quads below sea level
+        if max(v.co.z for v in ring_v) <= -1.5:
+            continue
+
+        # Check tunnel portal hollow cutout against centroid & edge midpoints
+        cx_w = sum(v.co.x for v in ring_v) / len(ring_v)
+        cy_w = sum(v.co.y for v in ring_v) / len(ring_v)
+        cz_w = sum(v.co.z for v in ring_v) / len(ring_v)
+        if carver.in_portal_throat(cx_w, cy_w, cz_w):
+            skipped_portals += 1
+            continue
+        hit_p = False
+        rn = len(ring_v)
+        for k in range(rn):
+            va, vb = ring_v[k], ring_v[(k + 1) % rn]
+            if carver.in_portal_throat(0.5 * (va.co.x + vb.co.x), 0.5 * (va.co.y + vb.co.y), 0.5 * (va.co.z + vb.co.z)):
+                hit_p = True
+                break
+        if hit_p:
+            skipped_portals += 1
+            continue
+
+        try:
+            if len(ring_v) == 4:
+                f = bm_h.faces.new(ring_v)
+                f.smooth = True
+                if f.normal.z < 0:
+                    f.normal_flip()
+                for l in f.loops:
+                    l[uv_h].uv = (l.vert.co.x * 0.0022, l.vert.co.y * 0.0022)
+            else:
+                vc = _get_vert(gx + hs, gy + hs)
+                for k in range(rn):
+                    va, vb = ring_v[k], ring_v[(k + 1) % rn]
+                    f = bm_h.faces.new([va, vb, vc])
+                    f.smooth = True
+                    f.normal_update()
+                    if f.normal.z < 0:
+                        f.normal_flip()
+                    for l in f.loops:
+                        l[uv_h].uv = (l.vert.co.x * 0.0022, l.vert.co.y * 0.0022)
+        except ValueError:
+            pass
+
+    # Exact post-carve road-clearance enforcement pass (4 passes) so 0 triangles exceed road_z - 0.30m
+    bm_h.faces.ensure_lookup_table()
+    clamped_verts = 0
+    for _p in range(4):
+        hit_any = False
+        for f in bm_h.faces:
+            vs = f.verts
+            xs = [v.co.x for v in vs]
+            ys = [v.co.y for v in vs]
+            fx0, fx1 = min(xs), max(xs)
+            fy0, fy1 = min(ys), max(ys)
+            if not carver.cell_has_road_tight(fx0, fy0, fx1, fy1, margin=12.0):
+                continue
+            fmax_z = max(v.co.z for v in vs)
+            # Gather all candidate open-air road spans intersecting face AABB (+4m margin)
+            cell = carver.cell
+            c0x = int(math.floor((fx0 - 4.0) / cell))
+            c1x = int(math.floor((fx1 + 4.0) / cell))
+            c0y = int(math.floor((fy0 - 4.0) / cell))
+            c1y = int(math.floor((fy1 + 4.0) / cell))
+            seen_sp = set()
+            worst_cap = None
+            nv = len(vs)
+            cx = sum(xs) / nv
+            cy = sum(ys) / nv
+            cz = sum(v.co.z for v in vs) / nv
+            # Sample face verts + edge midpoints + centroid + sub-points along road spans inside face
+            for gcx in range(c0x, c1x + 1):
+                for gcy in range(c0y, c1y + 1):
+                    for sp in carver.span_grid.get((gcx, gcy), ()):
+                        if sp in seen_sp:
+                            continue
+                        seen_sp.add(sp)
+                        ax, ay, az, bx, by, bz, hw = sp
+                        sp_pad = hw + 3.0
+                        if max(ax, bx) < fx0 - sp_pad or min(ax, bx) > fx1 + sp_pad or max(ay, by) < fy0 - sp_pad or min(ay, by) > fy1 + sp_pad:
+                            continue
+                        min_rz = min(az, bz)
+                        if fmax_z <= min_rz - 0.35:
+                            continue
+                        # Sample road span centerline directly against face 2D bounds
+                        ln = math.hypot(bx - ax, by - ay)
+                        steps = max(1, int(math.ceil(ln / 6.0)))
+                        for k in range(steps + 1):
+                            tt = k / steps
+                            rx = ax + (bx - ax) * tt
+                            ry = ay + (by - ay) * tt
+                            rz = az + (bz - az) * tt
+                            if fx0 - 1.5 <= rx <= fx1 + 1.5 and fy0 - 1.5 <= ry <= fy1 + 1.5:
+                                # Approximate face Z conservatively as max vertex Z overlapping the span
+                                if fmax_z > rz - 0.32:
+                                    cap = rz - 0.50
+                                    if worst_cap is None or cap < worst_cap:
+                                        worst_cap = cap
+            # Also direct check on face verts/edges/centroid
+            checks = [(cx, cy, cz)]
+            for k in range(nv):
+                va, vb = vs[k], vs[(k + 1) % nv]
+                checks.append((va.co.x, va.co.y, va.co.z))
+                checks.append((0.5 * (va.co.x + vb.co.x), 0.5 * (va.co.y + vb.co.y), 0.5 * (va.co.z + vb.co.z)))
+            for sx, sy, sz in checks:
+                cap = carver.max_allowed_z_under_roads(sx, sy, extra_pad=3.0, clear_m=0.50)
+                if cap is not None and sz > cap + 0.16:
+                    if worst_cap is None or cap < worst_cap:
+                        worst_cap = cap
+            if worst_cap is not None:
+                for v in vs:
+                    if v.co.z > worst_cap:
+                        v.co.z = worst_cap
+                        clamped_verts += 1
+                        hit_any = True
+        if not hit_any:
+            break
+
+    # Remove any face whose centroid still pokes into a portal throat after clamping
+    del_faces = [
+        f for f in bm_h.faces
+        if carver.in_portal_throat(
+            sum(v.co.x for v in f.verts) / len(f.verts),
+            sum(v.co.y for v in f.verts) / len(f.verts),
+            sum(v.co.z for v in f.verts) / len(f.verts),
+        )
+    ]
+    if del_faces:
+        bmesh.ops.delete(bm_h, geom=del_faces, context="FACES")
+
+    bm_h.normal_update()
+    print(
+        f"[BACKDROP] Carved hills: leaves={len(leaves)} verts={len(bm_h.verts)} "
+        f"faces={len(bm_h.faces)} portal_cutouts={skipped_portals + len(del_faces)} clamped_verts={clamped_verts}",
+        flush=True,
+    )
+
+
 def build_harbour_terrain():
     setup_metric_scene(clear_objects=True)
     col = bpy.context.scene.collection
     mats = get_shared_materials()
+
+    with open(os.path.join(PUBLIC_GLOBAL, "road_network.json"), "r", encoding="utf-8") as rnf:
+        net = json.load(rnf)
+    carver = TerrainCarver(net)
 
     # 1. Subdivided 32x32 Victoria Harbour / Rambler Channel / Ma Wan Channel water plane with clean planar UVs (B074)
     bm_w = bmesh.new()
@@ -540,15 +822,9 @@ def build_harbour_terrain():
     bm_p.to_mesh(mp); bm_p.free(); mp.materials.append(mats["park_grass"])
     col.objects.link(bpy.data.objects.new("HK_Parks", mp))
 
-    # 4. Smooth-shaded multi-ridge lush subtropical HK Mountain Silhouettes (B074)
+    # 4. Adaptive road-carved HK Mountain Silhouettes with hollow tunnel portal cutouts
     bm_h = bmesh.new(); uv_h = bm_h.loops.layers.uv.new("UVMap")
-    _add_ridge_hill(bm_h, uv_h, 22.2720, 114.1460, 2700, 1450, 540.0, phase=0.2)   # Victoria Peak
-    _add_ridge_hill(bm_h, uv_h, 22.2760, 114.1220, 1550, 1050, 365.0, phase=1.1)   # Mount Davis
-    _add_ridge_hill(bm_h, uv_h, 22.3560, 114.1865, 2250, 1250, 495.0, phase=2.0)   # Lion Rock
-    _add_ridge_hill(bm_h, uv_h, 22.3600, 114.1550, 1850, 1120, 370.0, phase=2.9)   # Beacon Hill
-    _add_ridge_hill(bm_h, uv_h, 22.3400, 114.0980, 1450, 1750, 325.0, phase=0.7)   # Tsing Yi Peak
-    _add_ridge_hill(bm_h, uv_h, 22.3575, 114.1280, 1050, 680,  210.0, phase=1.8)   # Lai King Hill (pulled back north of Mei Foo!)
-    _add_ridge_hill(bm_h, uv_h, 22.3480, 114.0550, 1900, 1300, 315.0, phase=3.5)   # Ma Wan / Lantau backdrop
+    _build_carved_hills_bmesh(bm_h, uv_h, carver)
     mh = bpy.data.meshes.new("HK_Hills_Backdrop")
     bm_h.to_mesh(mh)
     bm_h.free()

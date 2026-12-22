@@ -12,6 +12,24 @@
   },
   "totalSegments": 21148,
   "chunkCount": 13,
+  "heroModels": [
+    {
+      "id": "mei_foo_interchange_hero",
+      "visual": "./assets/chunks/mei_foo_interchange_hero.glb",
+      "colliders": "./assets/chunks/colliders_mei_foo_hero.glb",
+      "bounds": {
+        "minX": -3850.0,
+        "maxX": -2220.0,
+        "minZ": -3260.0,
+        "maxZ": -2250.0
+      },
+      "drawCalls": 8,
+      "sizeMB": {
+        "visual": 2.83,
+        "colliders": 0.21
+      }
+    }
+  ],
   "chunks": [
     {
       "id": "mei_foo",
@@ -39,9 +57,9 @@
         "signsJson": "./assets/chunks/mei_foo/signs_mei_foo.json"
       },
       "sizeMB": {
-        "roads": 1.03,
+        "roads": 0.85,
         "buildings": 1.67,
-        "colliders": 0.22,
+        "colliders": 0.14,
         "signs": 0.74
       }
     },
@@ -71,9 +89,9 @@
         "signsJson": "./assets/chunks/west_kowloon/signs_west_kowloon.json"
       },
       "sizeMB": {
-        "roads": 1.73,
+        "roads": 4.56,
         "buildings": 5.12,
-        "colliders": 0.66,
+        "colliders": 0.71,
         "signs": 0.8
       }
     },
@@ -103,9 +121,9 @@
         "signsJson": "./assets/chunks/lai_chi_kok/signs_lai_chi_kok.json"
       },
       "sizeMB": {
-        "roads": 1.14,
+        "roads": 1.42,
         "buildings": 2.92,
-        "colliders": 0.26,
+        "colliders": 0.2,
         "signs": 0.75
       }
     },
@@ -135,9 +153,9 @@
         "signsJson": "./assets/chunks/cheung_sha_wan/signs_cheung_sha_wan.json"
       },
       "sizeMB": {
-        "roads": 1.44,
+        "roads": 3.35,
         "buildings": 4.21,
-        "colliders": 0.39,
+        "colliders": 0.43,
         "signs": 0.78
       }
     },
@@ -167,9 +185,9 @@
         "signsJson": "./assets/chunks/sham_shui_po/signs_sham_shui_po.json"
       },
       "sizeMB": {
-        "roads": 0.83,
+        "roads": 1.65,
         "buildings": 7.38,
-        "colliders": 0.47,
+        "colliders": 0.48,
         "signs": 0.75
       }
     },
@@ -199,9 +217,9 @@
         "signsJson": "./assets/chunks/prince_edward/signs_prince_edward.json"
       },
       "sizeMB": {
-        "roads": 0.98,
+        "roads": 2.37,
         "buildings": 10.41,
-        "colliders": 0.57,
+        "colliders": 0.58,
         "signs": 0.81
       }
     },
@@ -231,7 +249,7 @@
         "signsJson": "./assets/chunks/mong_kok/signs_mong_kok.json"
       },
       "sizeMB": {
-        "roads": 0.81,
+        "roads": 1.98,
         "buildings": 10.07,
         "colliders": 0.59,
         "signs": 0.79
@@ -263,9 +281,9 @@
         "signsJson": "./assets/chunks/yau_ma_tei/signs_yau_ma_tei.json"
       },
       "sizeMB": {
-        "roads": 1.2,
+        "roads": 3.56,
         "buildings": 4.96,
-        "colliders": 0.82,
+        "colliders": 0.86,
         "signs": 0.79
       }
     },
@@ -295,9 +313,9 @@
         "signsJson": "./assets/chunks/tst/signs_tst.json"
       },
       "sizeMB": {
-        "roads": 0.95,
+        "roads": 1.35,
         "buildings": 4.8,
-        "colliders": 0.64,
+        "colliders": 0.67,
         "signs": 0.75
       }
     },
@@ -327,9 +345,9 @@
         "signsJson": "./assets/chunks/sai_ying_pun/signs_sai_ying_pun.json"
       },
       "sizeMB": {
-        "roads": 1.15,
+        "roads": 2.76,
         "buildings": 2.22,
-        "colliders": 0.4,
+        "colliders": 0.42,
         "signs": 0.73
       }
     },
@@ -359,9 +377,9 @@
         "signsJson": "./assets/chunks/sheung_wan/signs_sheung_wan.json"
       },
       "sizeMB": {
-        "roads": 0.98,
+        "roads": 1.93,
         "buildings": 5.45,
-        "colliders": 0.59,
+        "colliders": 0.62,
         "signs": 0.74
       }
     },
@@ -391,9 +409,9 @@
         "signsJson": "./assets/chunks/highway_kowloon_whc/signs_highway_kowloon_whc.json"
       },
       "sizeMB": {
-        "roads": 5.74,
+        "roads": 13.32,
         "buildings": 5.34,
-        "colliders": 2.44,
+        "colliders": 2.73,
         "signs": 0.8
       }
     },
@@ -423,9 +441,9 @@
         "signsJson": "./assets/chunks/highway_tsing_yi/signs_highway_tsing_yi.json"
       },
       "sizeMB": {
-        "roads": 4.26,
+        "roads": 10.18,
         "buildings": 2.2,
-        "colliders": 1.55,
+        "colliders": 1.69,
         "signs": 0.78
       }
     }
