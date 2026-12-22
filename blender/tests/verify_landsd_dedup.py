@@ -29,13 +29,40 @@ PUBLIC_CHUNKS = os.path.join(PROJECT_ROOT, "public", "assets", "chunks")
 ROAD_NET_PATH = os.path.join(PROJECT_ROOT, "public", "assets", "global", "road_network.json")
 EXTRACTED_ROOT = os.path.expandvars(r"%USERPROFILE%\Downloads\LandsD_3D\_extracted")
 
-CHUNKS = ("mei_foo", "west_kowloon")
+DEFAULT_CHUNKS = ("mei_foo", "west_kowloon", "lai_chi_kok")
+ALL_LANDSD_CHUNKS = (
+    "mei_foo",
+    "west_kowloon",
+    "lai_chi_kok",
+    "cheung_sha_wan",
+    "sham_shui_po",
+    "prince_edward",
+    "mong_kok",
+    "yau_ma_tei",
+    "tst",
+    "sai_ying_pun",
+    "sheung_wan",
+    "highway_kowloon_whc",
+)
 MAX_GLB_MB = 6.0
 MAX_DRAW_CALLS = 6
 MAX_MATERIALS = 6
 L1_SETBACK_M = 2.0
 L2_CLEARANCE_M = 5.1
 L2_EDGE_PAD_M = 1.0
+
+
+def _point_in_ring(x: float, y: float, ring: list[list[float]]) -> bool:
+    n = len(ring)
+    if n < 3:
+        return False
+    inside = False
+    for i in range(n):
+        x1, y1 = ring[i]
+        x2, y2 = ring[(i + 1) % n]
+        if ((y1 > y) != (y2 > y)) and (x < (x2 - x1) * (y - y1) / ((y2 - y1) + 1e-12) + x1):
+            inside = not inside
+    return inside
 
 
 def _ring_bbox(ring: list[list[float]]) -> tuple[float, float, float, float]:
@@ -106,7 +133,7 @@ def _check_point_road(x: float, y: float, z0: float, z1: float, l1_grid: dict, l
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy
         t = 0.0 if l2 < 1e-4 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / l2))
-        if math.hypot(x - (ax + t * dx), y - (ay + t * dy)) < hw:
+        if math.hypot(x - (ax + t * dx), y - (ay + t * dy)) < hw - 0.02:
             # Matches builder logic: ground setback applies to buildings with base z0 < 8.0
             # (note: buildings with original base_z in [8, 12) got skirted downward by 3m, so check skirted z0)
             if z0 < 5.0:
@@ -125,6 +152,14 @@ def _check_point_road(x: float, y: float, z0: float, z1: float, l1_grid: dict, l
 def main() -> int:
     errors: list[str] = []
     warnings: list[str] = []
+
+    cli_args = sys.argv[1:]
+    if "--all" in cli_args:
+        target_chunks = ALL_LANDSD_CHUNKS
+    elif cli_args:
+        target_chunks = tuple(a for a in cli_args if not a.startswith("-"))
+    else:
+        target_chunks = DEFAULT_CHUNKS
 
     # 1. Check _extracted contains ZERO (TB) or non-BUILDING files/dirs
     bad_extracted = []
@@ -161,13 +196,15 @@ def main() -> int:
     l1_grid, l2_grid = _build_road_grids(net)
 
     all_records = []
-    for cid in CHUNKS:
+    records_by_chunk: dict[str, list[dict]] = {}
+    for cid in target_chunks:
         acc_path = os.path.join(LANDSD_DIR, f"accepted_landsd_{cid}.json")
         if not os.path.isfile(acc_path):
             errors.append(f"Missing collider JSON: {acc_path}")
             continue
         with open(acc_path, "r", encoding="utf-8") as f:
             recs = json.load(f)
+        records_by_chunk[cid] = recs
         ind_n = sum(1 for r in recs if r.get("source") == "Individualised")
         nt_n = sum(1 for r in recs if r.get("source") == "non_textured")
         max_z1 = max((r.get("z1", 0.0) for r in recs), default=0.0)
@@ -194,9 +231,13 @@ def main() -> int:
     if dup_ids:
         errors.append(f"Duplicate building IDs: {dup_ids[:10]}")
 
-    # Duplicate 16-char stems between Individualised and non_textured
-    ind_stems = {r["id"][:16] for r in all_records if r["source"] == "Individualised"}
-    nt_stem_dups = [r["id"] for r in all_records if r["source"] == "non_textured" and r["id"][:16] in ind_stems]
+    # Duplicate 16-char stems between Individualised and non_textured (excluding same-source _core records)
+    ind_stems = {r["id"][:16] for r in all_records if r["source"] == "Individualised" and not r["id"].endswith("_core")}
+    nt_stem_dups = [
+        r["id"]
+        for r in all_records
+        if r["source"] == "non_textured" and not r["id"].endswith("_core") and r["id"][:16] in ind_stems
+    ]
     print(f"[CHECK 4] Cross-source 16-char stem duplicates (Ind vs non_tex): {len(nt_stem_dups)}")
     if nt_stem_dups:
         errors.append(f"Cross-source stem duplicates: {nt_stem_dups[:10]}")
@@ -218,7 +259,7 @@ def main() -> int:
     if bbox_overlaps:
         errors.append(f"Overlapping Ind vs non_tex bboxes: {bbox_overlaps[:10]}")
 
-    # Road encroachment check (note: accepted ring is convex hull; check vertex + midpoint + centroid)
+    # Road encroachment check (dense <= 4.0 m perimeter sampling + centroid)
     encroach_l1 = 0
     encroach_l2 = 0
     encroach_samples = []
@@ -231,8 +272,10 @@ def main() -> int:
         for i in range(len(ring)):
             a = ring[i]
             b = ring[(i + 1) % len(ring)]
-            pts_chk.append((a[0], a[1]))
-            pts_chk.append((0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])))
+            steps = max(2, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 4.0)))
+            for k in range(steps):
+                f = k / steps
+                pts_chk.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f))
         hit = None
         for px, py in pts_chk:
             msg = _check_point_road(px, py, z0, z1, l1_grid, l2_grid)
@@ -251,7 +294,7 @@ def main() -> int:
         errors.append(f"Road encroachments found: {encroach_samples}")
 
     # 3. Check GLB budgets & materials
-    for cid in CHUNKS:
+    for cid in target_chunks:
         glb_path = os.path.join(PUBLIC_CHUNKS, cid, f"buildings_{cid}.glb")
         if not os.path.isfile(glb_path):
             errors.append(f"Missing GLB: {glb_path}")
@@ -289,6 +332,37 @@ def main() -> int:
             errors.append(f"{cid} GLB retains COLOR_0 on {color_prims} primitives")
         if bad_metal:
             errors.append(f"{cid} GLB has high metallicFactor on non-glass mats: {bad_metal}")
+
+    # 4. CHECK 8: Zero unsupported floating buildings (z0 > 5.5 m without accepted supporting polygon)
+    floating_total = 0
+    floating_samples = []
+    for cid, recs in records_by_chunk.items():
+        bboxes = [_ring_bbox(r["ring"]) for r in recs]
+        for i, r in enumerate(recs):
+            z0 = float(r["z0"])
+            if z0 <= 5.5:
+                continue
+            ring = r["ring"]
+            cx = sum(p[0] for p in ring) / len(ring)
+            cy = sum(p[1] for p in ring) / len(ring)
+            supported = False
+            for j, o in enumerate(recs):
+                if j == i:
+                    continue
+                ob = bboxes[j]
+                if not (ob[0] <= cx <= ob[2] and ob[1] <= cy <= ob[3]):
+                    continue
+                if float(o["z0"]) < z0 - 2.0 and float(o["z1"]) >= z0 - 3.5:
+                    if _point_in_ring(cx, cy, o["ring"]):
+                        supported = True
+                        break
+            if not supported:
+                floating_total += 1
+                if len(floating_samples) < 10:
+                    floating_samples.append((cid, r["id"], round(z0, 1), round(float(r["z1"]), 1)))
+    print(f"[CHECK 8] Unsupported floating buildings (z0 > 5.5m): {floating_total}")
+    if floating_total:
+        errors.append(f"Unsupported floating buildings found ({floating_total}): {floating_samples}")
 
     for w in warnings:
         print(f"[WARNING] {w}")

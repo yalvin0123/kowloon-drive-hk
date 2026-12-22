@@ -583,6 +583,34 @@ def _strip_micro_prop_triangles(
     return positions, uvs, tris[mask].ravel().astype(np.uint32), removed
 
 
+def _point_in_ring(x: float, y: float, ring: list[tuple[float, float]]) -> bool:
+    """Ray-casting point-in-polygon test in 2D."""
+    n = len(ring)
+    if n < 3:
+        return False
+    inside = False
+    for i in range(n):
+        x1, y1 = ring[i]
+        x2, y2 = ring[(i + 1) % n]
+        if ((y1 > y) != (y2 > y)) and (x < (x2 - x1) * (y - y1) / ((y2 - y1) + 1e-12) + x1):
+            inside = not inside
+    return inside
+
+
+def _scale_ring(
+    ring: list[tuple[float, float]],
+    scale: float,
+    dx: float = 0.0,
+    dy: float = 0.0,
+) -> list[tuple[float, float]]:
+    """Scales a 2D ring about its centroid and applies an optional XY translation."""
+    if not ring:
+        return []
+    cx = sum(p[0] for p in ring) / len(ring)
+    cy = sum(p[1] for p in ring) / len(ring)
+    return [(cx + (p[0] - cx) * scale + dx, cy + (p[1] - cy) * scale + dy) for p in ring]
+
+
 def _build_road_clearance_grid(net: dict) -> tuple[dict, dict]:
     """Spatial grids for L1 ground road setback (>= 2.0 m) and L2/L3 elevated deck clearance."""
     cell = 64.0
@@ -599,6 +627,7 @@ def _build_road_clearance_grid(net: dict) -> tuple[dict, dict]:
         hw_base = float(seg.get("width", 7.0)) * 0.5
         is_elev = layer >= 2 or bool(seg.get("bridge"))
         hw = hw_base + (L2_EDGE_PAD_M if is_elev else L1_ROAD_SETBACK_M)
+        is_minor = seg.get("kind") in ("service", "local")
         target = l2_grid if is_elev else l1_grid
 
         for i in range(len(pts) - 1):
@@ -607,7 +636,7 @@ def _build_road_clearance_grid(net: dict) -> tuple[dict, dict]:
             # Three.js Y-up [x, y_elev, z_three] -> Blender Z-up (x, -z_three, y_elev)
             ax, ay, az = float(p0[0]), float(-p0[2]), float(p0[1])
             bx, by, bz = float(p1[0]), float(-p1[2]), float(p1[1])
-            entry = (ax, ay, az, bx, by, bz, hw)
+            entry = (ax, ay, az, bx, by, bz, hw) if is_elev else (ax, ay, az, bx, by, bz, hw, is_minor)
             c0x = int(math.floor((min(ax, bx) - hw) / cell))
             c1x = int(math.floor((max(ax, bx) + hw) / cell))
             c0y = int(math.floor((min(ay, by) - hw) / cell))
@@ -626,10 +655,13 @@ def _point_clear_roads(
     l1_grid: dict,
     l2_grid: dict,
     is_stacked: bool = False,
+    ignore_minor_l1: bool = False,
     cell: float = 64.0,
 ) -> tuple[bool, str]:
     ck = (int(math.floor(x / cell)), int(math.floor(y / cell)))
-    for ax, ay, _az, bx, by, _bz, hw in l1_grid.get(ck, ()):
+    for ax, ay, _az, bx, by, _bz, hw, is_minor in l1_grid.get(ck, ()):
+        if ignore_minor_l1 and is_minor:
+            continue
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy
         t = 0.0 if l2 < 1e-4 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / l2))
@@ -659,24 +691,36 @@ def _ring_clear_roads(
     l1_grid: dict,
     l2_grid: dict,
     is_stacked: bool = False,
+    ignore_minor_l1: bool = False,
 ) -> tuple[bool, str]:
     if not ring:
         return True, ""
     cx = sum(p[0] for p in ring) / len(ring)
     cy = sum(p[1] for p in ring) / len(ring)
-    ok, reason = _point_clear_roads(cx, cy, z0, z1, l1_grid, l2_grid, is_stacked=is_stacked)
+    ok, reason = _point_clear_roads(
+        cx, cy, z0, z1, l1_grid, l2_grid, is_stacked=is_stacked, ignore_minor_l1=ignore_minor_l1
+    )
     if not ok:
         return False, reason
     n = len(ring)
     for i in range(n):
         ax, ay = ring[i]
-        ok, reason = _point_clear_roads(ax, ay, z0, z1, l1_grid, l2_grid, is_stacked=is_stacked)
-        if not ok:
-            return False, reason
         bx, by = ring[(i + 1) % n]
-        ok, reason = _point_clear_roads(0.5 * (ax + bx), 0.5 * (ay + by), z0, z1, l1_grid, l2_grid, is_stacked=is_stacked)
-        if not ok:
-            return False, reason
+        steps = max(2, int(math.ceil(math.hypot(bx - ax, by - ay) / 4.0)))
+        for k in range(steps):
+            f = k / steps
+            ok, reason = _point_clear_roads(
+                ax + (bx - ax) * f,
+                ay + (by - ay) * f,
+                z0,
+                z1,
+                l1_grid,
+                l2_grid,
+                is_stacked=is_stacked,
+                ignore_minor_l1=ignore_minor_l1,
+            )
+            if not ok:
+                return False, reason
     return True, ""
 
 
@@ -970,26 +1014,29 @@ def _add_neutral_retaining_skirt(
             pass
 
 
-def _is_stacked_on_podium(
-    idx: int,
+def _is_stacked_on_accepted(
     ring: list[tuple[float, float]],
     base_z: float,
-    items: list,
-    bboxes: list[tuple[float, float, float, float]],
+    accepted_entries: list,
+    accepted_bboxes: list[tuple[float, float, float, float]],
 ) -> bool:
-    """Returns True if building centroid sits over another building's podium top."""
-    if base_z <= SKIRT_BASE_Z_THRESHOLD_M:
+    """Returns True if building centroid and >=75% of footprint verts sit inside an ACCEPTED podium polygon."""
+    if base_z <= SKIRT_BASE_Z_THRESHOLD_M or not ring:
         return False
     cx = sum(p[0] for p in ring) / len(ring)
     cy = sum(p[1] for p in ring) / len(ring)
-    for j, other in enumerate(items):
-        if j == idx:
-            continue
-        ob = bboxes[j]
+    min_verts_in = math.ceil(0.75 * len(ring))
+    for j, other in enumerate(accepted_entries):
+        ob = accepted_bboxes[j]
         if not (ob[0] <= cx <= ob[2] and ob[1] <= cy <= ob[3]):
             continue
-        other_base, other_top = other[3], other[4]
-        if other_base < base_z - 2.0 and other_top >= base_z - 3.5:
+        other_hull, other_base, other_top = other[2], other[3], other[4]
+        if not (other_base < base_z - 2.0 and other_top >= base_z - 3.5):
+            continue
+        if not _point_in_ring(cx, cy, other_hull):
+            continue
+        inside_cnt = sum(1 for px, py in ring if _point_in_ring(px, py, other_hull))
+        if inside_cnt >= min_verts_in:
             return True
     return False
 
@@ -1103,30 +1150,106 @@ def _build_chunk(
             continue
         parsed_items.append((meta, cleaned_prims, hull, base_z, top_z, height_m))
 
-    # Precompute bboxes to detect stacked podium->tower relationships (e.g. Elements -> ICC)
-    parsed_bboxes = [
-        (min(p[0] for p in it[2]), min(p[1] for p in it[2]), max(p[0] for p in it[2]), max(p[1] for p in it[2]))
-        for it in parsed_items
-    ]
-
+    # 3-pass post-cull convergence so ZERO towers float on culled podiums or diagonal AABB corners!
     accepted_items = []
+    accepted_bboxes: list[tuple[float, float, float, float]] = []
+    pending_elev = []
+    skipped_floating = 0
+    core_grounded = 0
     tex_importance: dict[str, float] = {}
-    for idx, item in enumerate(parsed_items):
-        meta, cleaned_prims, hull, base_z, top_z, height_m = item
-        is_stacked = _is_stacked_on_podium(idx, hull, base_z, parsed_items, parsed_bboxes)
-        ok, reason = _ring_clear_roads(hull, base_z, top_z, l1_grid, l2_grid, is_stacked=is_stacked)
-        if not ok:
-            if reason == "l1_setback":
-                skipped_l1 += 1
-            else:
-                skipped_l2 += 1
-            continue
-        accepted_items.append((meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked))
+
+    def _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, core_collider_ring):
+        accepted_items.append((meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, core_collider_ring))
+        accepted_bboxes.append((min(p[0] for p in hull), min(p[1] for p in hull), max(p[0] for p in hull), max(p[1] for p in hull)))
         if meta.source == "Individualised":
             score = height_m * max(1.0, math.sqrt(meta.footprint_area_m2))
             for pr in cleaned_prims:
                 if pr.tex_path:
                     tex_importance[pr.tex_path] = max(tex_importance.get(pr.tex_path, 0.0), score)
+
+    # Pass 1: Ground / low buildings (base_z <= SKIRT_BASE_Z_THRESHOLD_M)
+    for item in parsed_items:
+        meta, cleaned_prims, hull, base_z, top_z, height_m = item
+        if base_z <= SKIRT_BASE_Z_THRESHOLD_M:
+            ok, reason = _ring_clear_roads(
+                hull, min(base_z, GROUND_SKIRT_TARGET_Z), top_z, l1_grid, l2_grid, is_stacked=False
+            )
+            if not ok:
+                if reason == "l1_setback":
+                    skipped_l1 += 1
+                else:
+                    skipped_l2 += 1
+                continue
+            _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, hull, None)
+        else:
+            pending_elev.append(item)
+
+    # Pass 2: Multi-tier stacked buildings strictly on ACCEPTED podium polygons (up to 3 passes to fixed point)
+    for _pass_i in range(3):
+        if not pending_elev:
+            break
+        still_pending = []
+        progressed = False
+        for item in pending_elev:
+            meta, cleaned_prims, hull, base_z, top_z, height_m = item
+            if _is_stacked_on_accepted(hull, base_z, accepted_items, accepted_bboxes):
+                ok, reason = _ring_clear_roads(hull, base_z, top_z, l1_grid, l2_grid, is_stacked=True)
+                if not ok:
+                    if reason == "l1_setback":
+                        skipped_l1 += 1
+                    else:
+                        skipped_l2 += 1
+                    continue
+                _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, True, None, None)
+                progressed = True
+            else:
+                still_pending.append(item)
+        pending_elev = still_pending
+        if not progressed:
+            break
+
+    # Pass 3: Remaining unsupported elevated buildings whose podiums were culled
+    for item in pending_elev:
+        meta, cleaned_prims, hull, base_z, top_z, height_m = item
+        # Case 3a: Full grounding down to z = GROUND_SKIRT_TARGET_Z
+        ok, reason = _ring_clear_roads(hull, GROUND_SKIRT_TARGET_Z, top_z, l1_grid, l2_grid, is_stacked=False)
+        if ok:
+            _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, hull, None)
+            continue
+        # Case 3b: Landmark concrete transfer core over minor service/local alley only
+        if (
+            reason == "l1_setback"
+            and height_m >= 35.0
+            and base_z >= 10.0
+            and _ring_clear_roads(hull, GROUND_SKIRT_TARGET_Z, top_z, l1_grid, l2_grid, is_stacked=False, ignore_minor_l1=True)[0]
+        ):
+            cx = sum(p[0] for p in hull) / len(hull)
+            cy = sum(p[1] for p in hull) / len(hull)
+            chosen_core = None
+            for scale in (0.72, 0.58, 0.46):
+                for dx, dy in ((0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)):
+                    cand = _scale_ring(hull, scale, dx, dy)
+                    if _ring_area(cand) < 20.0:
+                        continue
+                    ccx = sum(p[0] for p in cand) / len(cand)
+                    ccy = sum(p[1] for p in cand) / len(cand)
+                    if not _point_in_ring(ccx, ccy, hull):
+                        continue
+                    if not _point_in_ring(cx, cy, cand):
+                        continue
+                    if _ring_clear_roads(cand, GROUND_SKIRT_TARGET_Z, base_z, l1_grid, l2_grid, is_stacked=False)[0]:
+                        chosen_core = cand
+                        break
+                if chosen_core is not None:
+                    break
+            if chosen_core is not None:
+                _record_accepted(meta, cleaned_prims, hull, base_z, top_z, height_m, False, chosen_core, chosen_core)
+                core_grounded += 1
+                continue
+        # Case 3c: Skip unsupported / road-overhanging building cleanly
+        if reason == "l2_clearance":
+            skipped_l2 += 1
+        skipped_floating += 1
 
     # Step B: Pack Individualised facade textures into <= 1 shared 2048x2048 atlas per chunk
     # (falls back to 2 only if > 256 unique textures)
@@ -1159,7 +1282,7 @@ def _build_chunk(
     stacked_kept = 0
     hero_count = 0
 
-    for meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked in accepted_items:
+    for meta, cleaned_prims, hull, base_z, top_z, height_m, is_stacked, skirt_ring, core_collider_ring in accepted_items:
         is_mega = height_m >= MEGA_HERO_HEIGHT_M
         is_hero = height_m >= HERO_HEIGHT_M
         if is_hero:
@@ -1168,12 +1291,12 @@ def _build_chunk(
 
         # Ground every non-stacked building with a clean neutral concrete podium/retaining skirt down to z = 3.5 m!
         # Preserve podium->tower stacking (e.g., Elements -> ICC) with ZERO skirts piercing through podiums.
-        need_skirt = (not is_stacked) and (base_z > GROUND_SKIRT_TARGET_Z + 0.05)
+        need_skirt = (not is_stacked) and (skirt_ring is not None) and (base_z > GROUND_SKIRT_TARGET_Z + 0.05)
         if is_stacked:
             stacked_kept += 1
         if need_skirt:
             skirt_target_z = GROUND_SKIRT_TARGET_Z if base_z > SKIRT_BASE_Z_THRESHOLD_M else min(GROUND_SKIRT_TARGET_Z, base_z - SKIRT_DEPTH_M)
-            col_z0 = skirt_target_z
+            col_z0 = base_z if core_collider_ring is not None else skirt_target_z
             skirted += 1
         else:
             skirt_target_z = base_z
@@ -1220,7 +1343,7 @@ def _build_chunk(
 
             # Route retaining skirt to neutral concrete (NEVER stretch atlas photos!)
             if need_skirt:
-                _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], hull, base_z, skirt_target_z)
+                _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], skirt_ring, base_z, skirt_target_z)
             kept_ind += 1
         else:
             # Non-textured building -> classify into 4 shared facade archetypes + roof_concrete
@@ -1265,9 +1388,19 @@ def _build_chunk(
             tmp.free()
 
             if need_skirt:
-                _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], hull, base_z, skirt_target_z)
+                _add_neutral_retaining_skirt(nt_bms["roof_concrete"], nt_uvs["roof_concrete"], skirt_ring, base_z, skirt_target_z)
             kept_nt += 1
 
+        if core_collider_ring is not None:
+            collider_records.append(
+                {
+                    "id": f"{meta.bid}_core",
+                    "source": meta.source,
+                    "ring": [[round(p[0], 2), round(p[1], 2)] for p in core_collider_ring],
+                    "z0": round(skirt_target_z, 2),
+                    "z1": round(base_z, 2),
+                }
+            )
         collider_records.append(
             {
                 "id": meta.bid,
@@ -1355,7 +1488,8 @@ def _build_chunk(
     dt = time.time() - t0
     print(
         f"[LANDSD] {chunk_id}: ind={kept_ind} nt={kept_nt} total={kept_ind + kept_nt} "
-        f"heroes={hero_count} stacked={stacked_kept} skirted={skirted} skipped_l1={skipped_l1} skipped_l2={skipped_l2} "
+        f"heroes={hero_count} stacked={stacked_kept} skirted={skirted} core_grounded={core_grounded} "
+        f"skipped_l1={skipped_l1} skipped_l2={skipped_l2} skipped_floating={skipped_floating} "
         f"skipped_empty={skipped_empty} micro_tris_removed={micro_tris_removed} "
         f"draw_calls={len(created)} tris={total_tris} size={mb:.2f}MB in {dt:.1f}s",
         flush=True,
@@ -1366,8 +1500,10 @@ def _build_chunk(
         "nt": kept_nt,
         "heroes": hero_count,
         "skirted": skirted,
+        "core_grounded": core_grounded,
         "skipped_l1": skipped_l1,
         "skipped_l2": skipped_l2,
+        "skipped_floating": skipped_floating,
         "micro_tris_removed": micro_tris_removed,
         "draw_calls": len(created),
         "tris": total_tris,

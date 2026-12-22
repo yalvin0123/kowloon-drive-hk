@@ -212,8 +212,17 @@ def _sweep_solid_strip(bm, uv_layer, pts_b: list[Vector], half_w: float, z0: flo
         prev_v = acc_v
 
 
-def _sweep_box_girder(bm, uv_layer, pts_b: list[Vector], half_w: float, depth: float = 1.65, taper_from_z: float | None = 7.2, full_z: float = 10.5):
-    """Box girder with smooth depth taper from 0.45m at z=7.2m to `depth` at z>=10.5m (prevents slicing low sidewalks!)."""
+def _sweep_box_girder(
+    bm,
+    uv_layer,
+    pts_b: list[Vector],
+    half_w: float,
+    depth: float = 1.65,
+    taper_from_z: float | None = 7.2,
+    full_z: float = 10.5,
+    edge_clear_fn=None,
+):
+    """Box girder with smooth depth taper from 0.45m at z=7.2m to `depth` at z>=10.5m (prevents slicing low sidewalks & adjacent ramps!)."""
     bot_hw = half_w * 0.72
     prev = None
     for i in range(len(pts_b)):
@@ -229,18 +238,29 @@ def _sweep_box_girder(bm, uv_layer, pts_b: list[Vector], half_w: float, depth: f
             d_loc = 0.45 + (depth - 0.45) * tf
         else:
             d_loc = depth
-        tl = p - r * (half_w + 0.35)
-        tr = p + r * (half_w + 0.35)
-        bl = p - r * bot_hw + Vector((0, 0, -d_loc))
-        br = p + r * bot_hw + Vector((0, 0, -d_loc))
+        l_clear = True
+        r_clear = True
+        if edge_clear_fn is not None:
+            l_clear = bool(edge_clear_fn(p - r * (half_w + 0.35), -1.0))
+            r_clear = bool(edge_clear_fn(p + r * (half_w + 0.35), 1.0))
+        l_ext = (half_w + 0.35) if l_clear else max(0.5, half_w - 0.35)
+        r_ext = (half_w + 0.35) if r_clear else max(0.5, half_w - 0.35)
+        l_bot = bot_hw if l_clear else max(0.4, half_w - 0.55)
+        r_bot = bot_hw if r_clear else max(0.4, half_w - 0.55)
+        tl = p - r * l_ext
+        tr = p + r * r_ext
+        bl = p - r * l_bot + Vector((0, 0, -d_loc))
+        br = p + r * r_bot + Vector((0, 0, -d_loc))
         if prev is not None:
-            ptl, ptr, pbl, pbr = prev
-            _add_quad(bm, uv_layer, pbl, ptl, tl, bl, 0, 0, 1, 1)
-            _add_quad(bm, uv_layer, ptr, pbr, br, tr, 0, 0, 1, 1)
+            ptl, ptr, pbl, pbr, pl_clr, pr_clr = prev
+            if pl_clr and l_clear:
+                _add_quad(bm, uv_layer, pbl, ptl, tl, bl, 0, 0, 1, 1)
+            if pr_clr and r_clear:
+                _add_quad(bm, uv_layer, ptr, pbr, br, tr, 0, 0, 1, 1)
             fb = _add_quad(bm, uv_layer, pbl, bl, br, pbr, 0, 0, 1, 1)
             if fb and fb.normal.z > 0:
                 fb.normal_flip()
-        prev = (tl, tr, bl, br)
+        prev = (tl, tr, bl, br, l_clear, r_clear)
 
 
 def _sweep_tunnel_tube(
@@ -1503,10 +1523,15 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                 and not _in_tsing_ma_main(((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).x, ((pts_sub_e[i] + pts_sub_e[i + 1]) * 0.5).y)
                 for i in range(len(pts_sub_e) - 1)
             ]
+            def _girder_side_clear(pt_e: Vector, _sgn: float) -> bool:
+                return not _hits_other_elev(pt_e.x, pt_e.y, pt_e.z, sid, global_elev_grid, pad=0.6, dz_tol=2.8)
+
             g_depth = 1.65 if layer == 2 else 2.2
             _emit_kept_runs(
                 pts_sub_e, gird_keep, 2.5,
-                lambda run, dp=g_depth: _sweep_box_girder(bm_via, uv_via, run, hw, depth=dp, taper_from_z=7.2, full_z=10.5),
+                lambda run, dp=g_depth, efn=_girder_side_clear: _sweep_box_girder(
+                    bm_via, uv_via, run, hw, depth=dp, taper_from_z=7.2, full_z=10.5, edge_clear_fn=efn
+                ),
             )
 
             for sgn in (-1.0, 1.0):
@@ -1603,7 +1628,14 @@ def build_chunk_roads(chunk_id: str, net: dict, global_l1_grid: dict | None = No
                             and not _pier_hits_any_lower_road(pt.x, pt.y, pt.z - 1.5)
                         ):
                             rad = 0.95 if layer >= 3 else 0.78
-                            _add_pier(bm_via, uv_via, pt.x, pt.y, -2.0, pt.z - 1.5, radius=rad, deck_right=rd, deck_hw=hw)
+                            if _hits_other_elev(pt.x, pt.y, pt.z - 1.5, sid, global_elev_grid, pad=0.8, dz_tol=2.5):
+                                continue
+                            side_hit = any(
+                                _hits_other_elev(pt.x + sgn * rd.x * hw, pt.y + sgn * rd.y * hw, pt.z - 1.5, sid, global_elev_grid, pad=0.8, dz_tol=2.5)
+                                for sgn in (-1.0, 1.0)
+                            )
+                            cap_hw = min(hw, 2.2) if side_hit else hw
+                            _add_pier(bm_via, uv_via, pt.x, pt.y, -2.0, pt.z - 1.5, radius=rad, deck_right=rd, deck_hw=cap_hw)
                             piers_out.append({"x": round(pt.x, 2), "y": round(pt.y, 2), "z1": round(pt.z - 1.5, 2), "r": rad})
 
         # 6b. Batched Curved-Arm HK Galvanized Streetlamps every ~38m (B059/B011)

@@ -1765,9 +1765,33 @@
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -2778.55,
-    14.91,
-    -2498.58
+    -2742.36,
+    14.77,
+    -2495.12
+   ],
+   "frontNormal": [
+    -0.98,
+    0.1992
+   ],
+   "laneDir": [
+    0.98,
+    -0.1992
+   ],
+   "poleXY": [
+    -2742.36,
+    2495.12
+   ],
+   "poleZ0": 12.07,
+   "poleZ1": 14.77,
+   "clearanceM": 2.7
+  },
+  {
+   "kind": "roadside",
+   "sign": "TD52_Speed_Limit_70_Arterial.png",
+   "pos": [
+    -2786.71,
+    14.93,
+    -2500.1
    ],
    "frontNormal": [
     -0.9829,
@@ -1778,20 +1802,44 @@
     -0.184
    ],
    "poleXY": [
-    -2778.55,
-    2498.58
+    -2786.71,
+    2500.1
    ],
-   "poleZ0": 12.22,
-   "poleZ1": 14.92,
+   "poleZ0": 12.23,
+   "poleZ1": 14.93,
    "clearanceM": 2.7
+  },
+  {
+   "kind": "roadside",
+   "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
+   "pos": [
+    -2773.12,
+    14.81,
+    -2497.56
+   ],
+   "frontNormal": [
+    -0.9829,
+    0.184
+   ],
+   "laneDir": [
+    0.9829,
+    -0.184
+   ],
+   "poleXY": [
+    -2773.12,
+    2497.56
+   ],
+   "poleZ0": 12.2,
+   "poleZ1": 14.8,
+   "clearanceM": 2.6
   },
   {
    "kind": "roadside",
    "sign": "TD52_Speed_Limit_70_Arterial.png",
    "pos": [
-    -2747.98,
-    14.8,
-    -2494.45
+    -2760.4,
+    14.87,
+    -2496.91
    ],
    "frontNormal": [
     -0.9809,
@@ -1802,35 +1850,11 @@
     -0.1943
    ],
    "poleXY": [
-    -2747.98,
-    2494.45
+    -2760.4,
+    2496.91
    ],
-   "poleZ0": 12.1,
-   "poleZ1": 14.8,
-   "clearanceM": 2.7
-  },
-  {
-   "kind": "roadside",
-   "sign": "TD52_Speed_Limit_70_Arterial.png",
-   "pos": [
-    -2815.3,
-    14.99,
-    -2505.47
-   ],
-   "frontNormal": [
-    -0.9828,
-    0.1844
-   ],
-   "laneDir": [
-    0.9828,
-    -0.1844
-   ],
-   "poleXY": [
-    -2815.3,
-    2505.47
-   ],
-   "poleZ0": 12.29,
-   "poleZ1": 14.99,
+   "poleZ0": 12.17,
+   "poleZ1": 14.87,
    "clearanceM": 2.7
   },
   {
@@ -1879,30 +1903,6 @@
    ],
    "poleZ0": 12.5,
    "poleZ1": 15.1,
-   "clearanceM": 2.6
-  },
-  {
-   "kind": "roadside",
-   "sign": "Route_Shield_5_Kwai_Chung_Rd_Mei_Foo.png",
-   "pos": [
-    -2926.1,
-    14.92,
-    -2498.64
-   ],
-   "frontNormal": [
-    0.9858,
-    -0.168
-   ],
-   "laneDir": [
-    -0.9858,
-    0.168
-   ],
-   "poleXY": [
-    -2926.1,
-    2498.64
-   ],
-   "poleZ0": 12.32,
-   "poleZ1": 14.92,
    "clearanceM": 2.6
   },
   {

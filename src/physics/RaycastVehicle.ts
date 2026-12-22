@@ -97,7 +97,7 @@ export class RaycastVehicle {
   ) {
     this.spec = spec;
     this.staticSag = (spec.massKg * GRAVITY) / (4 * spec.springK);
-    this.rayMax = spec.suspRest + spec.wheelRadius + spec.groundLift + 0.16;
+    this.rayMax = Math.max(spec.suspRest, 2 * this.staticSag) + spec.wheelRadius + 0.22;
     this.rpm = spec.idleRpm;
     this.prevCompression = [this.staticSag, this.staticSag, this.staticSag, this.staticSag];
     this.wheelMounts = wheelRestLocal.map(
@@ -318,8 +318,9 @@ export class RaycastVehicle {
 
       wheelsOnGround++;
       const toi = hit.timeOfImpact;
-      const restDist = STATIC_SAG + WHEEL_RADIUS + GROUND_LIFT;
-      const comp = Math.max(0, Math.min(SUSP_REST + 0.08, restDist - toi));
+      const restDist = this.wheelMounts[i].y + STATIC_SAG + 0.014;
+      const maxComp = Math.max(SUSP_REST + 0.08, STATIC_SAG * 2.2);
+      const comp = Math.max(0, Math.min(maxComp, restDist - toi));
       compressions[i] = comp;
       const compVel = (comp - this.prevCompression[i]) / dt;
       this.prevCompression[i] = comp;
