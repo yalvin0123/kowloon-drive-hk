@@ -18,6 +18,7 @@ export interface WaterShaderHandle {
     fogColor: THREE.Color,
     fogDensity: number,
     inTunnel?: boolean,
+    rainIntensity?: number,
   ) => void;
 }
 
@@ -59,6 +60,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
   uniform float uFogDensity;
   uniform float uNightFactor;
   uniform float uInTunnel;
+  uniform float uRainIntensity;
   uniform vec2 uWhcA;
   uniform vec2 uWhcB;
   uniform vec2 uWhcC;
@@ -110,9 +112,10 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
       waveOctave(pz, vec2(-0.92, -0.39), 0.71, 3.05) * 0.09 * nearFade +
       waveOctave(pz, vec2(0.64, -0.77), 1.32, 3.65) * 0.05 * nearFade;
 
-    // Gentle boat wake / harbour chop cross-modulation
+    // Gentle boat wake / harbour chop + raindrop surface disturbance
     float chop = sin(xz.x * 0.022 + uTime * 0.55) * cos(xz.y * 0.019 - uTime * 0.42) * 0.03;
-    vec3 n = vec3((h0 - hx) / eps * 0.26 + chop, 1.0, (h0 - hz) / eps * 0.26 - chop);
+    float rainChop = sin(xz.x * 1.9 + uTime * 9.0) * cos(xz.y * 2.1 - uTime * 8.2) * 0.045 * uRainIntensity * nearFade;
+    vec3 n = vec3((h0 - hx) / eps * 0.26 + chop + rainChop, 1.0, (h0 - hz) / eps * 0.26 - chop - rainChop);
     return normalize(n);
   }
 
@@ -141,7 +144,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
       L = normalize(vec3(-0.32, 0.42, -0.85));
     }
 
-    // Schlick Fresnel reflection factor (sharper sky reflection — B068/B186)
+    // Schlick Fresnel reflection factor
     float NoV = max(dot(N, V), 0.0);
     float fresnel = 0.06 + 0.94 * pow(1.0 - NoV, 3.6);
 
@@ -154,24 +157,30 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
     float crest = smoothstep(-0.18, 0.22, vWaveH);
     vec3 waterBase = mix(uDeepColor, uShallowColor, crest * 0.45 + (1.0 - NoV) * 0.28);
 
-    // Night Hong Kong city skyline shimmer reflection across harbour water
+    // Vibrant Symphony of Lights Hong Kong skyline neon column shimmer across Victoria Harbour at Night!
     if (uNightFactor > 0.1) {
-      float band = sin(vWorldPos.x * 0.045) * 0.5 + 0.5;
-      float flicker = sin(vWorldPos.x * 0.22 + uTime * 2.1 + N.x * 14.0) * 0.5 + 0.5;
-      vec3 cityTint = mix(vec3(0.06, 0.22, 0.36), vec3(0.45, 0.28, 0.14), band);
-      skyRefl += cityTint * flicker * uNightFactor * (0.28 + 0.25 * fresnel);
+      float colA = sin(vWorldPos.x * 0.042) * 0.5 + 0.5;
+      float colB = sin(vWorldPos.x * 0.095 + 2.1) * 0.5 + 0.5;
+      float shimmer = sin(vWorldPos.x * 0.22 + uTime * 2.4 + N.x * 16.0) * 0.5 + 0.5;
+      float sparkle = pow(sin(vWorldPos.z * 0.14 - uTime * 1.8 + N.z * 12.0) * 0.5 + 0.5, 2.0);
+      vec3 neonSkyline = mix(
+        mix(vec3(0.05, 0.34, 0.52), vec3(0.62, 0.36, 0.14), colA),
+        vec3(0.54, 0.12, 0.34),
+        colB * 0.42
+      );
+      skyRefl += neonSkyline * (0.45 + 0.55 * shimmer + 0.35 * sparkle) * uNightFactor * (0.34 + 0.36 * fresnel);
     }
 
     // Combine refracted harbour body with Fresnel sky reflection
     vec3 col = mix(waterBase, skyRefl, clamp(fresnel * 0.88 + 0.08, 0.0, 0.95));
 
-    // Crisp Sun / moon specular glitter trail (B068)
+    // Crisp Sun / moon specular glitter trail
     vec3 H = normalize(L + V);
     float NoH = max(dot(N, H), 0.0);
     float broadGlint = pow(NoH, 38.0) * 0.28;
     float tightGlint = pow(NoH, 420.0) * (uNightFactor > 0.65 ? 1.8 : 3.0);
     float sunVis = smoothstep(-0.08, 0.16, L.y);
-    col += uSunColor * (broadGlint + tightGlint) * sunVis;
+    col += uSunColor * (broadGlint + tightGlint) * sunVis * (1.0 - uRainIntensity * 0.55);
 
     // Subtle horizon exponential fog blend (matches scene.fog exactly)
     float fogFactor = 1.0 - exp(-pow(uFogDensity * dist, 2.0));
@@ -197,6 +206,7 @@ export function createWaterShaderMaterial(): WaterShaderHandle {
     uFogDensity: { value: 0.00022 },
     uNightFactor: { value: 0.0 },
     uInTunnel: { value: 0.0 },
+    uRainIntensity: { value: 0.0 },
     uWhcA: { value: new THREE.Vector2(-858, 1530) },
     uWhcB: { value: new THREE.Vector2(-1939, 2785) },
     uWhcC: { value: new THREE.Vector2(-2233, 2839) },
@@ -259,6 +269,7 @@ export function createWaterShaderMaterial(): WaterShaderHandle {
     fogColor: THREE.Color,
     fogDensity: number,
     inTunnel = false,
+    rainIntensity = 0.0,
   ): void {
     uniforms.uTime.value = simTime;
     uniforms.uCameraPos.value.copy(cameraPos);
@@ -266,6 +277,7 @@ export function createWaterShaderMaterial(): WaterShaderHandle {
     uniforms.uFogColor.value.copy(fogColor);
     uniforms.uFogDensity.value = fogDensity;
     uniforms.uInTunnel.value = inTunnel ? 1.0 : 0.0;
+    uniforms.uRainIntensity.value = rainIntensity;
   }
 
   applyPreset('day');

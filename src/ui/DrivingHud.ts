@@ -67,6 +67,7 @@ export interface HudCallbacks {
   onTeleportWorld: (x: number, z: number) => void;
   onSelectVehicle?: (vehicleId: string) => void;
   onSetLight: (preset: LightPreset) => void;
+  onSetWeather?: (weather: 'clear' | 'overcast' | 'rain') => void;
   onSetCamera: (mode: CameraViewMode) => void;
   onSetTraffic: (density: number) => void;
   onSetQuality: (q: 'low' | 'med' | 'high') => void;
@@ -76,6 +77,9 @@ export interface HudCallbacks {
   onToggleAudio: () => boolean;
   onToggleAutoGear: () => boolean;
   onToggleHeadlights: () => boolean;
+  onTogglePostFx?: () => boolean;
+  onToggleStreetProps?: () => boolean;
+  onTogglePhotoMode?: () => boolean;
 }
 
 const SPEED_SIGN_SRC: Record<number, string> = {
@@ -401,6 +405,7 @@ export class DrivingHud {
       });
     };
     bindGroup('[data-light]', 'light', (v) => this.cb.onSetLight(v as LightPreset));
+    bindGroup('[data-weather]', 'weather', (v) => this.cb.onSetWeather?.(v as 'clear' | 'overcast' | 'rain'));
     bindGroup('[data-cam]', 'cam', (v) => this.cb.onSetCamera(v as CameraViewMode));
     bindGroup('[data-qual]', 'qual', (v) => this.cb.onSetQuality(v as 'low' | 'med' | 'high'));
 
@@ -424,16 +429,25 @@ export class DrivingHud {
     bindToggle('togAudio', () => this.cb.onToggleAudio());
     bindToggle('togAuto', () => this.cb.onToggleAutoGear());
     bindToggle('togLights', () => this.cb.onToggleHeadlights());
+    bindToggle('togPostFx', () => this.cb.onTogglePostFx?.() ?? true);
+    bindToggle('togStreetProps', () => this.cb.onToggleStreetProps?.() ?? true);
+    bindToggle('togPhoto', () => this.cb.onTogglePhotoMode?.() ?? false);
   }
 
-  /** Syncs segmented buttons when triggered via keyboard shortcuts (KeyT / KeyC). */
-  public syncModeButtons(lightPreset: LightPreset, camMode: CameraViewMode): void {
+  /** Syncs segmented buttons when triggered via keyboard shortcuts (KeyT / KeyC / KeyG). */
+  public syncModeButtons(lightPreset: LightPreset, camMode: CameraViewMode, weather?: 'clear' | 'overcast' | 'rain'): void {
     document.querySelectorAll<HTMLButtonElement>('[data-light]').forEach((b) => {
       b.classList.toggle('active', b.dataset.light === lightPreset);
     });
     document.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((b) => {
       b.classList.toggle('active', b.dataset.cam === camMode);
     });
+    if (weather) {
+      document.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.weather === weather);
+      });
+    }
+    document.getElementById('streetCamOverlay')?.classList.toggle('show', camMode === 'street');
   }
 
   public toggleFullMap(force?: boolean): void {
@@ -898,6 +912,16 @@ export class DrivingHud {
         this.perfDcDotEl.className = `perf-dot ${dcCount <= 150 ? 'ok' : 'bad'}`;
       }
       this.perfPillEl?.classList.toggle('over-budget', dcCount > 150);
+
+      // Update live Hong Kong GPS & road telemetry for Real Street-View Dashcam mode
+      const gpsEl = document.getElementById('dashcamGps');
+      const metaEl = document.getElementById('dashcamMeta');
+      if (gpsEl && metaEl) {
+        const lat = ORIGIN_LAT - tel.position.z / METERS_PER_LAT;
+        const lon = ORIGIN_LON + tel.position.x / METERS_PER_LON;
+        gpsEl.textContent = `${lat.toFixed(4)}°N ${lon.toFixed(4)}°E`;
+        metaEl.textContent = `${road.roadNameEn} · ${Math.round(tel.speedKmh)} KM/H`;
+      }
     }
 
     this.mapAccum += dt;

@@ -6,7 +6,7 @@ export interface CloudSkySystem {
   material: THREE.ShaderMaterial;
   sunDirection: THREE.Vector3;
   updateTime: (simTime: number) => void;
-  applyPreset: (preset: LightPreset) => void;
+  applyPreset: (preset: LightPreset, weather?: 'clear' | 'overcast' | 'rain') => void;
   bakeEnvironment: (pmremGenerator: THREE.PMREMGenerator) => THREE.WebGLRenderTarget;
 }
 
@@ -18,7 +18,7 @@ const BAKE_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-// Bakes ONLY the stationary Rayleigh/Mie/horizon/anti-solar/sun sky into skyRT (100% locked to sunLight!)
+// Bakes stationary Rayleigh/Mie/horizon/anti-solar/sun sky + Hong Kong urban IBL reflection bands into skyRT
 const BAKE_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec3 uZenithColor;
@@ -29,13 +29,13 @@ const BAKE_FRAGMENT_SHADER = /* glsl */ `
   uniform float uSunDiscIntensity;
   uniform float uSunsetFactor;
   uniform float uNightFactor;
+  uniform float uOvercastFactor;
 
   varying vec2 vUv;
 
   const float PI = 3.14159265359;
 
   void main() {
-    // Equirectangular UV -> unit direction vector (matches atan(d.x, d.z) convention)
     float phi = (vUv.x - 0.5) * 2.0 * PI;
     float theta = (1.0 - vUv.y) * PI;
     float sinT = sin(theta);
@@ -48,37 +48,49 @@ const BAKE_FRAGMENT_SHADER = /* glsl */ `
     float midFactor = pow(1.0 - y, 1.25);
     vec3 sky = mix(uZenithColor, uMidSkyColor, midFactor);
 
-    // Anti-solar twilight hue (subtle rose/indigo belt opposite the sun during Golden Hour)
     float sunDot = dot(dir, sunD);
     float sunPos = max(sunDot, 0.0);
     float antiSolar = max(-sunDot, 0.0);
     vec3 horizCol = mix(uAntiSolarColor, uHorizonColor, smoothstep(-0.4, 0.85, sunDot));
     sky = mix(sky, horizCol, horizonFactor);
 
-    // Rich warm amber-orange Golden Hour Mie scattering bands (no muddy brown-purple!)
-    float wideMie = pow(sunPos, 4.0) * (0.36 + uSunsetFactor * 0.46);
-    float midMie = pow(sunPos, 16.0) * (0.32 + uSunsetFactor * 0.54);
-    float tightMie = pow(sunPos, 68.0) * (0.50 + uSunsetFactor * 0.45);
-    float lowBand = pow(1.0 - y, 3.6) * pow(sunPos, 1.8) * uSunsetFactor;
+    // Rich warm amber-orange Golden Hour Mie scattering bands (attenuated by overcast/rain)
+    float clearVis = 1.0 - uOvercastFactor * 0.72;
+    float wideMie = pow(sunPos, 4.0) * (0.36 + uSunsetFactor * 0.46) * clearVis;
+    float midMie = pow(sunPos, 16.0) * (0.32 + uSunsetFactor * 0.54) * clearVis;
+    float tightMie = pow(sunPos, 68.0) * (0.50 + uSunsetFactor * 0.45) * clearVis;
+    float lowBand = pow(1.0 - y, 3.6) * pow(sunPos, 1.8) * uSunsetFactor * clearVis;
     sky += mix(uSunColor, vec3(1.0, 0.52, 0.18), lowBand * 0.45) * (wideMie + midMie + tightMie) * (1.0 - uNightFactor * 0.88);
     sky += vec3(1.0, 0.48, 0.16) * lowBand * 0.38;
 
-    // Subtle soft peach-rose anti-solar glow at Golden Hour (no muddy violet-brown)
-    float venusBand = smoothstep(0.0, 0.16, dir.y) * smoothstep(0.42, 0.10, dir.y) * pow(antiSolar, 1.4) * uSunsetFactor;
+    float venusBand = smoothstep(0.0, 0.16, dir.y) * smoothstep(0.42, 0.10, dir.y) * pow(antiSolar, 1.4) * uSunsetFactor * clearVis;
     sky += vec3(0.48, 0.32, 0.30) * venusBand * 0.25;
 
-    // B094: Warm-amber Hong Kong urban light-pollution horizon skyglow at Night
-    float hkCityGlow = pow(1.0 - y, 4.2) * uNightFactor;
-    sky += vec3(0.28, 0.16, 0.07) * hkCityGlow * (0.85 + 0.15 * sin(phi * 2.0 + 0.6));
+    // Rich Hong Kong urban horizon skyglow + vibrant night neon reflection bands for glossy car paint & puddles!
+    float hkCityGlow = pow(1.0 - y, 4.0) * uNightFactor;
+    float neonWaveA = 0.5 + 0.5 * sin(phi * 5.0 + 0.6);
+    float neonWaveB = 0.5 + 0.5 * sin(phi * 9.0 - 1.2);
+    vec3 hkGlowCol = mix(vec3(0.36, 0.20, 0.08), vec3(0.09, 0.34, 0.44), neonWaveA * 0.55);
+    hkGlowCol += vec3(0.28, 0.06, 0.16) * neonWaveB * 0.35;
+    sky += hkGlowCol * hkCityGlow * 1.15;
 
-    // Crisp Solar Disc + Corona (strictly stationary with uSunDir!)
+    // Crisp Solar Disc + Corona
     float sunDisc = smoothstep(0.99920, 0.99978, sunDot);
-    sky += uSunColor * sunDisc * uSunDiscIntensity;
+    sky += uSunColor * sunDisc * uSunDiscIntensity * clearVis;
 
-    // Ground hemisphere bounce below horizon (accurate PMREM reflections on car clearcoat & harbour)
+    // Overcast / Rain subtropical Hong Kong cloud deck tint
+    if (uOvercastFactor > 0.01) {
+      vec3 stormDay = mix(vec3(0.42, 0.48, 0.55), vec3(0.58, 0.64, 0.70), horizonFactor);
+      vec3 stormNight = mix(vec3(0.05, 0.08, 0.14), vec3(0.16, 0.18, 0.24), horizonFactor);
+      vec3 stormCol = mix(stormDay, stormNight, uNightFactor);
+      sky = mix(sky, stormCol, uOvercastFactor * 0.62);
+    }
+
+    // Ground hemisphere urban bounce (gives metallic car clearcoat & alloy rims crisp city-street reflection bands!)
     if (dir.y < 0.0) {
-      vec3 groundBase = mix(vec3(0.38, 0.42, 0.48), vec3(0.05, 0.07, 0.12), uNightFactor);
-      vec3 groundBounce = mix(horizCol * 0.85, groundBase, clamp(-dir.y * 3.8, 0.0, 1.0));
+      float urbanRibbon = 0.72 + 0.28 * sin(phi * 8.0) * sin(phi * 3.0 + 1.1);
+      vec3 groundBase = mix(vec3(0.32, 0.36, 0.42) * urbanRibbon, vec3(0.06, 0.08, 0.13) * urbanRibbon, uNightFactor);
+      vec3 groundBounce = mix(horizCol * 0.82, groundBase, clamp(-dir.y * 3.4, 0.0, 1.0));
       sky = groundBounce;
     }
 
@@ -251,6 +263,7 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
     uSunDiscIntensity: { value: 8.5 },
     uSunsetFactor: { value: 0.0 },
     uNightFactor: { value: 0.0 },
+    uOvercastFactor: { value: 0.0 },
   };
 
   // Offscreen 1024x512 HDR HalfFloat equirectangular sky bake target (computed ONCE per preset!)
@@ -314,7 +327,10 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
     renderer.setRenderTarget(prevTarget);
   }
 
-  function applyPreset(preset: LightPreset): void {
+  function applyPreset(preset: LightPreset, weather: 'clear' | 'overcast' | 'rain' = 'clear'): void {
+    const overcast = weather === 'rain' ? 1.0 : weather === 'overcast' ? 0.72 : 0.0;
+    bakeUniforms.uOvercastFactor.value = overcast;
+
     if (preset === 'day') {
       const phi = THREE.MathUtils.degToRad(90 - 38);
       const theta = THREE.MathUtils.degToRad(144);
@@ -330,11 +346,10 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
       bakeUniforms.uSunsetFactor.value = 0.0;
       bakeUniforms.uNightFactor.value = 0.0;
 
-      displayUniforms.uCloudLitColor.value.setHex(0xffffff);
-      displayUniforms.uCloudShadeColor.value.setHex(0x9cb3cc);
-      displayUniforms.uCloudCoverage.value = 0.42;
+      displayUniforms.uCloudLitColor.value.setHex(weather === 'rain' ? 0x9aa6b4 : weather === 'overcast' ? 0xd4dde8 : 0xffffff);
+      displayUniforms.uCloudShadeColor.value.setHex(weather === 'rain' ? 0x525d6b : weather === 'overcast' ? 0x7e8d9e : 0x9cb3cc);
+      displayUniforms.uCloudCoverage.value = weather === 'rain' ? 0.14 : weather === 'overcast' ? 0.24 : 0.42;
     } else if (preset === 'sunset') {
-      // B091/B092: Warm amber-orange sunset fading through peach to crisp azure zenith (no muddy purple-brown!)
       const phi = THREE.MathUtils.degToRad(90 - 11.5);
       const theta = THREE.MathUtils.degToRad(244);
       sunDirection.setFromSphericalCoords(1, phi, theta).normalize();
@@ -349,9 +364,9 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
       bakeUniforms.uSunsetFactor.value = 1.0;
       bakeUniforms.uNightFactor.value = 0.0;
 
-      displayUniforms.uCloudLitColor.value.setHex(0xffd7a4);
-      displayUniforms.uCloudShadeColor.value.setHex(0xb37f6c);
-      displayUniforms.uCloudCoverage.value = 0.44;
+      displayUniforms.uCloudLitColor.value.setHex(weather === 'rain' ? 0x99796c : 0xffd7a4);
+      displayUniforms.uCloudShadeColor.value.setHex(weather === 'rain' ? 0x4b3e42 : 0xb37f6c);
+      displayUniforms.uCloudCoverage.value = weather === 'rain' ? 0.16 : weather === 'overcast' ? 0.26 : 0.44;
     } else {
       const phi = THREE.MathUtils.degToRad(90 + 18);
       const theta = THREE.MathUtils.degToRad(180);
@@ -367,9 +382,9 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
       bakeUniforms.uSunsetFactor.value = 0.0;
       bakeUniforms.uNightFactor.value = 1.0;
 
-      displayUniforms.uCloudLitColor.value.setHex(0x2e3f60);
-      displayUniforms.uCloudShadeColor.value.setHex(0x0d1526);
-      displayUniforms.uCloudCoverage.value = 0.56;
+      displayUniforms.uCloudLitColor.value.setHex(weather === 'rain' ? 0x263246 : 0x2e3f60);
+      displayUniforms.uCloudShadeColor.value.setHex(0x0b1220);
+      displayUniforms.uCloudCoverage.value = weather === 'rain' ? 0.20 : weather === 'overcast' ? 0.34 : 0.56;
     }
 
     displayUniforms.uSunDir.value.copy(sunDirection);

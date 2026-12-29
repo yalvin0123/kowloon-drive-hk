@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { DEFAULT_VEHICLE_SPEC, type VehicleSpec } from '../data/vehicleSpecs';
 
-export type CameraViewMode = 'chase' | 'hood' | 'bumper' | 'orbit';
+export type CameraViewMode = 'chase' | 'cockpit' | 'hood' | 'street' | 'bumper' | 'orbit';
 
 export interface VehicleManifestEntry {
   id: string;
@@ -65,6 +65,7 @@ export interface HeroVehicleHandle {
     groundClearance?: number,
   ) => void;
   setLightsIntensity: (isNight: boolean, isGolden?: boolean) => void;
+  triggerBackfire: () => void;
   getWheelDebugState: () => WheelDebugState[];
   dispose: () => void;
 }
@@ -134,10 +135,10 @@ function createVolumetricBeamMaterial(): THREE.ShaderMaterial {
   });
 }
 
-function upgradeToClearcoat(oldMat: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
+function upgradeToClearcoat(oldMat: THREE.MeshStandardMaterial, isGtr: boolean, isBus: boolean): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     name: oldMat.name,
-    color: new THREE.Color(0x1e2228),
+    color: isGtr ? new THREE.Color(0x20252d) : oldMat.color.clone(),
     map: oldMat.map,
     normalMap: oldMat.normalMap,
     normalScale: oldMat.normalScale.clone(),
@@ -148,12 +149,13 @@ function upgradeToClearcoat(oldMat: THREE.MeshStandardMaterial): THREE.MeshPhysi
     emissive: oldMat.emissive.clone(),
     emissiveMap: oldMat.emissiveMap,
     emissiveIntensity: oldMat.emissiveIntensity,
-    roughness: 0.24,
-    metalness: 0.30,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 0.90,
-    reflectivity: 0.85,
+    roughness: isBus ? 0.30 : 0.20,
+    metalness: isGtr ? 0.38 : isBus ? 0.14 : 0.28,
+    clearcoat: isBus ? 0.72 : 1.0,
+    clearcoatRoughness: isBus ? 0.12 : 0.045,
+    envMapIntensity: isBus ? 0.85 : 1.18,
+    reflectivity: 0.92,
+    ior: 1.52,
     transmission: 0,
   });
 }
@@ -311,6 +313,12 @@ export async function loadPlayableVehicle(
   const chaseFb = isBus
     ? new THREE.Vector3(0, dims.height + 1.4, halfL + 8.0)
     : new THREE.Vector3(0, Math.max(1.85, dims.height * 1.28), Math.max(5.65, halfL + 3.4));
+  const cockpitFb = isBus
+    ? new THREE.Vector3(0.58, 2.15, -(halfL - 1.35))
+    : new THREE.Vector3(0.38, Math.max(1.16, dims.height * 0.78), 0.14);
+  const streetFb = isBus
+    ? new THREE.Vector3(0.0, 2.55, -(halfL - 0.65))
+    : new THREE.Vector3(0.0, Math.max(1.36, dims.height * 0.92), -(halfL * 0.14));
   const bumperFb = new THREE.Vector3(0, isBus ? 1.15 : 0.78, -(halfL + 0.08));
   const hoodFb = new THREE.Vector3(0, isBus ? dims.height * 0.78 : Math.max(1.28, dims.height * 0.85), -(halfL * 0.30));
   const orbitFb = new THREE.Vector3(0, isBus ? dims.height * 0.52 : Math.max(0.92, dims.height * 0.55), 0);
@@ -322,7 +330,9 @@ export async function loadPlayableVehicle(
   hoodRaw.y = Math.max(hoodRaw.y, isBus ? 2.2 : 1.24);
   const anchors: Record<CameraViewMode, THREE.Vector3> = {
     chase: getAnchor('Cam_Chase', 'chase', chaseFb),
+    cockpit: cockpitFb,
     hood: hoodRaw,
+    street: streetFb,
     bumper: bumperRaw,
     orbit: getAnchor('Cam_Orbit', 'orbit', orbitFb),
   };
@@ -421,19 +431,19 @@ export async function loadPlayableVehicle(
         m.emissive.setHex(0xffe9b0);
         m.emissiveIntensity = 0.6;
         roofSignMats.push(m);
-      } else if (mn.includes('mat_veh_glass') || mn.includes('windows')) {
-        if (!isGtr) m.color.setHex(0x161d24);
+      } else if (mn.includes('mat_veh_glass') || mn.includes('windows') || mn.includes('glass')) {
+        if (!isGtr) m.color.setHex(0x121922);
         m.transparent = true;
         m.opacity = isGtr ? 0.44 : 0.56;
-        m.roughness = 0.06;
-        m.metalness = 0.15;
-        m.envMapIntensity = 1.15;
+        m.roughness = 0.04;
+        m.metalness = 0.22;
+        m.envMapIntensity = 1.45;
       } else if (isGtr && mn.includes('red') && !mn.includes('lightbar')) {
         m.color.setHex(0x980812);
         m.emissive.setHex(0x000000);
         m.emissiveIntensity = 0.0;
-        m.roughness = 0.28;
-        m.metalness = 0.24;
+        m.roughness = 0.24;
+        m.metalness = 0.28;
       } else if (isGtr && mn.includes('orange_glass')) {
         m.color.setHex(0x521f04);
         m.emissive.setHex(0x000000);
@@ -453,22 +463,36 @@ export async function loadPlayableVehicle(
         m.envMapIntensity = 0.22;
       } else if (isGtr && mn.includes('grille')) {
         m.color.setHex(0x1a1d22);
-        m.roughness = 0.42;
-        m.metalness = 0.45;
-        m.envMapIntensity = 0.55;
+        m.roughness = 0.36;
+        m.metalness = 0.55;
+        m.envMapIntensity = 0.72;
       } else if (isGtr && mn.includes('swatches')) {
         m.color.setHex(0x980812);
         m.emissiveIntensity = 0.0;
-        m.roughness = 0.30;
-        m.metalness = 0.22;
-      } else if (mn.includes('tire')) {
-        m.roughness = 0.88;
+        m.roughness = 0.28;
+        m.metalness = 0.25;
+      } else if (mn.includes('tire') || mn.includes('tyre') || mn.includes('rubber')) {
+        m.roughness = 0.86;
         m.metalness = 0.02;
         if (isGtr) m.color.setHex(0x111214);
-      } else if (isGtr && (mn.includes('livery') || mn.includes('chassis'))) {
+      } else if (mn.includes('rim') || mn.includes('chrome') || mn.includes('alloy') || mn.includes('metal') || mn.includes('exhaust')) {
+        m.roughness = Math.min(m.roughness, 0.22);
+        m.metalness = Math.max(m.metalness, 0.82);
+        m.envMapIntensity = 1.35;
+      } else if (
+        mn.includes('livery') ||
+        mn.includes('chassis') ||
+        mn.includes('body') ||
+        mn.includes('paint') ||
+        mn.includes('carpaint') ||
+        mn.includes('shell') ||
+        mn.includes('ext') ||
+        mnCheck.includes('body') ||
+        mnCheck.includes('chassis')
+      ) {
         let phys = upgradedMap.get(m);
         if (!phys) {
-          phys = upgradeToClearcoat(m);
+          phys = upgradeToClearcoat(m, isGtr, isBus);
           upgradedMap.set(m, phys);
         }
         nextList[idx] = phys;
@@ -481,17 +505,18 @@ export async function loadPlayableVehicle(
     }
   });
 
-  // Dynamic radial contact shadow scaled to vehicle footprint
+  // Dynamic dual-stop realistic ambient occlusion contact shadow scaled to vehicle footprint
   const sc = document.createElement('canvas');
-  sc.width = 128;
-  sc.height = 128;
+  sc.width = 256;
+  sc.height = 256;
   const sctx = sc.getContext('2d')!;
-  const grad = sctx.createRadialGradient(64, 64, 14, 64, 64, 62);
-  grad.addColorStop(0.0, 'rgba(0,0,0,0.82)');
-  grad.addColorStop(0.55, 'rgba(0,0,0,0.44)');
+  const grad = sctx.createRadialGradient(128, 128, 22, 128, 128, 122);
+  grad.addColorStop(0.0, 'rgba(0,0,0,0.92)');
+  grad.addColorStop(0.42, 'rgba(0,0,0,0.68)');
+  grad.addColorStop(0.74, 'rgba(0,0,0,0.24)');
   grad.addColorStop(1.0, 'rgba(0,0,0,0.0)');
   sctx.fillStyle = grad;
-  sctx.fillRect(0, 0, 128, 128);
+  sctx.fillRect(0, 0, 256, 256);
   const shadowTex = new THREE.CanvasTexture(sc);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
@@ -631,9 +656,36 @@ export async function loadPlayableVehicle(
     root.add(patrolLightL, patrolLightR, redFlare, blueFlare);
   }
 
+  // Twin titanium exhaust backfire flame cones on turbo sports cars (GT-R R35!)
+  let flameL: THREE.Mesh | null = null;
+  let flameR: THREE.Mesh | null = null;
+  let flameMat: THREE.MeshBasicMaterial | null = null;
+  let backfireTimer = 0;
+  if (spec.hasTurbo && !isBus) {
+    const flameGeo = new THREE.ConeGeometry(0.11, 0.58, 10, 1, true);
+    flameGeo.rotateX(Math.PI / 2);
+    flameGeo.translate(0, 0, 0.29);
+    flameMat = new THREE.MeshBasicMaterial({
+      color: 0xff8830,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    flameL = new THREE.Mesh(flameGeo, flameMat);
+    flameL.position.set(-0.56, 0.30, halfL + 0.02);
+    flameL.visible = false;
+    flameR = new THREE.Mesh(flameGeo, flameMat);
+    flameR.position.set(0.56, 0.30, halfL + 0.02);
+    flameR.visible = false;
+    root.add(flameL, flameR);
+  }
+
   let nightBoost = 0.7;
   let showCones = false;
   let isDayMode = true;
+  let lastSimTime = 0;
 
   return {
     vehicleId: entry.id,
@@ -649,6 +701,11 @@ export async function loadPlayableVehicle(
       nightBoost = isNight ? 2.1 : isGolden ? 1.25 : 0.7;
       showCones = isNight || isGolden;
       isDayMode = !isNight && !isGolden;
+    },
+    triggerBackfire() {
+      if (flameL && flameR) {
+        backfireTimer = 0.16;
+      }
     },
     getWheelDebugState() {
       return wheels
@@ -675,6 +732,9 @@ export async function loadPlayableVehicle(
       if (blueFlareMat?.map) blueFlareMat.map.dispose();
     },
     update(pos, quat, steerAngle, wheelSpinRad, suspOffsetY, lights, simTime, camMode = 'chase', groundClearance = 0) {
+      const dt = Math.max(0.001, Math.min(0.05, simTime - lastSimTime));
+      lastSimTime = simTime;
+
       root.position.copy(pos);
       root.quaternion.copy(quat);
 
@@ -703,7 +763,25 @@ export async function loadPlayableVehicle(
 
       const airLift = Math.max(0, groundClearance);
       shadowPlane.position.y = 0.025 + avgSusp - Math.min(0.4, airLift);
-      shadowMat.opacity = Math.max(0.0, Math.min(0.84, 0.84 - airLift * 0.8));
+      shadowMat.opacity = Math.max(0.0, Math.min(0.88, 0.88 - airLift * 0.8));
+
+      // Exhaust backfire shift plasma flame animation
+      if (flameL && flameR && flameMat) {
+        if (backfireTimer > 0) {
+          backfireTimer = Math.max(0, backfireTimer - dt);
+          const f = backfireTimer / 0.16;
+          flameL.visible = true;
+          flameR.visible = true;
+          flameMat.opacity = f * 0.95;
+          flameMat.color.setHex(f > 0.55 ? 0x80d4ff : 0xff7b1c);
+          const lenScale = 0.65 + f * 0.85 + Math.sin(simTime * 90) * 0.18;
+          flameL.scale.set(1, 1, lenScale);
+          flameR.scale.set(1, 1, lenScale * 0.94);
+        } else {
+          flameL.visible = false;
+          flameR.visible = false;
+        }
+      }
 
       // Front headlights + volumetric cones + glare sprites
       const hEmit = lights.headlights ? (isDayMode ? 2.4 : 3.8 * nightBoost) : 0.14;
@@ -711,16 +789,17 @@ export async function loadPlayableVehicle(
         m.emissive.setHex(0xeaf4ff);
         m.emissiveIntensity = hEmit;
       }
-      const spotInt = lights.headlights && !isDayMode ? (isBus ? 82 : 64) * nightBoost : 0;
+      const spotInt = lights.headlights && !isDayMode ? (isBus ? 86 : 70) * nightBoost : 0;
       spotL.intensity = spotInt;
       spotR.intensity = spotInt;
 
       const coneTarget = lights.headlights && showCones ? (nightBoost > 1.6 ? 0.13 : 0.065) : 0.0;
       beamMat.uniforms.uOpacity.value = coneTarget;
-      beamL.visible = coneTarget > 0.001 && camMode !== 'bumper';
+      const hideInteriorBeams = camMode === 'bumper' || camMode === 'cockpit' || camMode === 'street';
+      beamL.visible = coneTarget > 0.001 && !hideInteriorBeams;
       beamR.visible = beamL.visible;
       headFlareMat.opacity = lights.headlights ? (isDayMode ? 0.18 : Math.min(0.75, 0.30 * nightBoost)) : 0.0;
-      headFlareL.visible = headFlareMat.opacity > 0.01;
+      headFlareL.visible = headFlareMat.opacity > 0.01 && !hideInteriorBeams;
       headFlareR.visible = headFlareL.visible;
 
       // Iconic HK Taxi roof sign / Bus LED route display
@@ -778,7 +857,7 @@ export async function loadPlayableVehicle(
 
       // Patrol bar strobes
       if (hasPatrol && patrolLightL && patrolLightR && redFlare && blueFlare && redFlareMat && blueFlareMat) {
-        const inFrontCam = camMode === 'hood' || camMode === 'bumper';
+        const inFrontCam = camMode === 'hood' || camMode === 'bumper' || camMode === 'cockpit' || camMode === 'street';
         if (lights.patrolBar) {
           const phase = Math.floor(simTime * 6.5) % 2 === 0;
           const redOn = phase;

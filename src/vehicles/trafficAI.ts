@@ -451,7 +451,8 @@ export class TrafficAI {
 
     // HARD BAN: never spawn inside active camera sightline frustum
     if (frustum) {
-      this.tmpSphere.set(new THREE.Vector3(ag.x, ag.y + cfg.halfH, ag.z), cfg.halfL + 3.0);
+      this.tmpSphere.center.set(ag.x, ag.y + cfg.halfH, ag.z);
+      this.tmpSphere.radius = cfg.halfL + 3.0;
       if (frustum.intersectsSphere(this.tmpSphere)) return false;
     }
 

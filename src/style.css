@@ -181,14 +181,14 @@ html, body {
 .fleet-badge.live { background: rgba(16,185,129,0.28); border-color: #34d399; color: #a7f3d0; }
 .fleet-badge.m2 { background: rgba(100,116,139,0.26); border-color: rgba(148,163,184,0.38); color: #cbd5e1; }
 
-.settings-drawer { width: 320px; }
+.settings-drawer { width: 356px; }
 .drawer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
 .drawer-row label { white-space: nowrap; flex-shrink: 0; }
 .seg { display: inline-flex; gap: 2px; background: rgba(255,255,255,0.08); padding: 2px; border-radius: 7px; flex-shrink: 0; }
 .seg-btn {
   appearance: none; border: none; background: transparent; color: #cbd5e1;
-  font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 5px; cursor: pointer;
-  white-space: nowrap;
+  font-size: 10.5px; font-weight: 700; padding: 4px 7px; border-radius: 5px; cursor: pointer;
+  white-space: nowrap; transition: background 0.14s, color 0.14s;
 }
 .seg-btn.active { background: #f8fafc; color: #0f172a; }
 .toggle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
@@ -199,6 +199,36 @@ html, body {
 .tog-btn.active { background: rgba(14,165,233,0.32); border-color: #38bdf8; color: #fff; }
 .telemetry-line { font-size: 11px; font-variant-numeric: tabular-nums; color: #93c5fd; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 6px; }
 .keys-mini { font-size: 10px; color: rgba(148,163,184,0.85); }
+
+/* REAL HK STREET-VIEW / DASHCAM OVERLAY */
+.street-cam-overlay {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 18;
+  display: none; pointer-events: none;
+  padding: 6px 14px; border-radius: 8px;
+  background: rgba(6, 10, 18, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; color: #e2e8f0;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+.street-cam-overlay.show { display: block; }
+.dashcam-top { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+.dashcam-rec { display: inline-flex; align-items: center; gap: 6px; color: #f87171; }
+.rec-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #ef4444;
+  box-shadow: 0 0 8px #ef4444; animation: pulseRed 0.9s infinite alternate;
+}
+
+/* PURE PHOTO / STREET-VIEW MODE (Key V) */
+body.hud-hidden .hud-top,
+body.hud-hidden .hud-bottom,
+body.hud-hidden .drawer,
+body.hud-hidden .wrong-way-banner {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.hud-top, .hud-bottom { transition: opacity 0.25s ease; }
 
 /* BOTTOM HUD */
 .hud-bottom {

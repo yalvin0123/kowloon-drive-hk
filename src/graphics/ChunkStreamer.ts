@@ -6,6 +6,13 @@ import type { DistrictMeta } from '../physics/SpatialRoadTracker';
 import type { LightPreset } from '../types';
 import { createWaterShaderMaterial, type WaterShaderHandle } from './WaterShader';
 import { getHkSignalPhase, hashChunkId } from '../vehicles/trafficAI';
+import {
+  createWorldSurfaceUniforms,
+  upgradeBuildingMaterial,
+  upgradeConcreteMaterial,
+  upgradeRoadMaterial,
+  type WorldSurfaceUniforms,
+} from './RoadShaderUpgrade';
 
 const ORIGIN_LAT = 22.315;
 const ORIGIN_LON = 114.165;
@@ -104,6 +111,7 @@ export class ChunkStreamer {
   private waterHandle: WaterShaderHandle | null = null;
   private waterMesh: THREE.Mesh | null = null;
   private tunnelCorridors: [THREE.Vector2, THREE.Vector2, THREE.Vector2, THREE.Vector2, THREE.Vector2 | undefined] | null = null;
+  private readonly surfaceUniforms: WorldSurfaceUniforms = createWorldSurfaceUniforms();
 
   constructor(
     private scene: THREE.Scene,
@@ -135,7 +143,7 @@ export class ChunkStreamer {
   }
 
   public setMaxAnisotropy(anisotropy: number): void {
-    this.maxAnisotropy = Math.max(1, Math.min(8, Math.floor(anisotropy)));
+    this.maxAnisotropy = Math.max(1, Math.min(16, Math.floor(anisotropy)));
   }
 
   public setQuality(q: StreamQuality): void {
@@ -158,6 +166,8 @@ export class ChunkStreamer {
 
   public setLightingPreset(preset: LightPreset): void {
     this.lightPreset = preset;
+    this.surfaceUniforms.uNightFactor.value = preset === 'night' ? 1.0 : 0.0;
+    this.surfaceUniforms.uSunsetFactor.value = preset === 'sunset' ? 1.0 : 0.0;
     this.waterHandle?.applyPreset(preset);
 
     for (const m of this.globalBuildingMats) {
@@ -270,7 +280,7 @@ export class ChunkStreamer {
     this.waterHandle?.setTunnelCorridors(whcA, whcB, chtA, chtB, whcC);
   }
 
-  /** Updates animated Victoria Harbour water, 4-phase HK traffic signals & bridge aviation beacons. */
+  /** Updates animated Victoria Harbour water, world wet/micro-asphalt uniforms, 4-phase HK traffic signals & bridge aviation beacons. */
   public updateVisuals(
     simTime: number,
     cameraPos: THREE.Vector3,
@@ -278,10 +288,16 @@ export class ChunkStreamer {
     fogColor: THREE.Color,
     fogDensity: number,
     inTunnel = false,
+    wetness = 0.06,
+    rainIntensity = 0.0,
   ): void {
+    this.surfaceUniforms.uTime.value = simTime;
+    this.surfaceUniforms.uWetness.value = wetness;
+    this.surfaceUniforms.uRainIntensity.value = rainIntensity;
+
     // 1. Water shader uniforms (B039 / B083)
     if (this.waterHandle && this.waterMesh) {
-      this.waterHandle.update(simTime, cameraPos, sunDir, fogColor, fogDensity, inTunnel);
+      this.waterHandle.update(simTime, cameraPos, sunDir, fogColor, fogDensity, inTunnel, rainIntensity);
     }
 
     // 2. B035/B168: Single-active-phase HK traffic signals (Green -> Amber -> Red -> Red+Amber -> Green)
@@ -446,17 +462,23 @@ export class ChunkStreamer {
           beaconMats.push(m);
         } else if (nm.includes('Roads_') || matName.includes('asphalt')) {
           const isExpress = matName.includes('expressway') || nm.includes('Expressway') || nm.includes('Bridge');
+          if (m.map) {
+            m.map.anisotropy = this.maxAnisotropy;
+          }
           if (m.normalMap) {
-            m.normalScale.set(0.22, 0.22);
+            m.normalMap.anisotropy = Math.min(8, this.maxAnisotropy);
+            m.normalScale.set(0.32, 0.32);
           }
           if (isExpress) {
-            m.metalness = 0.04;
+            m.metalness = 0.05;
+            m.envMapIntensity = 0.42;
             expresswayMats.push(m);
           } else {
-            m.roughness = 0.92;
-            m.metalness = 0.0;
-            m.envMapIntensity = 0.24;
+            m.roughness = 0.88;
+            m.metalness = 0.02;
+            m.envMapIntensity = 0.36;
           }
+          upgradeRoadMaterial(m, isExpress, this.surfaceUniforms);
         } else if (
           nm.includes('Kerbs_') ||
           nm.includes('Sidewalks_') ||
@@ -469,11 +491,15 @@ export class ChunkStreamer {
           matName.includes('parapet') ||
           matName.includes('kerb')
         ) {
+          if (m.map) {
+            m.map.anisotropy = this.maxAnisotropy;
+          }
           if (m.normalMap) {
-            m.normalScale.set(0.28, 0.28);
+            m.normalScale.set(0.34, 0.34);
           }
           m.roughness = Math.max(m.roughness, 0.78);
-          m.envMapIntensity = 0.26;
+          m.envMapIntensity = 0.32;
+          upgradeConcreteMaterial(m, this.surfaceUniforms);
         } else if (m.normalMap) {
           m.normalScale.set(0.28, 0.28);
         }
@@ -681,9 +707,10 @@ export class ChunkStreamer {
             // FrontSide culling on closed building prisms (prevents Z-fighting & saves fillrate)
             mat.side = THREE.FrontSide;
             if (mat.normalMap) {
-              const ns = isGlass ? 0.14 : isPhotographic ? 0.28 : 0.42;
+              const ns = isGlass ? 0.16 : isPhotographic ? 0.30 : 0.44;
               mat.normalScale.set(ns, ns);
             }
+            upgradeBuildingMaterial(mat, isGlass, this.surfaceUniforms);
 
             buildingMats.push(mat);
           }

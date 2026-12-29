@@ -90,10 +90,19 @@
     <div id="teleportGrid" class="tp-grid"></div>
   </aside>
 
+  <!-- Authentic Hong Kong Street-View Dashcam Overlay (visible only in Street cam) -->
+  <div id="streetCamOverlay" class="street-cam-overlay">
+    <div class="dashcam-top">
+      <span class="dashcam-rec"><i class="rec-dot"></i>REC · 4K 60FPS</span>
+      <span id="dashcamGps">22.3382°N 114.1344°E</span>
+      <span id="dashcamMeta">HK LHT · 0 KM/H</span>
+    </div>
+  </div>
+
   <!-- Collapsible Settings & Telemetry Drawer -->
   <aside id="settingsDrawer" class="glass drawer settings-drawer">
     <div class="drawer-row">
-      <label>Time of Day</label>
+      <label>Time (T)</label>
       <div class="seg">
         <button class="seg-btn active" data-light="day">Day</button>
         <button class="seg-btn" data-light="sunset">Golden</button>
@@ -101,11 +110,20 @@
       </div>
     </div>
     <div class="drawer-row">
-      <label>Camera (C)</label>
+      <label>Weather (G)</label>
+      <div class="seg">
+        <button class="seg-btn active" data-weather="clear">Clear</button>
+        <button class="seg-btn" data-weather="overcast">Cloudy</button>
+        <button class="seg-btn" data-weather="rain">HK Rain</button>
+      </div>
+    </div>
+    <div class="drawer-row">
+      <label>View (C)</label>
       <div class="seg">
         <button class="seg-btn active" data-cam="chase">Chase</button>
+        <button class="seg-btn" data-cam="cockpit">Cockpit</button>
         <button class="seg-btn" data-cam="hood">Hood</button>
-        <button class="seg-btn" data-cam="bumper">Bumper</button>
+        <button class="seg-btn" data-cam="street">Street</button>
         <button class="seg-btn" data-cam="orbit">Orbit</button>
       </div>
     </div>
@@ -122,15 +140,18 @@
       <input id="trafficSlider" type="range" min="0" max="60" value="36" />
     </div>
     <div class="toggle-grid">
+      <button class="tog-btn active" id="togPostFx">Cinema FX</button>
+      <button class="tog-btn active" id="togStreetProps">HK Street</button>
+      <button class="tog-btn" id="togAudio">Audio</button>
       <button class="tog-btn active" id="togAbs">ABS</button>
       <button class="tog-btn active" id="togTcs">TCS</button>
       <button class="tog-btn active" id="togAuto">Auto DCT</button>
       <button class="tog-btn" id="togLights">Lights (L)</button>
       <button class="tog-btn" id="togPatrol">Patrol (P)</button>
-      <button class="tog-btn" id="togAudio">Audio</button>
+      <button class="tog-btn" id="togPhoto">Photo (V)</button>
     </div>
     <div id="hudTelemetry" class="telemetry-line">60 FPS · 16.6 ms · 0 dc · 0 chunks</div>
-    <div class="keys-mini">WASD/Arrows Drive · Space Handbrake · C Cam · N Map · M/Q/E Gear · R Reset</div>
+    <div class="keys-mini">WASD Drive · Space Drift · C View · T Time · G Weather · V Photo · N Map · 1–7 Fleet</div>
   </aside>
 
   <!-- BOTTOM HUD: Rotating High-Density Minimap + Forza/ETS2 Speed Cluster -->
