@@ -22,6 +22,7 @@ import { RaycastVehicle, pollGamepadControls } from './physics/RaycastVehicle';
 import { SpatialRoadTracker, type RoadNetworkData } from './physics/SpatialRoadTracker';
 import { EngineAudio } from './audio/EngineAudio';
 import { DrivingHud, SPAWN_SPOTS, type MinimapData, type SpawnSpot } from './ui/DrivingHud';
+import { createMobileControls } from './ui/MobileControls';
 import { DEFAULT_VEHICLE_SPEC, VEHICLE_SPECS, VEHICLE_SPECS_BY_ID } from './data/vehicleSpecs';
 
 const ORIGIN_LAT = 22.315;
@@ -530,6 +531,28 @@ async function main(): Promise<void> {
     bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
   };
 
+  const mobileControls = createMobileControls({
+    onCycleCamera: () => {
+      const order: CameraViewMode[] = ['chase', 'cockpit', 'hood', 'street', 'orbit'];
+      setCameraMode(order[(order.indexOf(camMode) + 1) % order.length]);
+    },
+    onToggleLights: () => {
+      headlights = !headlights;
+    },
+    onCycleWeather: () => {
+      const wOrder: WeatherMode[] = ['clear', 'overcast', 'rain'];
+      applyWeather(wOrder[(wOrder.indexOf(weatherMode) + 1) % wOrder.length]);
+    },
+    onHorn: () => audio.playHorn(),
+    onReset: () => {
+      roadTracker.resetWrongWay();
+      tireMarks.clear();
+      vehicle.teleport(new THREE.Vector3(lastSpawn.x, lastSpawn.y, lastSpawn.z), lastSpawn.yaw);
+      snapCamNext = true;
+      pendingHudFlush = true;
+    },
+  });
+
   const hud = new DrivingHud(minimapData, roadNet.segments, {
     onTeleportSpot: (sp: SpawnSpot) => {
       const [wx, wz] = llToThree(sp.lat, sp.lon);
@@ -584,6 +607,7 @@ async function main(): Promise<void> {
       return streetPropsEnabled;
     },
     onTogglePhotoMode: () => togglePhotoMode(),
+    onToggleTouchControls: () => mobileControls.toggle(),
   });
   hudRef = hud;
   hud.setManifestEntries(manifestVehicles);
@@ -612,6 +636,8 @@ async function main(): Promise<void> {
       return streetPropsEnabled;
     },
     togglePhotoMode,
+    toggleTouchControls: () => mobileControls.toggle(),
+    setTouchControls: (on: boolean) => mobileControls.setEnabled(on),
     getStats: () => ({
       fps: Math.round(fpsSmooth),
       drawCalls: lastDrawCalls,
@@ -755,7 +781,9 @@ async function main(): Promise<void> {
     simTime += dt;
     fpsSmooth = fpsSmooth * 0.9 + (1 / dt) * 0.1;
 
-    // Poll keyboard + Gamepad API
+    // Poll keyboard + Gamepad API + Mobile Multi-Touch Steering Wheel & Adaptive Pedals
+    mobileControls.update(dt, prevSpeedMs * 3.6);
+    const touchIn = mobileControls.getInput();
     const gp = pollGamepadControls();
     const shiftUpKey = Boolean(keys['KeyE'] || keys['ShiftLeft']);
     const shiftDownKey = Boolean(keys['KeyQ'] || keys['ControlLeft']);
@@ -764,13 +792,19 @@ async function main(): Promise<void> {
     prevShiftUp = shiftUpKey;
     prevShiftDown = shiftDownKey;
 
+    const keySteer = ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
+    const combinedSteer =
+      Math.abs(touchIn.steer) > 0.01
+        ? touchIn.steer
+        : gp && Math.abs(gp.steer ?? 0) > 0.05
+          ? (gp.steer ?? 0)
+          : keySteer;
+
     const input = {
-      throttle: Math.max((keys['KeyW'] || keys['ArrowUp']) ? 1 : 0, gp?.throttle ?? 0),
-      brake: Math.max((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0, gp?.brake ?? 0),
-      steer: gp && Math.abs(gp.steer ?? 0) > 0.05
-        ? (gp.steer ?? 0)
-        : ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0),
-      handbrake: Boolean(keys['Space']) || Boolean(gp?.handbrake),
+      throttle: Math.max((keys['KeyW'] || keys['ArrowUp']) ? 1 : 0, gp?.throttle ?? 0, touchIn.throttle),
+      brake: Math.max((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0, gp?.brake ?? 0, touchIn.brake),
+      steer: combinedSteer,
+      handbrake: Boolean(keys['Space']) || Boolean(gp?.handbrake) || touchIn.handbrake,
       shiftUp: sUpEdge,
       shiftDown: sDnEdge,
     };

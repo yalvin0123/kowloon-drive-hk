@@ -80,6 +80,7 @@ export interface HudCallbacks {
   onTogglePostFx?: () => boolean;
   onToggleStreetProps?: () => boolean;
   onTogglePhotoMode?: () => boolean;
+  onToggleTouchControls?: () => boolean;
 }
 
 const SPEED_SIGN_SRC: Record<number, string> = {
@@ -432,6 +433,7 @@ export class DrivingHud {
     bindToggle('togPostFx', () => this.cb.onTogglePostFx?.() ?? true);
     bindToggle('togStreetProps', () => this.cb.onToggleStreetProps?.() ?? true);
     bindToggle('togPhoto', () => this.cb.onTogglePhotoMode?.() ?? false);
+    bindToggle('togTouch', () => this.cb.onToggleTouchControls?.() ?? false);
   }
 
   /** Syncs segmented buttons when triggered via keyboard shortcuts (KeyT / KeyC / KeyG). */

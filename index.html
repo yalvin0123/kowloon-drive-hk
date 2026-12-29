@@ -142,17 +142,86 @@
     <div class="toggle-grid">
       <button class="tog-btn active" id="togPostFx">Cinema FX</button>
       <button class="tog-btn active" id="togStreetProps">HK Street</button>
-      <button class="tog-btn" id="togAudio">Audio</button>
+      <button class="tog-btn" id="togTouch">Touch UI</button>
       <button class="tog-btn active" id="togAbs">ABS</button>
       <button class="tog-btn active" id="togTcs">TCS</button>
       <button class="tog-btn active" id="togAuto">Auto DCT</button>
       <button class="tog-btn" id="togLights">Lights (L)</button>
       <button class="tog-btn" id="togPatrol">Patrol (P)</button>
+      <button class="tog-btn" id="togAudio">Audio</button>
       <button class="tog-btn" id="togPhoto">Photo (V)</button>
     </div>
     <div id="hudTelemetry" class="telemetry-line">60 FPS · 16.6 ms · 0 dc · 0 chunks</div>
     <div class="keys-mini">WASD Drive · Space Drift · C View · T Time · G Weather · V Photo · N Map · 1–7 Fleet</div>
   </aside>
+
+  <!-- MOBILE / TOUCH CONTROLS: Rotatable Sport Steering Wheel + Adaptive Analog Gas & Brake Pedals -->
+  <div id="mobileControls" class="mobile-controls" aria-label="Mobile Driving Controls">
+    <!-- Left Zone: Quick Action Pills + Sport Steering Wheel -->
+    <div class="mc-left">
+      <div class="mc-quick-row">
+        <button type="button" class="mc-mini-btn" id="mcBtnCam">CAM</button>
+        <button type="button" class="mc-mini-btn" id="mcBtnLights">HL</button>
+        <button type="button" class="mc-mini-btn" id="mcBtnWeather">RAIN</button>
+        <button type="button" class="mc-mini-btn" id="mcBtnHorn">HORN</button>
+        <button type="button" class="mc-mini-btn" id="mcBtnReset">RST</button>
+      </div>
+      <div id="mcWheelWrap" class="mc-wheel-wrap">
+        <svg class="mc-wheel-ring" viewBox="0 0 160 160" aria-hidden="true">
+          <circle cx="80" cy="80" r="74" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="4" />
+          <path id="mcWheelArc" d="" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
+        </svg>
+        <div id="mcWheelGraphic" class="mc-wheel-graphic">
+          <svg viewBox="0 0 160 160" aria-hidden="true">
+            <defs>
+              <linearGradient id="mcRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#334155" />
+                <stop offset="50%" stop-color="#0f172a" />
+                <stop offset="100%" stop-color="#1e293b" />
+              </linearGradient>
+              <linearGradient id="mcSpokeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#cbd5e1" />
+                <stop offset="100%" stop-color="#475569" />
+              </linearGradient>
+            </defs>
+            <!-- Outer ergonomic leather rim -->
+            <circle cx="80" cy="80" r="60" fill="none" stroke="url(#mcRimGrad)" stroke-width="15" />
+            <circle cx="80" cy="80" r="60" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" />
+            <!-- Motorsport red 12-o'clock top dead center marker -->
+            <path d="M 73 20 A 60 60 0 0 1 87 20" fill="none" stroke="#ef4444" stroke-width="15" stroke-linecap="butt" />
+            <!-- 3 metallic sport spokes -->
+            <path d="M 24 76 L 62 76 L 62 88 L 24 86 Z" fill="url(#mcSpokeGrad)" />
+            <path d="M 136 76 L 98 76 L 98 88 L 136 86 Z" fill="url(#mcSpokeGrad)" />
+            <path d="M 73 96 L 87 96 L 85 138 L 75 138 Z" fill="url(#mcSpokeGrad)" />
+            <!-- Center carbon hub & GT badge -->
+            <circle cx="80" cy="82" r="22" fill="#0b1120" stroke="#64748b" stroke-width="2.5" />
+            <circle cx="80" cy="82" r="10" fill="#dc2626" />
+            <text x="80" y="85.5" text-anchor="middle" fill="#ffffff" font-size="8.5" font-weight="900" font-family="sans-serif">HK</text>
+          </svg>
+        </div>
+        <span id="mcWheelDeg" class="mc-wheel-deg">0°</span>
+      </div>
+    </div>
+
+    <!-- Right Zone: Handbrake Drift + Adaptive Analog Brake & Gas Pedals -->
+    <div class="mc-right">
+      <button type="button" id="mcDriftBtn" class="mc-drift-btn">DRIFT / HANDBRAKE</button>
+      <div class="mc-pedals-row">
+        <div id="mcBrakePedal" class="mc-pedal mc-pedal-brake">
+          <div class="mc-pedal-track"><div id="mcBrakeFill" class="mc-pedal-fill brake"></div></div>
+          <span class="mc-pedal-label">BRAKE</span>
+          <span class="mc-pedal-sub">SLIDE / REV</span>
+          <span id="mcBrakeVal" class="mc-pedal-val">0%</span>
+        </div>
+        <div id="mcGasPedal" class="mc-pedal mc-pedal-gas">
+          <div class="mc-pedal-track"><div id="mcGasFill" class="mc-pedal-fill gas"></div></div>
+          <span class="mc-pedal-label">GAS</span>
+          <span class="mc-pedal-sub">ADAPTIVE</span>
+          <span id="mcGasVal" class="mc-pedal-val">0%</span>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- BOTTOM HUD: Rotating High-Density Minimap + Forza/ETS2 Speed Cluster -->
   <footer class="hud-bottom">
