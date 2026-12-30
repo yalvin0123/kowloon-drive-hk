@@ -47,6 +47,8 @@ function llToWorld(lat: number, lon: number): [number, number] {
 // Audited all 14 spots against rebuilt road_network.json (21,151 segments, L0 subsea bores to -16.00m)
 export const SPAWN_SPOTS: SpawnSpot[] = [
   { id: 'mei_foo',        label: 'Mei Foo (R5)',           labelZh: '美孚 (Exits 9/9A)', lat: 22.338159, lon: 114.134421, y: 10.91, yawDeg: -107.3, m1: true },
+  { id: 'mei_foo_bus',    label: 'Mei Foo Bus Terminus',   labelZh: '美孚巴士總站 · 美荔道', lat: 22.33716,  lon: 114.14068,  y: 4.8,   yawDeg: 10.0,   m1: true },
+  { id: 'mei_foo_truss',  label: 'Mei Foo Truss Bridge',   labelZh: '美孚天橋 · 長沙灣道',   lat: 22.33722,  lon: 114.14098,  y: 4.7,   yawDeg: -72.0 },
   { id: 'west_kowloon',   label: 'West Kowloon (R3)',      labelZh: '西九龍 (ICC/R3)',   lat: 22.316164, lon: 114.16058,  y: 12.49, yawDeg: -158.5, m1: true },
   { id: 'whc',            label: 'WHC Tunnel (R3)',        labelZh: '西隧入口',          lat: 22.303452, lon: 114.158675, y: 5.99,  yawDeg: 146.6,  m1: true },
   { id: 'lai_chi_kok',    label: 'Lai Chi Kok Rd',         labelZh: '荔枝角',     lat: 22.33654,  lon: 114.14124,  y: 4.63 },

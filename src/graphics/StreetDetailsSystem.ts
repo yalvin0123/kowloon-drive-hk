@@ -20,7 +20,6 @@ const NEON_DISTRICTS = new Set([
   'lai_chi_kok',
   'sai_ying_pun',
   'sheung_wan',
-  'mei_foo',
 ]);
 
 interface NeonDef {

@@ -15,6 +15,7 @@ import { createRoadParticleSystem } from './graphics/RoadParticles';
 import { createCinematicPostPass, type WeatherMode } from './graphics/PostProcessing';
 import { createWeatherSystem } from './graphics/WeatherSystem';
 import { createStreetDetailsSystem, type StreetDetailsHandle } from './graphics/StreetDetailsSystem';
+import { createMeiFooStreetView, type MeiFooStreetViewHandle } from './graphics/MeiFooStreetView';
 import { createCockpitView } from './graphics/CockpitView';
 import { createTireMarksSystem } from './graphics/TireMarks';
 import { RapierWorld } from './physics/RapierWorld';
@@ -226,6 +227,7 @@ async function main(): Promise<void> {
   let presetBounceIntensity = 0;
   let streamerRef: ChunkStreamer | null = null;
   let streetDetailsRef: StreetDetailsHandle | null = null;
+  let meiFooRef: MeiFooStreetViewHandle | null = null;
   let vehicleRef: RaycastVehicle | null = null;
   let hudRef: DrivingHud | null = null;
 
@@ -288,6 +290,7 @@ async function main(): Promise<void> {
     if (vehicleRef) vehicleRef.wetRoad = isRain;
     streamerRef?.setLightingPreset(preset);
     streetDetailsRef?.setLightingPreset(preset);
+    meiFooRef?.setLightingPreset(preset);
     hero.setLightsIntensity(preset === 'night', preset === 'sunset');
     hudRef?.syncModeButtons(preset, camMode, weather);
   };
@@ -344,6 +347,10 @@ async function main(): Promise<void> {
   streetDetailsRef = streetDetails;
   scene.add(streetDetails.group);
 
+  const meiFooStreetView = createMeiFooStreetView(roadNet);
+  meiFooRef = meiFooStreetView;
+  scene.add(meiFooStreetView.group);
+
   setLoadingProgress(74, 'Streaming Victoria Harbour backdrop & Mei Foo corridor...');
   const streamer = new ChunkStreamer(scene, rapier, roadNet.districts);
   streamer.setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
@@ -372,6 +379,7 @@ async function main(): Promise<void> {
     roadTracker.snapToNearestRoad(sx0, sz0, sy0, syaw0) ?? { x: sx0, y: sy0 ?? 12.6, z: sz0, yaw: 0 };
   await streamer.ensureLoadedAt(snapped0.x, snapped0.z);
   streetDetails.update(snapped0.x, snapped0.z, 0);
+  meiFooStreetView.update(snapped0.x, snapped0.z);
 
   let vehicle = new RaycastVehicle(
     rapier,
@@ -511,6 +519,7 @@ async function main(): Promise<void> {
     tireMarks.clear();
     vehicle.teleport(new THREE.Vector3(tx, ty, tz), tyaw);
     streetDetails.update(tx, tz, simTime);
+    meiFooStreetView.update(tx, tz);
     traffic.respawnAround(tx, tz, tyaw, camera, ty);
     lastSpawn = { x: tx, y: ty, z: tz, yaw: tyaw };
     // Reset orbit angles & preserve cockpit/street if user chose them, otherwise chase
@@ -853,6 +862,7 @@ async function main(): Promise<void> {
     // Update streaming chunks, real HK street-view props, AI traffic, skid marks, particles & audio
     streamer.update(dt, tel.position.x, tel.position.z);
     streetDetails.update(tel.position.x, tel.position.z, simTime);
+    meiFooStreetView.update(tel.position.x, tel.position.z);
     traffic.update(
       dt,
       tel.position.x,

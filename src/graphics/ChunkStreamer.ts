@@ -529,6 +529,22 @@ export class ChunkStreamer {
         const streetlampGlowMats: THREE.MeshStandardMaterial[] = [];
         const expresswayMats: THREE.MeshStandardMaterial[] = [];
         this.styleRoadScene(vis.scene, streetlampGlowMats, [], [], expresswayMats);
+        // Authentic Mei Foo Street View tint: forest-green painted steel viaduct parapets & barriers
+        vis.scene.traverse((o) => {
+          if (!(o as THREE.Mesh).isMesh) return;
+          const mesh = o as THREE.Mesh;
+          const low = mesh.name.toLowerCase();
+          if (low.includes('barrier') || low.includes('parapet')) {
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const m of mats) {
+              if (m instanceof THREE.MeshStandardMaterial) {
+                m.color.setHex(0x3a6b4c);
+                m.roughness = 0.52;
+                m.metalness = 0.34;
+              }
+            }
+          }
+        });
         group.add(vis.scene);
         if (col) {
           this.rapierWorld.mountChunkColliders(MEI_FOO_HERO_ID, col.scene);
