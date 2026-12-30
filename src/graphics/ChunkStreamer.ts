@@ -154,10 +154,23 @@ export class ChunkStreamer {
     for (const rec of this.loaded.values()) {
       rec.group.traverse((o) => {
         if (!(o as THREE.Mesh).isMesh) return;
-        // Keep shadow budget lean (<= 150 total draw calls): Hero GT-R casts crisp directional shadow onto receiving roads
-        o.castShadow = false;
+        // Selective Shadow Mapping: overhead HK highway gantries cast crisp shadows across asphalt on High quality
+        o.castShadow = q === 'high' && o.name.includes('Gantry');
       });
     }
+  }
+
+  /** Feeds the real-time mirrored Planar Reflection RT & projection matrix into all active road shaders. */
+  public setPlanarReflection(
+    tex: THREE.Texture,
+    matrix: THREE.Matrix4,
+    strength: number,
+    planeY: number,
+  ): void {
+    this.surfaceUniforms.uPlanarReflTex.value = tex;
+    this.surfaceUniforms.uPlanarReflMatrix.value.copy(matrix);
+    this.surfaceUniforms.uPlanarReflStrength.value = strength;
+    this.surfaceUniforms.uPlanarReflPlaneY.value = planeY;
   }
 
   public setNightMode(night: boolean): void {
@@ -200,14 +213,14 @@ export class ChunkStreamer {
   private applyBuildingEmissive(mat: THREE.MeshStandardMaterial, preset: LightPreset): void {
     const lowName = (mat.name || '').toLowerCase();
     const isGlass = lowName.includes('glass') || lowName.includes('curtain') || lowName.includes('icc');
-    // Window-only emissiveMap scaling with warm HK residential/office tint at Sunset & Night!
+    // Window-only emissiveMap scaling with warm HK residential/office HDR glow at Sunset & Night!
     if (mat.emissiveMap) {
       if (preset === 'night') {
         mat.emissive.setHex(isGlass ? 0xdbeeff : 0xffd699);
-        mat.emissiveIntensity = isGlass ? 0.88 : 0.72;
+        mat.emissiveIntensity = isGlass ? 1.08 : 0.88;
       } else if (preset === 'sunset') {
         mat.emissive.setHex(0xffc98a);
-        mat.emissiveIntensity = isGlass ? 0.24 : 0.18;
+        mat.emissiveIntensity = isGlass ? 0.30 : 0.22;
       } else {
         mat.emissive.setHex(0x000000);
         mat.emissiveIntensity = 0.0;
@@ -215,7 +228,7 @@ export class ChunkStreamer {
     } else {
       if (preset === 'night') {
         mat.emissive.setHex(0x191510);
-        mat.emissiveIntensity = 0.10;
+        mat.emissiveIntensity = 0.12;
       } else {
         mat.emissive.setHex(0x000000);
         mat.emissiveIntensity = 0.0;
@@ -740,7 +753,7 @@ export class ChunkStreamer {
           const mesh = o as THREE.Mesh;
           const nm = mesh.name;
           if (nm.includes('Gantry')) {
-            mesh.castShadow = false;
+            mesh.castShadow = this.quality === 'high';
           }
           const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           for (const mat of list) {

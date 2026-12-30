@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { JunctionData, RoadNetworkData, RoadSegmentData } from '../physics/SpatialRoadTracker';
 import type { LightPreset } from '../types';
+import { getProceduralPbrPack } from './PbrTextures';
 
 export interface StreetDetailsHandle {
   group: THREE.Group;
@@ -257,25 +258,34 @@ function createHkGuardrailGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds a multi-lobe organic subtropical Hong Kong street tree canopy (1 draw call via InstancedMesh).
+ * Builds an Alpha-Mapped Crossed Multi-Plane Leaf-Cluster Foliage Crown (10 angled cards, 1 instanced draw call).
+ * Combined with leafClusterAlbedo + leafClusterAlpha (alphaTest 0.42), eliminates faceted solid blob canopies!
  */
 function createTreeCanopyGeometry(): THREE.BufferGeometry {
-  const lobes: THREE.BufferGeometry[] = [];
-  const specs: [number, number, number, number][] = [
-    [0.0, 4.9, 0.0, 1.95],
-    [1.1, 4.4, 0.6, 1.35],
-    [-1.15, 4.5, 0.45, 1.4],
-    [0.3, 4.35, -1.1, 1.35],
-    [-0.5, 5.45, -0.4, 1.3],
-    [0.75, 5.2, -0.5, 1.2],
+  const cards: THREE.BufferGeometry[] = [];
+  // Vertical & tilted star-crossed leaf cluster cards for lush volumetric subtropical HK Banyan/Bauhinia silhouette
+  const cardSpecs: [number, number, number, number, number, number, number][] = [
+    // [x, y, z, w, h, rotY, tiltX]
+    [0.0, 4.85, 0.0, 4.2, 3.3, 0.0, 0.06],
+    [0.0, 4.85, 0.0, 4.2, 3.3, Math.PI / 3, -0.06],
+    [0.0, 4.85, 0.0, 4.2, 3.3, (2 * Math.PI) / 3, 0.05],
+    [1.05, 4.55, 0.6, 3.1, 2.5, 0.42, 0.18],
+    [-1.05, 4.60, 0.5, 3.1, 2.5, -0.58, -0.16],
+    [0.25, 4.50, -1.05, 3.1, 2.5, 1.32, 0.16],
+    [-0.65, 5.45, -0.45, 2.9, 2.3, 2.15, -0.22],
+    [0.72, 5.35, -0.35, 2.8, 2.2, -1.45, 0.22],
+    // Two gently tilted horizontal crown umbrellas so overhead/elevated viaduct views look lush too!
+    [0.0, 5.25, 0.0, 4.1, 4.1, 0.35, Math.PI * 0.46],
+    [0.15, 4.45, -0.15, 3.8, 3.8, 1.15, -Math.PI * 0.46],
   ];
-  for (const [x, y, z, r] of specs) {
-    const s = new THREE.IcosahedronGeometry(r, 1);
-    s.scale(1.0, 0.76, 1.0);
-    s.translate(x, y, z);
-    lobes.push(s);
+  for (const [x, y, z, w, h, ry, rx] of cardSpecs) {
+    const p = new THREE.PlaneGeometry(w, h);
+    p.rotateX(rx);
+    p.rotateY(ry);
+    p.translate(x, y, z);
+    cards.push(p);
   }
-  return mergeSimpleGeos(lobes);
+  return mergeSimpleGeos(cards);
 }
 
 /**
@@ -306,7 +316,7 @@ function createBusShelterGeometry(): THREE.BufferGeometry {
  * 1. Iconic cantilevered HK bilingual neon signboards (12-tile HDR emissive atlas, 1 dc!)
  * 2. Neon steel truss brackets (1 dc)
  * 3. HK Transport Dept white steel pedestrian railings (1 dc)
- * 4. Subtropical HK street trees (trunks + multi-lobe canopies, 2 dc)
+ * 4. Subtropical HK street trees (trunks + alpha-mapped leaf-cluster canopies, 2 dc)
  * 5. KMB bus stop shelters + illuminated route lightboxes (2 dc)
  * 6. Iconic HK orange litter bins (1 dc)
  * 7. Night streetlamp volumetric glow halos (1 dc, visible only Sunset/Night)
@@ -315,6 +325,7 @@ function createBusShelterGeometry(): THREE.BufferGeometry {
 export function createStreetDetailsSystem(roadNet: RoadNetworkData): StreetDetailsHandle {
   const group = new THREE.Group();
   group.name = 'HK_RealStreetView_Props';
+  const pbr = getProceduralPbrPack();
 
   const CELL = 160;
   const segGrid = new Map<string, RoadSegmentData[]>();
@@ -398,7 +409,14 @@ export function createStreetDetailsSystem(roadNet: RoadNetworkData): StreetDetai
     (() => { const g = new THREE.BoxGeometry(1.5, 0.08, 0.08); g.translate(2.35, -0.55, 0); return g; })(),
     (() => { const g = new THREE.BoxGeometry(0.12, 1.45, 0.12); g.translate(3.05, 0, 0); return g; })(),
   ]);
-  const bracketMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.72, metalness: 0.65 });
+  const bracketMat = new THREE.MeshStandardMaterial({
+    color: 0x262c34,
+    roughness: 0.70,
+    metalness: 0.68,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: pbr.brushedMetalRough,
+  });
   const bracketMesh = new THREE.InstancedMesh(bracketGeo, bracketMat, MAX_NEONS);
   bracketMesh.frustumCulled = false;
   bracketMesh.count = 0;
@@ -406,13 +424,20 @@ export function createStreetDetailsSystem(roadNet: RoadNetworkData): StreetDetai
   // --- 2. HK White Steel Pedestrian Guardrails ---
   const MAX_RAILS = 420;
   const railGeo = createHkGuardrailGeometry();
-  const railMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f5, roughness: 0.36, metalness: 0.32 });
+  const railMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf0f5,
+    roughness: 0.36,
+    metalness: 0.35,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+    roughnessMap: pbr.brushedMetalRough,
+  });
   const railMesh = new THREE.InstancedMesh(railGeo, railMat, MAX_RAILS);
   railMesh.frustumCulled = false;
   railMesh.receiveShadow = true;
   railMesh.count = 0;
 
-  // --- 3. Subtropical HK Street Trees (trunks + foliage canopies) ---
+  // --- 3. Subtropical HK Street Trees (trunks + Alpha-Mapped leaf-cluster canopies) ---
   const MAX_TREES = 180;
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 3.6, 7);
   trunkGeo.translate(0, 1.8, 0);
@@ -422,15 +447,32 @@ export function createStreetDetailsSystem(roadNet: RoadNetworkData): StreetDetai
   trunkMesh.count = 0;
 
   const canopyGeo = createTreeCanopyGeometry();
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.0 });
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: pbr.leafClusterAlbedo,
+    alphaMap: pbr.leafClusterAlpha,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.78,
+    metalness: 0.0,
+    envMapIntensity: 0.42,
+  });
   const canopyMesh = new THREE.InstancedMesh(canopyGeo, canopyMat, MAX_TREES);
   canopyMesh.frustumCulled = false;
+  canopyMesh.receiveShadow = true;
   canopyMesh.count = 0;
 
   // --- 4. HK KMB Bus Shelters + Illuminated Route Lightboxes ---
   const MAX_STOPS = 32;
   const shelterGeo = createBusShelterGeometry();
-  const shelterMat = new THREE.MeshStandardMaterial({ color: 0x2a313c, roughness: 0.44, metalness: 0.55 });
+  const shelterMat = new THREE.MeshStandardMaterial({
+    color: 0x2a313c,
+    roughness: 0.42,
+    metalness: 0.58,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: pbr.brushedMetalRough,
+  });
   const shelterMesh = new THREE.InstancedMesh(shelterGeo, shelterMat, MAX_STOPS);
   shelterMesh.frustumCulled = false;
   shelterMesh.count = 0;
@@ -710,13 +752,13 @@ export function createStreetDetailsSystem(roadNet: RoadNetworkData): StreetDetai
   function setLightingPreset(preset: LightPreset): void {
     lightPreset = preset;
     if (preset === 'night') {
-      neonMat.emissiveIntensity = 3.2;
-      lightboxMat.emissiveIntensity = 2.0;
-      haloMat.opacity = 0.42;
+      neonMat.emissiveIntensity = 3.8;
+      lightboxMat.emissiveIntensity = 2.25;
+      haloMat.opacity = 0.44;
       haloMesh.visible = enabled;
     } else if (preset === 'sunset') {
-      neonMat.emissiveIntensity = 1.35;
-      lightboxMat.emissiveIntensity = 0.95;
+      neonMat.emissiveIntensity = 1.55;
+      lightboxMat.emissiveIntensity = 1.05;
       haloMat.opacity = 0.16;
       haloMesh.visible = enabled;
     } else {
@@ -740,7 +782,7 @@ export function createStreetDetailsSystem(roadNet: RoadNetworkData): StreetDetai
     }
     // Subtle alive HK neon hum flicker at night
     if (lightPreset === 'night') {
-      neonMat.emissiveIntensity = 3.15 + Math.sin(simTime * 11.0) * 0.08 + Math.sin(simTime * 23.0) * 0.05;
+      neonMat.emissiveIntensity = 3.75 + Math.sin(simTime * 11.0) * 0.10 + Math.sin(simTime * 23.0) * 0.06;
     }
   }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RoadNetworkData } from '../physics/SpatialRoadTracker';
 import type { LightPreset } from '../types';
+import { getProceduralPbrPack } from './PbrTextures';
 
 export interface MeiFooStreetViewHandle {
   group: THREE.Group;
@@ -534,8 +535,9 @@ function patchInstancedTileUv(mat: THREE.MeshStandardMaterial | THREE.MeshBasicM
 export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetViewHandle {
   const group = new THREE.Group();
   group.name = 'MeiFoo_StreetView_Hero';
+  const pbr = getProceduralPbrPack();
 
-  // --- 1. Forest-Green Steel Flyover Parapets + Sage-Green Sound Baffles + Bridge Expansion Joints ---
+  // --- 1. Forest-Green Steel Flyover Parapets + Alpha-Mapped Diamond Wire-Mesh Screen + Sage Baffles + Expansion Joints ---
   const MAX_PARAPETS = 920;
   const MAX_BAFFLES = 220;
   const MAX_JOINTS = 160;
@@ -545,16 +547,41 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
   const parapetMat = new THREE.MeshStandardMaterial({
     color: 0x2d6243, // Exact Mei Foo forest-green steel bridge railing (photos 009/028/033/064/097)
     roughness: 0.44,
-    metalness: 0.42,
+    metalness: 0.45,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: pbr.brushedMetalRough,
   });
   const parapetMesh = new THREE.InstancedMesh(parapetGeo, parapetMat, MAX_PARAPETS);
   parapetMesh.frustumCulled = false;
+  parapetMesh.receiveShadow = true;
+
+  // Alpha-Mapped Diamond Safety Wire-Mesh Screen spanning between the forest-green viaduct rails (photo 097)
+  const wireMeshGeo = new THREE.PlaneGeometry(3.96, 0.72);
+  wireMeshGeo.rotateY(Math.PI / 2);
+  wireMeshGeo.translate(0, 0.72, 0);
+  const wireUv = wireMeshGeo.attributes.uv;
+  for (let i = 0; i < wireUv.count; i++) {
+    wireUv.setXY(i, wireUv.getX(i) * 5.0, wireUv.getY(i) * 1.15);
+  }
+  const wireMeshMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e50,
+    alphaMap: pbr.wireMeshAlpha,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    roughness: 0.48,
+    metalness: 0.46,
+  });
+  const wireMeshInst = new THREE.InstancedMesh(wireMeshGeo, wireMeshMat, MAX_PARAPETS);
+  wireMeshInst.frustumCulled = false;
 
   const baffleGeo = createSageBaffleUnitGeo();
   const baffleMat = new THREE.MeshStandardMaterial({
     color: 0x6ba178, // Iconic Mei Foo Sun Chuen sage-green acoustic screen (photo 064)
-    roughness: 0.62,
-    metalness: 0.14,
+    roughness: 0.60,
+    metalness: 0.16,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.18, 0.18),
   });
   const baffleMesh = new THREE.InstancedMesh(baffleGeo, baffleMat, MAX_BAFFLES);
   baffleMesh.frustumCulled = false;
@@ -567,6 +594,8 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
     color: 0xbec7d2,
     roughness: 0.24,
     metalness: 0.85,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.24, 0.24),
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
@@ -666,7 +695,9 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
             if (isPodiumCurve && side === -1 && nBaffle < MAX_BAFFLES) {
               baffleMesh.setMatrixAt(nBaffle++, dummy.matrix);
             } else if (nParapet < MAX_PARAPETS) {
-              parapetMesh.setMatrixAt(nParapet++, dummy.matrix);
+              parapetMesh.setMatrixAt(nParapet, dummy.matrix);
+              wireMeshInst.setMatrixAt(nParapet, dummy.matrix);
+              nParapet++;
             }
           }
         }
@@ -737,10 +768,12 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
   }
 
   parapetMesh.count = nParapet;
+  wireMeshInst.count = nParapet;
   baffleMesh.count = nBaffle;
   jointMesh.count = nJoint;
   markMesh.count = nMark;
   parapetMesh.instanceMatrix.needsUpdate = true;
+  wireMeshInst.instanceMatrix.needsUpdate = true;
   baffleMesh.instanceMatrix.needsUpdate = true;
   jointMesh.instanceMatrix.needsUpdate = true;
   markMesh.instanceMatrix.needsUpdate = true;
@@ -823,8 +856,11 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
 
   const heroSteelMat = new THREE.MeshStandardMaterial({
     color: 0x9aa3ad, // Iconic HK brushed aluminum-grey Warren truss cladding (photos 023/074/076)
-    roughness: 0.46,
-    metalness: 0.56,
+    roughness: 0.44,
+    metalness: 0.60,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: pbr.brushedMetalRough,
   });
   const heroConcMat = new THREE.MeshStandardMaterial({
     color: 0x9fa3a6,
@@ -841,7 +877,11 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
   });
 
   const heroSteelMesh = new THREE.Mesh(mergeGeos(heroSteelParts), heroSteelMat);
+  // Cast dramatic diagonal Warren Truss shadows onto Cheung Sha Wan Rd, Castle Peak Rd & Kwai Chung Rd!
+  heroSteelMesh.castShadow = true;
+  heroSteelMesh.receiveShadow = true;
   const heroConcMesh = new THREE.Mesh(mergeGeos(heroConcParts), heroConcMat);
+  heroConcMesh.receiveShadow = true;
   const heroCanopyMesh = new THREE.Mesh(mergeGeos(heroCanopyParts), heroCanopyMat);
 
   // Mei Foo MTR Station Exit A Glowing Fascia Board (1 dc)
@@ -919,7 +959,13 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
     (() => { const g = new THREE.CylinderGeometry(0.055, 0.06, 1.0, 8); g.translate(-0.32, 0.5, 0); return g; })(),
     (() => { const g = new THREE.CylinderGeometry(0.055, 0.06, 1.0, 8); g.translate(0.32, 0.5, 0); return g; })(),
   ]);
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.72 });
+  const poleMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.42,
+    metalness: 0.72,
+    normalMap: pbr.brushedMetalNormal,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+  });
   const poleMesh = new THREE.InstancedMesh(poleGeo, poleMat, signDefs.length);
 
   signDefs.forEach((sd, idx) => {
@@ -948,6 +994,7 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
 
   group.add(
     parapetMesh,
+    wireMeshInst,
     baffleMesh,
     jointMesh,
     markMesh,
@@ -963,10 +1010,10 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
   function setLightingPreset(preset: LightPreset): void {
     if (preset === 'night') {
       signFaceMat.emissiveIntensity = 0.34;
-      mtrSignMat.emissiveIntensity = 0.95;
+      mtrSignMat.emissiveIntensity = 1.25;
     } else if (preset === 'sunset') {
       signFaceMat.emissiveIntensity = 0.12;
-      mtrSignMat.emissiveIntensity = 0.45;
+      mtrSignMat.emissiveIntensity = 0.55;
     } else {
       signFaceMat.emissiveIntensity = 0.0;
       mtrSignMat.emissiveIntensity = 0.14;
@@ -981,6 +1028,8 @@ export function createMeiFooStreetView(roadNet: RoadNetworkData): MeiFooStreetVi
   function dispose(): void {
     parapetGeo.dispose();
     parapetMat.dispose();
+    wireMeshGeo.dispose();
+    wireMeshMat.dispose();
     baffleGeo.dispose();
     baffleMat.dispose();
     jointGeo.dispose();

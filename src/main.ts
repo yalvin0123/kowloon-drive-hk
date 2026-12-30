@@ -16,6 +16,7 @@ import { createCinematicPostPass, type WeatherMode } from './graphics/PostProces
 import { createWeatherSystem } from './graphics/WeatherSystem';
 import { createStreetDetailsSystem, type StreetDetailsHandle } from './graphics/StreetDetailsSystem';
 import { createMeiFooStreetView, type MeiFooStreetViewHandle } from './graphics/MeiFooStreetView';
+import { createPlanarReflectionSystem } from './graphics/PlanarReflection';
 import { createCockpitView } from './graphics/CockpitView';
 import { createTireMarksSystem } from './graphics/TireMarks';
 import { RapierWorld } from './physics/RapierWorld';
@@ -147,7 +148,7 @@ async function main(): Promise<void> {
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -185,16 +186,17 @@ async function main(): Promise<void> {
   const cinematicPost = createCinematicPostPass();
   composer.addPass(cinematicPost.pass);
 
-  // 2. SkyDome + PMREM HDRI IBL + 3D Rain Weather System
+  // 2. SkyDome + Dedicated Hong Kong Urban PMREM IBL + Planar Reflections + 3D Rain Weather System
   const cloudSky = createCloudSkySystem(renderer);
   scene.add(cloudSky.mesh);
   const weatherSystem = createWeatherSystem();
   scene.add(weatherSystem.group);
+  const planarRefl = createPlanarReflectionSystem();
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
   let envRT: THREE.WebGLRenderTarget | null = null;
 
-  // B024: Crisp tightened ±52m frustum (~5 cm/texel), tightened shadow bias to eliminate roof/trunk acne!
+  // Tightened ±52m PCFSoftShadowMap frustum (~5 cm/texel) with smooth penumbra radius & zero shadow acne
   const SHADOW_FRUSTUM_HALF = 52;
   const sunLight = new THREE.DirectionalLight(0xfff6e8, 3.6);
   sunLight.castShadow = true;
@@ -205,8 +207,9 @@ async function main(): Promise<void> {
   sunLight.shadow.camera.right = SHADOW_FRUSTUM_HALF;
   sunLight.shadow.camera.top = SHADOW_FRUSTUM_HALF;
   sunLight.shadow.camera.bottom = -SHADOW_FRUSTUM_HALF;
-  sunLight.shadow.bias = -0.00022;
-  sunLight.shadow.normalBias = 0.018;
+  sunLight.shadow.bias = -0.00018;
+  sunLight.shadow.normalBias = 0.022;
+  sunLight.shadow.radius = 2.4;
   scene.add(sunLight, sunLight.target);
 
   const hemiLight = new THREE.HemisphereLight(0xaad0f5, 0x4b4740, 0.78);
@@ -219,9 +222,12 @@ async function main(): Promise<void> {
   let lightPreset: LightPreset = 'day';
   let weatherMode: WeatherMode = 'clear';
   let postFxEnabled = true;
+  let planarReflEnabled = true;
+  let motionBlurEnabled = true;
   let streetPropsEnabled = true;
   let photoMode = false;
   let baseExposure = 1.04;
+  let baseEnvIntensity = 1.04;
   let headlights = false;
   let camMode: CameraViewMode = 'chase';
   let presetBounceIntensity = 0;
@@ -255,6 +261,7 @@ async function main(): Promise<void> {
       sceneFog.color.setHex(isRain ? 0x8ea0b2 : isOvercast ? 0xb4c7d9 : 0xc9def2);
       sceneFog.density = isRain ? 0.00052 : isOvercast ? 0.00034 : 0.00022;
       baseExposure = isRain ? 1.06 : 1.04;
+      baseEnvIntensity = isRain ? 1.16 : isOvercast ? 0.96 : 1.05;
       bloomPass.strength = isRain ? 0.22 : 0.16;
       bloomPass.threshold = 1.24;
     } else if (preset === 'sunset') {
@@ -268,6 +275,7 @@ async function main(): Promise<void> {
       sceneFog.color.setHex(isRain ? 0x9e7a6d : 0xe8a87a);
       sceneFog.density = isRain ? 0.00056 : isOvercast ? 0.00038 : 0.00028;
       baseExposure = 1.08;
+      baseEnvIntensity = 1.14;
       bloomPass.strength = 0.28;
       bloomPass.threshold = 1.12;
     } else {
@@ -281,10 +289,12 @@ async function main(): Promise<void> {
       sceneFog.color.setHex(isRain ? 0x0c1424 : 0x10182b);
       sceneFog.density = isRain ? 0.00062 : 0.00044;
       baseExposure = isRain ? 1.28 : 1.24;
-      bloomPass.strength = isRain ? 0.42 : 0.36;
-      bloomPass.threshold = 1.06;
+      baseEnvIntensity = isRain ? 1.32 : 1.22;
+      bloomPass.strength = isRain ? 0.44 : 0.38;
+      bloomPass.threshold = 1.04;
     }
     renderer.toneMappingExposure = baseExposure;
+    scene.environmentIntensity = baseEnvIntensity;
 
     headlights = preset === 'night' || preset === 'sunset' || isRain;
     if (vehicleRef) vehicleRef.wetRoad = isRain;
@@ -582,10 +592,14 @@ async function main(): Promise<void> {
         dpr = 0.85;
         renderer.shadowMap.enabled = false;
         postFxEnabled = false;
+        planarReflEnabled = false;
+        motionBlurEnabled = false;
       } else if (q === 'med') {
         dpr = 1.0;
         renderer.shadowMap.enabled = true;
         postFxEnabled = true;
+        planarReflEnabled = true;
+        motionBlurEnabled = true;
         sunLight.shadow.mapSize.set(1024, 1024);
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
@@ -593,11 +607,16 @@ async function main(): Promise<void> {
         dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         renderer.shadowMap.enabled = true;
         postFxEnabled = true;
+        planarReflEnabled = true;
+        motionBlurEnabled = true;
         sunLight.shadow.mapSize.set(2048, 2048);
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
       }
+      planarRefl.setEnabled(planarReflEnabled);
       document.getElementById('togPostFx')?.classList.toggle('active', postFxEnabled);
+      document.getElementById('togPlanarRefl')?.classList.toggle('active', planarReflEnabled);
+      document.getElementById('togMotionBlur')?.classList.toggle('active', motionBlurEnabled);
       streamer.setQuality(q);
       const pos = vehicle.getTelemetry().position;
       streamer.update(10, pos.x, pos.z);
@@ -610,6 +629,15 @@ async function main(): Promise<void> {
     onToggleAutoGear: () => { vehicle.autoGear = !vehicle.autoGear; return vehicle.autoGear; },
     onToggleHeadlights: () => { headlights = !headlights; return headlights; },
     onTogglePostFx: () => { postFxEnabled = !postFxEnabled; return postFxEnabled; },
+    onTogglePlanarRefl: () => {
+      planarReflEnabled = !planarReflEnabled;
+      planarRefl.setEnabled(planarReflEnabled);
+      return planarReflEnabled;
+    },
+    onToggleMotionBlur: () => {
+      motionBlurEnabled = !motionBlurEnabled;
+      return motionBlurEnabled;
+    },
     onToggleStreetProps: () => {
       streetPropsEnabled = !streetPropsEnabled;
       streetDetails.setEnabled(streetPropsEnabled);
@@ -639,6 +667,12 @@ async function main(): Promise<void> {
     setWeather: applyWeather,
     setCamera: setCameraMode,
     togglePostFx: () => { postFxEnabled = !postFxEnabled; return postFxEnabled; },
+    togglePlanarRefl: () => {
+      planarReflEnabled = !planarReflEnabled;
+      planarRefl.setEnabled(planarReflEnabled);
+      return planarReflEnabled;
+    },
+    toggleMotionBlur: () => { motionBlurEnabled = !motionBlurEnabled; return motionBlurEnabled; },
     toggleStreetProps: () => {
       streetPropsEnabled = !streetPropsEnabled;
       streetDetails.setEnabled(streetPropsEnabled);
@@ -658,6 +692,8 @@ async function main(): Promise<void> {
       weatherMode,
       camMode,
       postFxEnabled,
+      planarReflEnabled,
+      motionBlurEnabled,
       streetPropsEnabled,
       activeVehicle: vehicle.spec.id,
       telemetry: vehicle.getTelemetry(),
@@ -782,6 +818,14 @@ async function main(): Promise<void> {
   const tmpLightFwd = new THREE.Vector3();
   const tmpWorldUp = new THREE.Vector3(0, 1, 0);
   const tmpYAxis = new THREE.Vector3(0, 1, 0);
+  const prevCamFwd = new THREE.Vector3(0, 0, -1);
+  const curCamFwd = new THREE.Vector3(0, 0, -1);
+  const tmpCamRight = new THREE.Vector3(1, 0, 0);
+  const tmpCamUp = new THREE.Vector3(0, 1, 0);
+  let hasPrevCamDir = false;
+  let smoothAngVelX = 0;
+  let smoothAngVelY = 0;
+  let sparkCooldown = 0;
 
   function frame(now: number): void {
     requestAnimationFrame(frame);
@@ -837,13 +881,41 @@ async function main(): Promise<void> {
       tel = vehicle.getTelemetry();
     }
 
-    // Trigger exhaust backfire plasma flame & DCT shift pop on high-RPM gear shifts!
+    const lv = vehicle.body.linvel();
+
+    // Trigger exhaust backfire plasma flame, DCT shift pop & HDR bouncing exhaust sparks on high-RPM gear shifts!
     if (tel.gear !== prevGear) {
       if (tel.gear >= 1 && prevGear >= 1 && tel.rpm > 3800 && !vehicle.spec.isElectric) {
         hero.triggerBackfire();
         audio.playShiftPop();
+        const fx = -Math.sin(tel.headingYaw);
+        const fz = -Math.cos(tel.headingYaw);
+        particles.emitSparks(
+          tel.position.x - fx * 2.15,
+          tel.position.y + 0.28,
+          tel.position.z - fz * 2.15,
+          lv.x - fx * 6.0,
+          lv.z - fz * 6.0,
+          14,
+        );
       }
       prevGear = tel.gear;
+    }
+
+    // Emit incandescent bouncing sparks under extreme high-speed brake lockup / aggressive drift scraping
+    sparkCooldown = Math.max(0, sparkCooldown - dt);
+    if (sparkCooldown <= 0 && tel.speedMs > 16.5 && (tel.slipRatio > 0.65 || (tel.braking && tel.slipRatio > 0.48))) {
+      sparkCooldown = 0.08;
+      const fx = -Math.sin(tel.headingYaw);
+      const fz = -Math.cos(tel.headingYaw);
+      particles.emitSparks(
+        tel.position.x - fx * 1.1,
+        tel.position.y + 0.14,
+        tel.position.z - fz * 1.1,
+        lv.x,
+        lv.z,
+        6,
+      );
     }
 
     // Update hero car visual rig (with camMode & groundClearance for roof-bleed suppression + dynamic contact shadow)
@@ -875,7 +947,7 @@ async function main(): Promise<void> {
     const road = roadTracker.query(tel.position.x, tel.position.y, tel.position.z, tel.headingYaw, tel.speedKmh, simTime);
     if (road.cameraTriggered) audio.playCameraShutter();
 
-    // Track player with soft warm night streetlamp / L0 subsea tunnel bounce fill light + eye-adaptation exposure
+    // Track player with soft warm night streetlamp / L0 subsea tunnel bounce fill light + eye-adaptation exposure + dynamic IBL
     const inSubseaTunnel = Boolean(road.tunnel && tel.position.y < 2.0);
     nightBounceLight.position.set(
       tel.position.x,
@@ -891,16 +963,30 @@ async function main(): Promise<void> {
       nightBounceLight.intensity = targetBounce;
     }
 
-    // Dynamic human-eye HDR auto-exposure adaptation entering/exiting subsea tunnels
+    // Dynamic human-eye HDR auto-exposure & IBL intensity adaptation entering/exiting subsea tunnels
     const targetExposure = inSubseaTunnel ? baseExposure * 1.18 : baseExposure;
     renderer.toneMappingExposure += (targetExposure - renderer.toneMappingExposure) * Math.min(1, dt * 3.2);
+    const targetEnvInt = inSubseaTunnel ? 0.34 : baseEnvIntensity;
+    scene.environmentIntensity += (targetEnvInt - scene.environmentIntensity) * Math.min(1, dt * 4.0);
 
-    const lv = vehicle.body.linvel();
     const wetness = weatherSystem.getWetness();
     const rainIntensity = weatherSystem.getRainIntensity();
+    const isUrbanStreet = !road.tunnel && road.speedLimit <= 70;
 
     audio.updateTelemetry(tel.rpm, tel.boostBar, tel.speedMs, tel.slipRatio, wetness, rainIntensity, inSubseaTunnel);
-    particles.update(dt, tel.position.x, tel.position.y, tel.position.z, tel.headingYaw, lv.x, lv.z, tel.slipRatio, lightPreset === 'night', wetness);
+    particles.update(
+      dt,
+      tel.position.x,
+      tel.position.y,
+      tel.position.z,
+      tel.headingYaw,
+      lv.x,
+      lv.z,
+      tel.slipRatio,
+      lightPreset === 'night',
+      wetness,
+      isUrbanStreet,
+    );
     tireMarks.update(tel.position, tel.quaternion, hero.wheelRestLocalPos, tel.slipRatio, tel.braking, tel.speedMs, tel.groundClearance);
 
     // B078: Texel-snapped sun shadow frustum so shadows NEVER swim as the car moves!
@@ -1033,6 +1119,7 @@ async function main(): Promise<void> {
       tmpLookTarget.set(tel.position.x, tel.position.y + 0.9, tel.position.z);
     }
 
+    const snappedThisFrame = snapCamNext;
     const isMountedCam = camMode === 'cockpit' || camMode === 'hood' || camMode === 'street' || camMode === 'bumper';
     const camLerp = (snapCamNext || isMountedCam) ? 1.0 : Math.min(1, dt * 9.5);
     snapCamNext = false;
@@ -1040,6 +1127,26 @@ async function main(): Promise<void> {
     smoothLookAt.lerp(tmpLookTarget, camLerp);
     camera.position.set(smoothCamPos.x + shakeX, smoothCamPos.y + shakeY, smoothCamPos.z);
     camera.lookAt(smoothLookAt);
+    camera.updateMatrixWorld();
+
+    // Compute smooth camera rotational shutter velocity (yaw/pitch whip-pan) for 8-tap Motion Blur
+    camera.getWorldDirection(curCamFwd);
+    if (snappedThisFrame || !hasPrevCamDir) {
+      prevCamFwd.copy(curCamFwd);
+      smoothAngVelX = 0;
+      smoothAngVelY = 0;
+      hasPrevCamDir = true;
+    } else {
+      tmpCamRight.crossVectors(curCamFwd, tmpWorldUp).normalize();
+      tmpCamUp.crossVectors(tmpCamRight, curCamFwd).normalize();
+      const dYaw = (curCamFwd.x - prevCamFwd.x) * tmpCamRight.x + (curCamFwd.z - prevCamFwd.z) * tmpCamRight.z;
+      const dPitch = (curCamFwd.x - prevCamFwd.x) * tmpCamUp.x + (curCamFwd.y - prevCamFwd.y) * tmpCamUp.y + (curCamFwd.z - prevCamFwd.z) * tmpCamUp.z;
+      const targetAx = Math.max(-0.022, Math.min(0.022, dYaw * 0.65));
+      const targetAy = Math.max(-0.015, Math.min(0.015, dPitch * 0.55));
+      smoothAngVelX += (targetAx - smoothAngVelX) * Math.min(1, dt * 14.0);
+      smoothAngVelY += (targetAy - smoothAngVelY) * Math.min(1, dt * 14.0);
+      prevCamFwd.copy(curCamFwd);
+    }
 
     // Update 3D slanted rain streaks around camera, water/surface/signal visuals, and RHD cockpit + live mirror
     const inTunnel = Boolean(road.tunnel || tel.position.y < 3.6 || camera.position.y < 3.6);
@@ -1051,9 +1158,27 @@ async function main(): Promise<void> {
       sceneFog.color,
       sceneFog.density,
       inTunnel,
-      weatherSystem.getWetness(),
-      weatherSystem.getRainIntensity(),
+      wetness,
+      rainIntensity,
     );
+
+    // Real-Time Hardware Planar Reflections pass (uses dummyTexture swap during pass for zero WebGL2 feedback loop!)
+    if (planarReflEnabled) {
+      streamer.setPlanarReflection(planarRefl.dummyTexture, planarRefl.matrix, 0.0, tel.position.y);
+      planarRefl.render({
+        renderer,
+        scene,
+        mainCamera: camera,
+        planeY: tel.position.y,
+        wetness,
+        isNight: lightPreset === 'night',
+        inTunnel,
+        hiddenObjects: [cockpit.root, weatherSystem.group],
+      });
+      streamer.setPlanarReflection(planarRefl.texture, planarRefl.matrix, planarRefl.getStrength(), tel.position.y);
+    } else {
+      streamer.setPlanarReflection(planarRefl.dummyTexture, planarRefl.matrix, 0.0, tel.position.y);
+    }
 
     if (camMode === 'cockpit') {
       cockpit.update({
@@ -1084,8 +1209,8 @@ async function main(): Promise<void> {
       });
     }
 
-    // Unified Cinema Post-Processing pipeline across Day, Golden Hour, Night, and HK Rain!
-    if (postFxEnabled) {
+    // Unified Cinema Post-Processing + 8-Tap Camera-Velocity Motion Blur pipeline!
+    if (postFxEnabled || motionBlurEnabled) {
       cinematicPost.update({
         simTime,
         speedKmh: tel.speedKmh,
@@ -1095,6 +1220,9 @@ async function main(): Promise<void> {
         sunDir,
         inTunnel,
         enabled: postFxEnabled,
+        motionBlurEnabled,
+        angularVelX: smoothAngVelX,
+        angularVelY: smoothAngVelY,
       });
       composer.render();
       lastDrawCalls = lastSceneDrawCalls;

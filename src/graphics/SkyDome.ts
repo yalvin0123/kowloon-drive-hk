@@ -18,7 +18,7 @@ const BAKE_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-// Bakes stationary Rayleigh/Mie/horizon/anti-solar/sun sky + Hong Kong urban IBL reflection bands into skyRT
+// Bakes stationary Rayleigh/Mie/horizon/anti-solar/sun sky + dedicated HDR Hong Kong urban IBL reflection probe
 const BAKE_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec3 uZenithColor;
@@ -30,10 +30,28 @@ const BAKE_FRAGMENT_SHADER = /* glsl */ `
   uniform float uSunsetFactor;
   uniform float uNightFactor;
   uniform float uOvercastFactor;
+  uniform float uUrbanIblMode;
 
   varying vec2 vUv;
 
   const float PI = 3.14159265359;
+
+  float iblHash(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
+  }
+
+  float iblNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(iblHash(i), iblHash(i + vec2(1.0, 0.0)), u.x),
+      mix(iblHash(i + vec2(0.0, 1.0)), iblHash(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
 
   void main() {
     float phi = (vUv.x - 0.5) * 2.0 * PI;
@@ -66,7 +84,7 @@ const BAKE_FRAGMENT_SHADER = /* glsl */ `
     float venusBand = smoothstep(0.0, 0.16, dir.y) * smoothstep(0.42, 0.10, dir.y) * pow(antiSolar, 1.4) * uSunsetFactor * clearVis;
     sky += vec3(0.48, 0.32, 0.30) * venusBand * 0.25;
 
-    // Rich Hong Kong urban horizon skyglow + vibrant night neon reflection bands for glossy car paint & puddles!
+    // Rich Hong Kong urban horizon skyglow + vibrant night neon reflection bands
     float hkCityGlow = pow(1.0 - y, 4.0) * uNightFactor;
     float neonWaveA = 0.5 + 0.5 * sin(phi * 5.0 + 0.6);
     float neonWaveB = 0.5 + 0.5 * sin(phi * 9.0 - 1.2);
@@ -86,12 +104,67 @@ const BAKE_FRAGMENT_SHADER = /* glsl */ `
       sky = mix(sky, stormCol, uOvercastFactor * 0.62);
     }
 
+    // Dedicated HDR Hong Kong Urban IBL Probe (used ONLY for PMREM environment reflections!)
+    if (uUrbanIblMode > 0.5) {
+      // A. Sunlit cumulus cloud reflection lobes on upper hemisphere (makes car hoods/roofs gleam naturally!)
+      if (dir.y > 0.06) {
+        vec2 cUv = (dir.xz / (dir.y + 0.25)) * 0.85;
+        float cMask = smoothstep(0.42, 0.78, iblNoise(cUv * 1.7) * 0.65 + iblNoise(cUv * 3.8) * 0.35);
+        vec3 cDayCol = mix(vec3(1.15, 1.20, 1.28), vec3(1.65, 1.18, 0.82), uSunsetFactor);
+        vec3 cNightCol = vec3(0.12, 0.16, 0.26);
+        vec3 cCol = mix(cDayCol, cNightCol, uNightFactor);
+        sky = mix(sky, cCol, cMask * smoothstep(0.06, 0.28, dir.y) * (0.48 - uOvercastFactor * 0.25));
+      }
+
+      // B. 360-degree Hong Kong Skyscraper Skyline Silhouette & HDR Glowing Office Window Bands!
+      if (dir.y > -0.02 && dir.y < 0.26) {
+        float colIdx = floor(vUv.x * 72.0);
+        float bH = 0.045 + pow(iblHash(vec2(colIdx, 3.1)), 1.6) * 0.19;
+        float gap = step(0.12, fract(vUv.x * 72.0));
+        if (dir.y < bH && gap > 0.5) {
+          float sunFace = 0.5 + 0.5 * dot(normalize(vec2(dir.x, dir.z)), normalize(vec2(sunD.x, sunD.z)));
+          vec3 facadeDay = mix(vec3(0.24, 0.28, 0.34), vec3(0.76, 0.80, 0.86), sunFace * (1.0 - uOvercastFactor * 0.45));
+          vec3 facadeSunset = mix(vec3(0.22, 0.18, 0.24), vec3(1.15, 0.68, 0.40), sunFace);
+          vec3 facadeNight = vec3(0.04, 0.06, 0.10);
+          vec3 facade = mix(mix(facadeDay, facadeSunset, uSunsetFactor), facadeNight, uNightFactor);
+
+          // Procedural HDR office & residential window grid
+          vec2 winGrid = vec2(vUv.x * 320.0, dir.y * 190.0);
+          vec2 wCell = floor(winGrid);
+          vec2 wFrac = fract(winGrid);
+          float wBox = step(0.22, wFrac.x) * step(wFrac.x, 0.78) * step(0.28, wFrac.y) * step(wFrac.y, 0.78);
+          float wLit = step(0.56, iblHash(wCell + vec2(colIdx * 0.17, 7.3)));
+          vec3 wHue = mix(vec3(1.0, 0.78, 0.46), vec3(0.68, 0.88, 1.0), step(0.65, iblHash(wCell * 1.9)));
+          float hdrWin = wBox * wLit * (uNightFactor * 3.4 + uSunsetFactor * 0.95);
+          sky = facade + wHue * hdrWin;
+        }
+      }
+
+      // C. Overhead Hong Kong Highway Sodium / LED Streetlamp Reflection Ribbons at Night & Sunset
+      float lampVis = max(uNightFactor, uSunsetFactor * 0.42);
+      if (lampVis > 0.02 && dir.y > 0.16 && dir.y < 0.62) {
+        float streak = pow(max(0.0, sin(phi * 14.0)), 14.0) * smoothstep(0.16, 0.30, dir.y) * smoothstep(0.62, 0.38, dir.y);
+        vec3 sodiumLed = mix(vec3(2.8, 1.85, 0.95), vec3(1.9, 2.2, 2.8), step(0.0, sin(phi * 3.0)));
+        sky += sodiumLed * streak * lampVis * 1.25;
+      }
+
+      // D. Kowloon Neon Street-Level Reflection Band (emerald, magenta, amber, cyan)
+      if (uNightFactor > 0.1 && dir.y > -0.10 && dir.y < 0.08) {
+        float band = smoothstep(0.08, 0.01, abs(dir.y));
+        float n1 = pow(0.5 + 0.5 * sin(phi * 11.0 + 0.4), 4.0);
+        float n2 = pow(0.5 + 0.5 * sin(phi * 17.0 - 1.5), 4.0);
+        float n3 = pow(0.5 + 0.5 * sin(phi * 23.0 + 2.1), 4.0);
+        vec3 neonBand = vec3(0.10, 1.8, 1.4) * n1 + vec3(2.1, 0.25, 0.85) * n2 + vec3(2.2, 1.2, 0.25) * n3;
+        sky += neonBand * band * uNightFactor * 0.68;
+      }
+    }
+
     // Ground hemisphere urban bounce (gives metallic car clearcoat & alloy rims crisp city-street reflection bands!)
     if (dir.y < 0.0) {
       float urbanRibbon = 0.72 + 0.28 * sin(phi * 8.0) * sin(phi * 3.0 + 1.1);
-      vec3 groundBase = mix(vec3(0.32, 0.36, 0.42) * urbanRibbon, vec3(0.06, 0.08, 0.13) * urbanRibbon, uNightFactor);
+      vec3 groundBase = mix(vec3(0.32, 0.36, 0.42) * urbanRibbon, vec3(0.07, 0.09, 0.15) * urbanRibbon, uNightFactor);
       vec3 groundBounce = mix(horizCol * 0.82, groundBase, clamp(-dir.y * 3.4, 0.0, 1.0));
-      sky = groundBounce;
+      sky = mix(sky, groundBounce, smoothstep(0.0, -0.06, dir.y));
     }
 
     gl_FragColor = vec4(sky, 1.0);
@@ -264,6 +337,7 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
     uSunsetFactor: { value: 0.0 },
     uNightFactor: { value: 0.0 },
     uOvercastFactor: { value: 0.0 },
+    uUrbanIblMode: { value: 0.0 },
   };
 
   // Offscreen 1024x512 HDR HalfFloat equirectangular sky bake target (computed ONCE per preset!)
@@ -278,6 +352,19 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
     stencilBuffer: false,
   });
   skyRT.texture.mapping = THREE.EquirectangularReflectionMapping;
+
+  // Dedicated 512x256 HDR HalfFloat Hong Kong Urban IBL probe (skyscrapers, glowing windows, streetlamps, clouds)
+  const iblRT = new THREE.WebGLRenderTarget(512, 256, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    generateMipmaps: false,
+    depthBuffer: false,
+    stencilBuffer: false,
+  });
+  iblRT.texture.mapping = THREE.EquirectangularReflectionMapping;
 
   const bakeScene = new THREE.Scene();
   const bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -322,8 +409,15 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
 
   function rebakeSkyTexture(): void {
     const prevTarget = renderer.getRenderTarget();
+    bakeUniforms.uUrbanIblMode.value = 0.0;
     renderer.setRenderTarget(skyRT);
     renderer.render(bakeScene, bakeCam);
+
+    bakeUniforms.uUrbanIblMode.value = 1.0;
+    renderer.setRenderTarget(iblRT);
+    renderer.render(bakeScene, bakeCam);
+
+    bakeUniforms.uUrbanIblMode.value = 0.0;
     renderer.setRenderTarget(prevTarget);
   }
 
@@ -395,7 +489,7 @@ export function createCloudSkySystem(renderer: THREE.WebGLRenderer): CloudSkySys
   }
 
   function bakeEnvironment(pmremGenerator: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
-    return pmremGenerator.fromEquirectangular(skyRT.texture);
+    return pmremGenerator.fromEquirectangular(iblRT.texture);
   }
 
   applyPreset('day');

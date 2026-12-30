@@ -15,6 +15,9 @@ export interface CinematicPostHandle {
     sunDir: THREE.Vector3;
     inTunnel: boolean;
     enabled: boolean;
+    motionBlurEnabled?: boolean;
+    angularVelX?: number;
+    angularVelY?: number;
   }) => void;
 }
 
@@ -23,6 +26,8 @@ const CINEMATIC_SHADER = {
     tDiffuse: { value: null },
     uTime: { value: 0.0 },
     uSpeedNorm: { value: 0.0 },
+    uAngularVel: { value: new THREE.Vector2(0.0, 0.0) },
+    uMotionBlurEnabled: { value: 1.0 },
     uNightFactor: { value: 0.0 },
     uSunsetFactor: { value: 0.0 },
     uRainIntensity: { value: 0.0 },
@@ -43,6 +48,8 @@ const CINEMATIC_SHADER = {
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform float uSpeedNorm;
+    uniform vec2 uAngularVel;
+    uniform float uMotionBlurEnabled;
     uniform float uNightFactor;
     uniform float uSunsetFactor;
     uniform float uRainIntensity;
@@ -77,7 +84,7 @@ const CINEMATIC_SHADER = {
     }
 
     void main() {
-      if (uEnabled < 0.5) {
+      if (uEnabled < 0.5 && uMotionBlurEnabled < 0.5) {
         gl_FragColor = texture2D(tDiffuse, vUv);
         return;
       }
@@ -85,31 +92,56 @@ const CINEMATIC_SHADER = {
       vec2 uv = vUv;
 
       // 1. Subtle refractive lens/windshield droplets in Rain
-      if (uRainIntensity > 0.05) {
+      if (uEnabled > 0.5 && uRainIntensity > 0.05) {
         vec2 dropOff = rainDropOffset(uv, uTime) + rainDropOffset(uv * 1.45 + 0.31, uTime * 1.2 + 2.1) * 0.65;
         uv = clamp(uv + dropOff * uRainIntensity, 0.001, 0.999);
       }
 
-      // 2. High-speed radial velocity blur + micro optical chromatic dispersion at screen edges
+      // 2. True 8-Tap Camera-Velocity & Rotational Shutter Motion Blur (Forward Speed + Yaw/Drift Whip-Pan!)
       vec2 centerDelta = uv - vec2(0.5, 0.48);
       float radialDist = length(centerDelta);
+      float speedFX = smoothstep(0.16, 1.0, uSpeedNorm);
       vec3 col;
 
-      float speedFX = smoothstep(0.28, 1.0, uSpeedNorm);
-      if (speedFX > 0.01) {
-        vec2 blurDir = centerDelta * speedFX * 0.0075 * smoothstep(0.16, 0.72, radialDist);
-        vec3 s0 = texture2D(tDiffuse, uv).rgb;
-        vec3 s1 = texture2D(tDiffuse, clamp(uv - blurDir * 0.5, 0.001, 0.999)).rgb;
-        vec3 s2 = texture2D(tDiffuse, clamp(uv - blurDir, 0.001, 0.999)).rgb;
-        vec3 s3 = texture2D(tDiffuse, clamp(uv - blurDir * 1.5, 0.001, 0.999)).rgb;
-        col = s0 * 0.46 + s1 * 0.25 + s2 * 0.18 + s3 * 0.11;
+      vec2 radialVel = centerDelta * speedFX * 0.0145 * smoothstep(0.10, 0.72, radialDist);
+      // Camera angular pan velocity blurs the entire frame smoothly during rapid turns & drifts
+      vec2 panVel = uAngularVel * (0.45 + radialDist * 0.65);
+      vec2 totalVel = (radialVel + panVel) * uMotionBlurEnabled;
+      float velMag = length(totalVel);
 
-        // Subtle peripheral lens chromatic dispersion at 120+ km/h
-        float ca = speedFX * radialDist * 0.0022;
-        col.r = mix(col.r, texture2D(tDiffuse, clamp(uv + centerDelta * ca, 0.001, 0.999)).r, 0.65);
-        col.b = mix(col.b, texture2D(tDiffuse, clamp(uv - centerDelta * ca, 0.001, 0.999)).b, 0.65);
+      if (velMag > 0.00055) {
+        // Clamp extreme blur streaks so HUD/roads remain legible even during snap-camera switches
+        float maxStreak = 0.032;
+        if (velMag > maxStreak) {
+          totalVel *= (maxStreak / velMag);
+        }
+        // Micro blue-noise shutter jitter removes multi-tap ghosting steps
+        float jitter = hash12(gl_FragCoord.xy + fract(uTime * 17.3) * 100.0) - 0.5;
+        vec3 accum = vec3(0.0);
+        float wSum = 0.0;
+        for (int i = 0; i < 8; i++) {
+          float fi = (float(i) + 0.5 + jitter * 0.65) / 8.0 - 0.5;
+          // Center-weighted Gaussian shutter kernel
+          float w = exp(-fi * fi * 5.2);
+          vec2 tapUv = clamp(uv - totalVel * fi * 2.0, 0.001, 0.999);
+          accum += texture2D(tDiffuse, tapUv).rgb * w;
+          wSum += w;
+        }
+        col = accum / wSum;
+
+        // Subtle peripheral optical chromatic dispersion at high speed
+        if (uEnabled > 0.5 && speedFX > 0.15) {
+          float ca = speedFX * radialDist * 0.0024;
+          col.r = mix(col.r, texture2D(tDiffuse, clamp(uv + centerDelta * ca, 0.001, 0.999)).r, 0.62);
+          col.b = mix(col.b, texture2D(tDiffuse, clamp(uv - centerDelta * ca, 0.001, 0.999)).b, 0.62);
+        }
       } else {
         col = texture2D(tDiffuse, uv).rgb;
+      }
+
+      if (uEnabled < 0.5) {
+        gl_FragColor = vec4(max(col, 0.0), 1.0);
+        return;
       }
 
       // 3. Optical Sun Glare / Anamorphic Lens Halo when facing sun in Day & Golden Hour
@@ -117,7 +149,6 @@ const CINEMATIC_SHADER = {
         vec2 sunDiff = (uv - uSunScreenPos) * vec2(uAspect, 1.0);
         float sunDist = length(sunDiff);
         float sunGlow = exp(-sunDist * 3.8) * 0.22 + exp(-sunDist * 12.0) * 0.28;
-        // Subtle horizontal cinema lens streak
         float streak = exp(-abs(uv.y - uSunScreenPos.y) * 28.0) * exp(-abs(uv.x - uSunScreenPos.x) * 2.2) * 0.14;
         vec3 flareCol = mix(vec3(1.0, 0.95, 0.84), vec3(1.0, 0.62, 0.26), uSunsetFactor);
         col += flareCol * (sunGlow + streak) * uSunVisibility * (1.0 - uRainIntensity * 0.72) * (1.0 - uOvercastFactor * 0.65);
@@ -125,9 +156,7 @@ const CINEMATIC_SHADER = {
 
       // 4. Filmic Hong Kong Color Grading (micro-contrast S-curve + crisp vibrance + subtle split-tone)
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      // Gentle filmic S-curve contrast without crushing night shadows
       vec3 contrasted = mix(col, smoothstep(0.0, 1.0, col), mix(0.14, 0.08, uNightFactor));
-      // Targeted vibrance (boosts muted greens/teals/reds without clipping bright highlights)
       float maxC = max(contrasted.r, max(contrasted.g, contrasted.b));
       float minC = min(contrasted.r, min(contrasted.g, contrasted.b));
       float sat = maxC - minC;
@@ -170,11 +199,19 @@ export function createCinematicPostPass(): CinematicPostHandle {
     sunDir: THREE.Vector3;
     inTunnel: boolean;
     enabled: boolean;
+    motionBlurEnabled?: boolean;
+    angularVelX?: number;
+    angularVelY?: number;
   }): void {
     const u = pass.uniforms;
     u.uTime.value = params.simTime;
     u.uEnabled.value = params.enabled ? 1.0 : 0.0;
-    u.uSpeedNorm.value = Math.max(0, Math.min(1, (params.speedKmh - 45) / 185));
+    u.uMotionBlurEnabled.value = (params.motionBlurEnabled ?? true) ? 1.0 : 0.0;
+    u.uSpeedNorm.value = Math.max(0, Math.min(1, (params.speedKmh - 32) / 185));
+    u.uAngularVel.value.set(
+      Math.max(-0.024, Math.min(0.024, params.angularVelX ?? 0)),
+      Math.max(-0.018, Math.min(0.018, params.angularVelY ?? 0)),
+    );
     u.uNightFactor.value = params.preset === 'night' ? 1.0 : 0.0;
     u.uSunsetFactor.value = params.preset === 'sunset' ? 1.0 : 0.0;
     u.uRainIntensity.value = params.weather === 'rain' ? (params.inTunnel ? 0.0 : 1.0) : 0.0;

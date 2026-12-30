@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { DEFAULT_VEHICLE_SPEC, type VehicleSpec } from '../data/vehicleSpecs';
+import { getProceduralPbrPack } from './PbrTextures';
 
 export type CameraViewMode = 'chase' | 'cockpit' | 'hood' | 'street' | 'bumper' | 'orbit';
 
@@ -136,6 +137,7 @@ function createVolumetricBeamMaterial(): THREE.ShaderMaterial {
 }
 
 function upgradeToClearcoat(oldMat: THREE.MeshStandardMaterial, isGtr: boolean, isBus: boolean): THREE.MeshPhysicalMaterial {
+  const pbr = getProceduralPbrPack();
   return new THREE.MeshPhysicalMaterial({
     name: oldMat.name,
     color: isGtr ? new THREE.Color(0x20252d) : oldMat.color.clone(),
@@ -149,12 +151,14 @@ function upgradeToClearcoat(oldMat: THREE.MeshStandardMaterial, isGtr: boolean, 
     emissive: oldMat.emissive.clone(),
     emissiveMap: oldMat.emissiveMap,
     emissiveIntensity: oldMat.emissiveIntensity,
-    roughness: isBus ? 0.30 : 0.20,
-    metalness: isGtr ? 0.38 : isBus ? 0.14 : 0.28,
-    clearcoat: isBus ? 0.72 : 1.0,
-    clearcoatRoughness: isBus ? 0.12 : 0.045,
-    envMapIntensity: isBus ? 0.85 : 1.18,
-    reflectivity: 0.92,
+    roughness: isBus ? 0.28 : 0.18,
+    metalness: isGtr ? 0.42 : isBus ? 0.16 : 0.30,
+    clearcoat: isBus ? 0.76 : 1.0,
+    clearcoatRoughness: isBus ? 0.11 : 0.04,
+    clearcoatNormalMap: pbr.carFlakeNormal,
+    clearcoatNormalScale: new THREE.Vector2(isBus ? 0.07 : 0.15, isBus ? 0.07 : 0.15),
+    envMapIntensity: isBus ? 0.90 : 1.24,
+    reflectivity: 0.94,
     ior: 1.52,
     transmission: 0,
   });
@@ -173,6 +177,15 @@ const TEX_SLOTS = [
 ] as const;
 
 function disposeObject3D(obj: THREE.Object3D): void {
+  const pbr = getProceduralPbrPack();
+  const sharedPbr = new Set<THREE.Texture>([
+    pbr.carFlakeNormal,
+    pbr.brushedMetalNormal,
+    pbr.brushedMetalRough,
+    pbr.leafClusterAlbedo,
+    pbr.leafClusterAlpha,
+    pbr.wireMeshAlpha,
+  ]);
   const disposedTex = new Set<THREE.Texture>();
   const disposedMat = new Set<THREE.Material>();
   const disposedGeo = new Set<THREE.BufferGeometry>();
@@ -191,7 +204,7 @@ function disposeObject3D(obj: THREE.Object3D): void {
       const rec = m as unknown as Record<string, unknown>;
       for (const slot of TEX_SLOTS) {
         const tex = rec[slot];
-        if (tex && tex instanceof THREE.Texture && !disposedTex.has(tex)) {
+        if (tex && tex instanceof THREE.Texture && !sharedPbr.has(tex) && !disposedTex.has(tex)) {
           disposedTex.add(tex);
           tex.dispose();
         }
@@ -476,9 +489,17 @@ export async function loadPlayableVehicle(
         m.metalness = 0.02;
         if (isGtr) m.color.setHex(0x111214);
       } else if (mn.includes('rim') || mn.includes('chrome') || mn.includes('alloy') || mn.includes('metal') || mn.includes('exhaust')) {
+        const pbr = getProceduralPbrPack();
         m.roughness = Math.min(m.roughness, 0.22);
-        m.metalness = Math.max(m.metalness, 0.82);
-        m.envMapIntensity = 1.35;
+        m.metalness = Math.max(m.metalness, 0.84);
+        m.envMapIntensity = 1.40;
+        if (!m.normalMap) {
+          m.normalMap = pbr.brushedMetalNormal;
+          m.normalScale.set(0.24, 0.24);
+        }
+        if (!m.roughnessMap) {
+          m.roughnessMap = pbr.brushedMetalRough;
+        }
       } else if (
         mn.includes('livery') ||
         mn.includes('chassis') ||
@@ -784,7 +805,7 @@ export async function loadPlayableVehicle(
       }
 
       // Front headlights + volumetric cones + glare sprites
-      const hEmit = lights.headlights ? (isDayMode ? 2.4 : 3.8 * nightBoost) : 0.14;
+      const hEmit = lights.headlights ? (isDayMode ? 2.8 : 4.4 * nightBoost) : 0.16;
       for (const m of headMats) {
         m.emissive.setHex(0xeaf4ff);
         m.emissiveIntensity = hEmit;
@@ -803,13 +824,13 @@ export async function loadPlayableVehicle(
       headFlareR.visible = headFlareL.visible;
 
       // Iconic HK Taxi roof sign / Bus LED route display
-      const rsEmit = isDayMode ? 0.55 : nightBoost > 1.5 ? 2.4 : 1.4;
+      const rsEmit = isDayMode ? 0.65 : nightBoost > 1.5 ? 2.8 : 1.6;
       for (const m of roofSignMats) {
         m.emissiveIntensity = rsEmit;
       }
 
       // Ruby taillights + strong crimson braking
-      const bEmit = lights.braking ? 5.5 : lights.headlights ? 1.35 : 0.16;
+      const bEmit = lights.braking ? 6.4 : lights.headlights ? 1.65 : 0.22;
       for (const m of brakeMats) {
         m.emissive.setHex(0xff0812);
         m.emissiveIntensity = bEmit;

@@ -80,6 +80,8 @@ export interface HudCallbacks {
   onToggleAutoGear: () => boolean;
   onToggleHeadlights: () => boolean;
   onTogglePostFx?: () => boolean;
+  onTogglePlanarRefl?: () => boolean;
+  onToggleMotionBlur?: () => boolean;
   onToggleStreetProps?: () => boolean;
   onTogglePhotoMode?: () => boolean;
   onToggleTouchControls?: () => boolean;
@@ -433,6 +435,8 @@ export class DrivingHud {
     bindToggle('togAuto', () => this.cb.onToggleAutoGear());
     bindToggle('togLights', () => this.cb.onToggleHeadlights());
     bindToggle('togPostFx', () => this.cb.onTogglePostFx?.() ?? true);
+    bindToggle('togPlanarRefl', () => this.cb.onTogglePlanarRefl?.() ?? true);
+    bindToggle('togMotionBlur', () => this.cb.onToggleMotionBlur?.() ?? true);
     bindToggle('togStreetProps', () => this.cb.onToggleStreetProps?.() ?? true);
     bindToggle('togPhoto', () => this.cb.onTogglePhotoMode?.() ?? false);
     bindToggle('togTouch', () => this.cb.onToggleTouchControls?.() ?? false);
